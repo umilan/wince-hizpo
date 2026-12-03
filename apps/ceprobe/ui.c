@@ -11,7 +11,8 @@
 #define C_TEXT    RGBc(235, 238, 245)
 #define C_DIMT    RGBc(140, 146, 160)
 #define C_ACCENT  RGBc(255, 150, 30)
-#define C_WHITE   RGBc(255, 255, 255)   /* section headings and the clock */
+#define C_WHITE   RGBc(255, 255, 255)   /* section headings, the clock, values in label-value rows */
+#define C_HALF    RGBc(136, 137, 140)   /* 50% white over C_BG: labels in label-value rows */
 #define C_OKT     RGBc(110, 215, 130)
 #define C_WARNT   RGBc(255, 190, 70)
 #define C_ERRT    RGBc(255, 100, 100)
@@ -445,9 +446,10 @@ static void paint_list(HANDLE dc) {
                 break;
         }
         if (l->t2) {
+            DWORD vcol = l->kind == K_BTN ? C_ACCENT : C_DIMT;
+            if (l->kind == K_TEXT) { col = C_HALF; vcol = C_WHITE; }   /* label-value row */
             split = x1 - 16 - (l->kind == K_BTN ? 300 : 230);
-            text(dc, l->t2, split, y, x1 - (l->kind == K_BTN ? 26 : 16), y + LH, f_small,
-                 l->kind == K_BTN ? C_ACCENT : C_DIMT, DT_ONE | 2 /*RIGHT*/);
+            text(dc, l->t2, split, y, x1 - (l->kind == K_BTN ? 26 : 16), y + LH, f_small, vcol, DT_ONE | 2 /*RIGHT*/);
         }
         text(dc, l->t, tx, y, split - 8, y + LH, font, col, DT_ONE);
         if (l->kind != K_BTN && l->kind != K_HEAD) fill(dc, x0 + 12, y + LH - 1, x1 - 12, y + LH, b_line);
