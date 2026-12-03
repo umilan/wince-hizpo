@@ -12,6 +12,7 @@ without flashing firmware. Read `docs/device.md` before changing anything device
   safe vs risky, open questions. Keep everything device-related in this one file.
 - `docs/sd-card-guide.md`: owner's guide; rendered to `release/CEProbe-instructions.pdf`.
 - `docs/ceprobe.md`, `docs/reverse-engineering.md`, `docs/toolchain.md`.
+- `docs/roadmap.md`: the owner's goals for the unit (launcher, music, navigation, button mapping...) with feasibility; check it before planning features.
 - Where notes disagree, trust the newest on-device observation and update the tag.
 
 ## Build & test
