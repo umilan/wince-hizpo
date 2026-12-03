@@ -20,6 +20,12 @@
   .keys button.navi { color:var(--accent); }
   .screen { flex:1; min-width:0; position:relative; }
   canvas { display:block; width:100%; aspect-ratio:800/480; background:#000; border-radius:6px; touch-action:none; cursor:pointer; outline:none; }
+  /* red frame = CE Probe's own window (800x480); grey = the stand-in car UI */
+  .screen canvas { box-shadow:0 0 0 3px #555b66; }
+  .screen.app canvas { box-shadow:0 0 0 3px #e53935; }
+  .tag { position:absolute; top:-15px; left:12px; z-index:1; font-size:11px; font-weight:700; line-height:1; padding:3px 7px;
+         border-radius:5px; background:#555b66; color:#fff; pointer-events:none; }
+  .screen.app .tag { background:#e53935; }
   .busy { position:absolute; right:10px; bottom:10px; background:rgba(0,0,0,.7); color:var(--accent); padding:4px 10px; border-radius:8px; font-size:12px; display:none; }
   .toast { margin:10px 0 0; min-height:20px; color:#ffcf70; }
   .grid { display:grid; grid-template-columns: 1.2fr 1fr; gap:16px; margin-top:14px; }
@@ -57,7 +63,8 @@
       <button data-vk="174" data-scan="46">VOL −</button>
       <button data-vk="173" data-scan="32">MUTE</button>
     </div>
-    <div class="screen">
+    <div class="screen" id="scr">
+      <div class="tag" id="tag">CE Probe app · 800×480</div>
       <canvas id="screen" tabindex="0" aria-label="Head unit screen"></canvas>
       <div class="busy" id="busy">working…</div>
     </div>
@@ -217,7 +224,12 @@
 
   P.boot({ canvas, wasm: WASM, goce: GOCE, shell: {
     toast, fsChanged,
-    state() { $("busy").style.display = P.busy() ? "block" : "none"; },
+    state() {
+      $("busy").style.display = P.busy() ? "block" : "none";
+      const app = P.visible();
+      $("scr").classList.toggle("app", app);
+      $("tag").textContent = app ? "CE Probe app · 800×480" : "Car UI (simulated stand-in) · 800×480";
+    },
   } }).then(refreshFiles).catch((e) => { console.error(e); toast("Could not start the preview: " + e.message); });
 })();
 </script>
