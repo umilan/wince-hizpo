@@ -11,6 +11,7 @@
 #define C_TEXT    RGBc(235, 238, 245)
 #define C_DIMT    RGBc(140, 146, 160)
 #define C_ACCENT  RGBc(255, 150, 30)
+#define C_WHITE   RGBc(255, 255, 255)   /* section headings and the clock */
 #define C_OKT     RGBc(110, 215, 130)
 #define C_WARNT   RGBc(255, 190, 70)
 #define C_ERRT    RGBc(255, 100, 100)
@@ -427,7 +428,7 @@ static void paint_list(HANDLE dc) {
         if (y + LH <= top) continue;
         if (i == g_sel || (l->kind == K_PROC && (DWORD)l->data == g_re_sel && g_re_sel)) fill(dc, x0, y, x1, y + LH, b_sel);
         switch (l->kind) {
-            case K_HEAD: col = C_ACCENT; font = f_bold; break;
+            case K_HEAD: col = C_WHITE; font = f_bold; break;
             case K_DIM: col = C_DIMT; font = f_small; break;
             case K_OK: col = C_OKT; break;
             case K_WARN: col = C_WARNT; break;
@@ -539,7 +540,7 @@ static void paint(HANDLE dc) {
     } else {
         __imp_GetLocalTime(&st);
         __imp_wsprintfW(t, L"%02d:%02d", st.hour, st.minute);
-        text(dc, t, g_sw - 120, 0, g_sw - 16, HDR_H, f_title, C_ACCENT, DT_ONE | 2);
+        text(dc, t, g_sw - 120, 0, g_sw - 16, HDR_H, f_title, C_WHITE, DT_ONE | 2);
         if (g_clip[0]) { __imp_wsprintfW(t, L"Clipboard: %s", wbase(g_clip)); text(dc, t, g_sw - 330, 0, g_sw - 130, HDR_H, f_small, C_DIMT, DT_ONE | 2); }
     }
     fill(dc, NAV_W, HDR_H - 1, g_sw, HDR_H, b_line);
