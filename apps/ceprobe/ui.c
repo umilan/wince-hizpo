@@ -245,8 +245,8 @@ static void build_bar(void) {
     bar_add(B_PAGE, g_pageinfo, 0);
     bar_add(B_SDN, L"\x25BC", g_scroll < max_scroll());
 }
-static int bar_fixed_w(int id) { return id == B_SUP || id == B_SDN ? 60 : id == B_PAGE ? 60 : 0; }
-static void bar_rect(int i, RECT *r) {           /* arrows + page info have fixed widths; buttons share the rest */
+static int bar_fixed_w(int id) { return id == B_PAGE ? 60 : 0; }   /* buttons share the width equally */
+static void bar_rect(int i, RECT *r) {           /* all buttons equally wide; the page info has a fixed width */
     int gap = 10, fixed = 0, nflex = 0, flexw, x = NAV_W + gap, j;
     for (j = 0; j < g_nbar; j++) { int f = bar_fixed_w(g_bar[j].id); if (f) fixed += f; else nflex++; }
     flexw = nflex ? (g_sw - NAV_W - gap * (g_nbar + 1) - fixed) / nflex : 0;
