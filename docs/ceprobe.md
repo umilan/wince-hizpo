@@ -11,7 +11,7 @@ Everything CE Probe writes goes to `\SDMMC\CEProbe\`. A full system report is sa
 | **Files** | Browse everything. Tap a file to preview it: images, text (UTF-8/UTF-16), hex, program files (sections, resources, imported functions). *Copy* / *Paste*, *Folder > SD*, *To SD*, *Run* for `.exe`. *Replace* puts the clipboard file over the previewed one after backing up the original to `CEProbe\backup\` (asks for confirmation). |
 | **Images** | *Scan* finds every BMP/PNG/JPG/GIF/ICO file with its size. *Grid* / *List* switches between the list and a grid of square previews (3 per row, decoded as you scroll); tap one to open it. *Export all* copies them to `CEProbe\ui_images\` with `gallery.html` (filterable) for the Mac. |
 | **RE tools** | Window tree (classes, positions, owning process); screenshot in 5 s or a series every 5 s for 1 min while CE Probe hides (`CEProbe\snaps\`, with window info); processes + *Export app* (program folder + loaded DLLs to `CEProbe\apps\`); registry dump; config file export; full RE pack. |
-| **Log** | Everything CE Probe does, plus what the system does: screens/windows opening, programs starting/ending, cards in/out, power changes, key presses. Also `CEProbe\log.txt`. *Monitor* switches the system watching on/off. |
+| **Log** | Everything CE Probe does, newest on top, plus what the system does: screens/windows opening, programs starting/ending, cards in/out, power changes, key presses. Also `CEProbe\log.txt`. *Monitor* switches the system watching on/off. |
 
 ## Output folder
 

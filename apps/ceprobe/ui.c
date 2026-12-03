@@ -170,7 +170,7 @@ static void build_re(void) {
 static void build_log(void) {
     __imp_EnterCriticalSection(g_cs);
     int n = g_log_count;
-    for (int i = 0; i < n; i++) {
+    for (int i = n - 1; i >= 0; i--) {                 /* newest on top */
         int s = (g_log_head + i) % LOGN, lv = g_loglv[s];
         add_line(lv == LV_ERR ? K_ERR : lv == LV_WARN ? K_WARN : lv == LV_OK ? K_OK : K_TEXT, g_log[s], NULL, 0);
     }
@@ -199,6 +199,7 @@ static void build_bar(void);
 static void thumbs_clear(void);
 static void rebuild(int keep_scroll) {
     int sc = g_scroll, sel = g_sel;
+    int nl_before = g_nl;
     __imp_EnterCriticalSection(g_gencs);
     if (!keep_scroll && g_page == P_IMAGES && g_mode == M_LIST) thumbs_clear();   /* files may have changed */
     list_clear();
@@ -216,7 +217,8 @@ static void rebuild(int keep_scroll) {
     g_emit_list = 0;
     __imp_LeaveCriticalSection(g_gencs);
     if (keep_scroll) { g_scroll = sc; g_sel = sel; }
-    if (g_page == P_LOG && g_mode == M_LIST) g_scroll = max_scroll();
+    /* Log is newest on top: at the top, new lines show up; scrolled down, the visible lines stay put */
+    if (g_page == P_LOG && g_mode == M_LIST && keep_scroll && g_scroll > 0 && g_nl > nl_before) g_scroll += (g_nl - nl_before) * LH;
     clamp_scroll();
     build_bar();
     redraw();
