@@ -31,7 +31,7 @@ enum { P_INFO, P_IO, P_TESTS, P_FILES, P_IMAGES, P_RE, P_LOG, P_EXIT, P_COUNT };
 static const WCHAR *const nav_label[P_COUNT] = { L"Info", L"I/O", L"Tests", L"Files", L"Images", L"RE tools", L"Log", L"Exit" };
 enum { M_LIST, M_PREVIEW, M_TOUCH, M_KEYS };
 enum { B_NONE, B_SUP, B_SDN, B_REFRESH, B_SAVE, B_UP, B_COPY, B_PASTE, B_TOSD, B_BACK, B_REPLACE, B_RUN,
-       B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON };
+       B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE };
 enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK };
 
 static int g_sw = 800, g_sh = 480, g_page = P_INFO, g_mode = M_LIST;
@@ -53,7 +53,8 @@ static int g_snap_left;
 static DWORD g_last_minute = 99;
 
 typedef struct { int id; const WCHAR *label; int on; } Bar;
-static Bar g_bar[7];
+static Bar g_bar[8];
+static WCHAR g_pageinfo[16];                           /* "n/#" between the arrows */
 static int g_nbar;
 
 /* touch & key test state */
@@ -211,7 +212,7 @@ static void rebuild(int keep_scroll) {
 
 /* ---------------- bottom bar ---------------- */
 static void bar_add(int id, const WCHAR *label, int on) {
-    if (g_nbar < 7) { g_bar[g_nbar].id = id; g_bar[g_nbar].label = label; g_bar[g_nbar].on = on; g_nbar++; }
+    if (g_nbar < 8) { g_bar[g_nbar].id = id; g_bar[g_nbar].label = label; g_bar[g_nbar].on = on; g_nbar++; }
 }
 static void build_bar(void) {
     g_nbar = 0;
@@ -235,13 +236,23 @@ static void build_bar(void) {
         case P_RE: bar_add(B_EXPAPP, L"Export app", g_re_view == 2 && g_re_sel != 0); break;
         case P_LOG: bar_add(B_CLEAR, L"Clear", 1); bar_add(B_MON, g_monitor ? L"Monitor: on" : L"Monitor: off", 1); break;
     }
-    bar_add(B_SUP, L"\x25B2", g_scroll > 0);              /* up / down arrows */
+    {                                                    /* page n of #: one page = one arrow jump */
+        int step = list_h() - LH, ms = max_scroll();
+        if (step < LH) step = LH;
+        __imp_wsprintfW(g_pageinfo, L"%d/%d", (g_scroll + step - 1) / step + 1, (ms + step - 1) / step + 1);
+    }
+    bar_add(B_SUP, L"\x25B2", g_scroll > 0);              /* up arrow, page info, down arrow */
+    bar_add(B_PAGE, g_pageinfo, 0);
     bar_add(B_SDN, L"\x25BC", g_scroll < max_scroll());
 }
-static void bar_rect(int i, RECT *r) {
-    int cw = g_sw - NAV_W, gap = 10, w = (cw - gap * (g_nbar + 1)) / (g_nbar ? g_nbar : 1);
-    r->left = NAV_W + gap + i * (w + gap);
-    r->right = r->left + w;
+static int bar_fixed_w(int id) { return id == B_SUP || id == B_SDN ? 60 : id == B_PAGE ? 60 : 0; }
+static void bar_rect(int i, RECT *r) {           /* arrows + page info have fixed widths; buttons share the rest */
+    int gap = 10, fixed = 0, nflex = 0, flexw, x = NAV_W + gap, j;
+    for (j = 0; j < g_nbar; j++) { int f = bar_fixed_w(g_bar[j].id); if (f) fixed += f; else nflex++; }
+    flexw = nflex ? (g_sw - NAV_W - gap * (g_nbar + 1) - fixed) / nflex : 0;
+    for (j = 0; j < i; j++) x += (bar_fixed_w(g_bar[j].id) ? bar_fixed_w(g_bar[j].id) : flexw) + gap;
+    r->left = x;
+    r->right = x + (bar_fixed_w(g_bar[i].id) ? bar_fixed_w(g_bar[i].id) : flexw);
     r->top = g_sh - BAR_H + 8;
     r->bottom = g_sh - 8;
 }
@@ -559,6 +570,7 @@ static void paint(HANDLE dc) {
     fill(dc, NAV_W, g_sh - BAR_H, g_sw, g_sh - BAR_H + 1, b_line);
     for (i = 0; i < g_nbar; i++) {
         bar_rect(i, &r);
+        if (g_bar[i].id == B_PAGE) { text(dc, g_bar[i].label, r.left, r.top, r.right, r.bottom, f_text, C_HALF, DT_ONE | 1); continue; }
         rrect(dc, r.left, r.top, r.right, r.bottom, g_pressed_bar == i ? b_press : b_button, 16);
         text(dc, g_bar[i].label, r.left, r.top, r.right, r.bottom, f_bold, g_bar[i].on ? C_TEXT : C_LINE, DT_ONE | 1);
     }
