@@ -55,6 +55,7 @@ without flashing firmware. Read `docs/device.md` before changing anything device
 - Never overwrite a device file without first copying the original to `\SDMMC\CEProbe\backup\`.
 - Don't write outside the SD card unless that is the point of the feature (e.g. replacing a UI image).
 - The car app runs full-screen and topmost: our windows must be `WS_EX_TOPMOST` to be seen.
+- The unit ignores taps along the top ~50 px of the screen: put nothing interactive there (no buttons in headers).
 
 ## Layout
 

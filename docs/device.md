@@ -35,7 +35,8 @@ Factory-settings password.
 ## 3. Runtime environment
 
 - **OS:** Windows CE 6.0, `GetVersionEx` reports build 0 [confirmed]
-- **Screen:** 800 × 480, touch [confirmed]
+- **Screen:** 800 × 480, touch [confirmed]. **Taps along the top edge (about the top 50 px) don't reach
+  our window** [confirmed: Exit in the touch test could not be tapped]. Keep every button out of the top strip.
 - **RAM:** 143,120 KB total (139 MB); ~92–96 MB free with the car app running [confirmed]
 - **Display:** 16 bits per pixel, 96 DPI [confirmed]
 - **System language:** 0x0804 (Chinese, simplified); fonts `tahoma.ttf`, `msyh.ttf` only [confirmed].

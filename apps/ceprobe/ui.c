@@ -31,7 +31,7 @@ enum { P_INFO, P_IO, P_TESTS, P_FILES, P_IMAGES, P_RE, P_LOG, P_EXIT, P_COUNT };
 static const WCHAR *const nav_label[P_COUNT] = { L"Info", L"I/O", L"Tests", L"Files", L"Images", L"RE tools", L"Log", L"Exit" };
 enum { M_LIST, M_PREVIEW, M_TOUCH, M_KEYS };
 enum { B_NONE, B_SUP, B_SDN, B_REFRESH, B_SAVE, B_UP, B_COPY, B_PASTE, B_TOSD, B_BACK, B_REPLACE, B_RUN,
-       B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE, B_VIEW };
+       B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE, B_VIEW, B_STOP };
 enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK };
 
 static int g_sw = 800, g_sh = 480, g_page = P_INFO, g_mode = M_LIST;
@@ -63,7 +63,7 @@ static int g_nbar;
 /* touch & key test state */
 static short g_tx[96], g_ty[96];
 static int g_tn;
-static WCHAR g_keys[14][80];
+static WCHAR g_keys[12][80];
 static int g_nkeys;
 
 /* ---------------- helpers ---------------- */
@@ -233,7 +233,8 @@ static void bar_add(int id, const WCHAR *label, int on) {
 static void build_bar(void) {
     g_nbar = 0;
     if (g_mode == M_TOUCH || g_mode == M_KEYS) return;
-    if (g_mode == M_PREVIEW) {
+    if (g_job_running) bar_add(B_STOP, L"Stop", 1);    /* while a job runs: Stop + scrolling only */
+    else if (g_mode == M_PREVIEW) {
         bar_add(B_BACK, L"Back", 1);
         bar_add(B_COPY, L"Copy", 1);
         bar_add(B_TOSD, L"To SD", 1);
@@ -586,6 +587,12 @@ static void paint_list(HANDLE dc) {
         fill(dc, g_sw - 6, ty, g_sw - 2, ty + th, b_button);
     }
 }
+/* tests: Exit sits bottom right (the unit ignores touches along the top edge) */
+static int in_exit(int x, int y) { return x > g_sw - 150 && y > g_sh - 60; }
+static void exit_button(HANDLE dc) {
+    rrect(dc, g_sw - 140, g_sh - 52, g_sw - 10, g_sh - 8, b_press, 14);
+    text(dc, L"Exit", g_sw - 140, g_sh - 52, g_sw - 10, g_sh - 8, f_bold, C_BG, DT_ONE | 1);
+}
 static void paint_touch(HANDLE dc) {
     static const DWORD bars[8] = { RGBc(255,255,255), RGBc(255,255,0), RGBc(0,255,255), RGBc(0,255,0),
                                    RGBc(255,0,255), RGBc(255,0,0), RGBc(0,0,255), RGBc(0,0,0) };
@@ -603,25 +610,25 @@ static void paint_touch(HANDLE dc) {
     fill(dc, 0, 0, g_sw, 60, b_panel);
     __imp_wsprintfW(t, L"Touch test  %dx%d   last: %d, %d   (%d points)", g_sw, g_sh,
                     g_tn ? g_tx[g_tn - 1] : 0, g_tn ? g_ty[g_tn - 1] : 0, g_tn);
-    text(dc, t, 16, 0, g_sw - 160, 60, f_bold, C_TEXT, DT_ONE);
-    rrect(dc, g_sw - 140, 8, g_sw - 10, 52, b_press, 14);
-    text(dc, L"Exit", g_sw - 140, 8, g_sw - 10, 52, f_bold, C_BG, DT_ONE | 1);
-    text(dc, L"Tap and drag anywhere. Corners and edges show calibration.", 0, g_sh - 50, g_sw, g_sh - 10, f_small, RGBc(30,30,30), DT_ONE | 1);
+    text(dc, t, 16, 0, g_sw - 16, 60, f_bold, C_TEXT, DT_ONE);
+    fill(dc, 0, g_sh - 60, g_sw, g_sh, b_panel);
+    text(dc, L"Tap and drag anywhere. Corners and edges show calibration.", 16, g_sh - 60, g_sw - 160, g_sh, f_small, C_TEXT, DT_ONE);
+    exit_button(dc);
 }
 static void paint_keys(HANDLE dc) {
     int i;
     fill(dc, 0, 0, g_sw, g_sh, b_bg);
     fill(dc, 0, 0, g_sw, 60, b_panel);
-    text(dc, L"Keys test - press the car's buttons and steering-wheel keys", 16, 0, g_sw - 160, 60, f_bold, C_TEXT, DT_ONE);
-    rrect(dc, g_sw - 140, 8, g_sw - 10, 52, b_press, 14);
-    text(dc, L"Exit", g_sw - 140, 8, g_sw - 10, 52, f_bold, C_BG, DT_ONE | 1);
+    text(dc, L"Keys test - press the car's buttons and steering-wheel keys", 16, 0, g_sw - 16, 60, f_bold, C_TEXT, DT_ONE);
+    fill(dc, 0, g_sh - 60, g_sw, g_sh, b_panel);
+    exit_button(dc);
     if (!g_nkeys) text(dc, L"No key events yet. Keys handled only by the car's MCU will not appear here.", 20, 80, g_sw - 20, 120, f_text, C_DIMT, DT_ONE);
     for (i = 0; i < g_nkeys; i++) text(dc, g_keys[i], 20, 70 + i * 28, g_sw - 20, 98 + i * 28, f_text, C_TEXT, DT_ONE);
 }
 static void paint(HANDLE dc) {
     WCHAR t[600];
     SYSTEMTIME st;
-    int i, nh = g_sh / P_COUNT;
+    int i, nh = (g_sh - HDR_H) / P_COUNT;
     RECT r;
 
     if (g_mode == M_TOUCH) { paint_touch(dc); return; }
@@ -632,10 +639,11 @@ static void paint(HANDLE dc) {
 
     /* navigation */
     fill(dc, 0, 0, NAV_W, g_sh, b_panel);
+    text(dc, L"CE Probe", 8, 0, NAV_W - 8, HDR_H, f_small, C_HALF, DT_ONE | 1);   /* top row: nothing to tap */
     for (i = 0; i < P_COUNT; i++) {
-        int sel = (i == g_page && g_mode != M_PREVIEW) || (g_mode == M_PREVIEW && i == g_prev_return);
-        if (sel) rrect(dc, 8, i * nh + 5, NAV_W - 8, (i + 1) * nh - 5, b_accent, 14);
-        text(dc, nav_label[i], 8, i * nh, NAV_W - 8, (i + 1) * nh, f_nav, sel ? C_BG : (i == P_EXIT ? C_DIMT : C_TEXT), DT_ONE | 1);
+        int sel = (i == g_page && g_mode != M_PREVIEW) || (g_mode == M_PREVIEW && i == g_prev_return), y0 = HDR_H + i * nh;
+        if (sel) rrect(dc, 8, y0 + 4, NAV_W - 8, y0 + nh - 4, b_accent, 14);
+        text(dc, nav_label[i], 8, y0, NAV_W - 8, y0 + nh, f_nav, sel ? C_BG : (i == P_EXIT ? C_DIMT : C_TEXT), DT_ONE | 1);
     }
 
     /* content */
@@ -662,9 +670,7 @@ static void paint(HANDLE dc) {
     text(dc, t, NAV_W + 16, 0, g_sw - 330, HDR_H, f_title, C_TEXT, DT_ONE);
     if (g_job_running) {
         __imp_wsprintfW(t, L"%s: %s", g_job_name, g_job_status[0] ? g_job_status : L"working...");
-        text(dc, t, g_sw - 330, 0, g_sw - 120, HDR_H, f_small, C_WARNT, DT_ONE | 2);
-        rrect(dc, g_sw - 112, 8, g_sw - 10, HDR_H - 8, b_press, 12);
-        text(dc, L"Stop", g_sw - 112, 8, g_sw - 10, HDR_H - 8, f_bold, C_BG, DT_ONE | 1);
+        text(dc, t, g_sw - 400, 0, g_sw - 16, HDR_H, f_small, C_WARNT, DT_ONE | 2);
     } else {
         __imp_GetLocalTime(&st);
         __imp_wsprintfW(t, L"%02d:%02d", st.hour, st.minute);
@@ -674,6 +680,7 @@ static void paint(HANDLE dc) {
     fill(dc, NAV_W, HDR_H - 1, g_sw, HDR_H, b_line);
 
     /* bottom bar (cleared first: the last list row may reach into it) */
+    build_bar();                                        /* jobs start/stop between rebuilds: Stop must show */
     fill(dc, NAV_W, g_sh - BAR_H, g_sw, g_sh, b_bg);
     fill(dc, NAV_W, g_sh - BAR_H, g_sw, g_sh - BAR_H + 1, b_line);
     for (i = 0; i < g_nbar; i++) {
@@ -864,6 +871,7 @@ static void bar_action(int id) {
         case B_CLEAR:
             __imp_EnterCriticalSection(g_cs); g_log_count = 0; __imp_LeaveCriticalSection(g_cs);
             rebuild(0); return;
+        case B_STOP: g_cancel = 1; LOG(LV_WARN, L"Stop requested"); break;
         case B_VIEW: g_grid = !g_grid; g_scroll = 0; LOG(LV_INFO, L"Images: %s view", g_grid ? L"grid" : L"list"); break;
         case B_MON: g_monitor = !g_monitor; LOG(LV_INFO, L"Monitor %s", g_monitor ? L"on" : L"off"); break;
     }
@@ -875,12 +883,13 @@ static void tap(int x, int y) {
     RECT r;
     int i;
     if (g_mode == M_TOUCH || g_mode == M_KEYS) {
-        if (x > g_sw - 150 && y < 60) { g_mode = M_LIST; LOG(LV_INFO, L"Test closed"); rebuild(1); }
+        if (in_exit(x, y)) { g_mode = M_LIST; LOG(LV_INFO, L"Test closed"); rebuild(1); }
         return;
     }
     if (g_overlay[0]) { g_overlay[0] = 0; redraw(); return; }
     if (x < NAV_W) {
-        i = y / (g_sh / P_COUNT);
+        if (y < HDR_H) return;                             /* top row is not interactive */
+        i = (y - HDR_H) / ((g_sh - HDR_H) / P_COUNT);
         if (i >= P_COUNT) i = P_COUNT - 1;
         if (i == P_EXIT) { LOG(LV_INFO, L"CE Probe closed"); __imp_DestroyWindow(g_hwnd); return; }
         if (g_mode == M_PREVIEW) close_preview();
@@ -889,7 +898,6 @@ static void tap(int x, int y) {
         rebuild(0);
         return;
     }
-    if (g_job_running && y < HDR_H && x > g_sw - 115) { g_cancel = 1; LOG(LV_WARN, L"Stop requested"); return; }
     if (y >= g_sh - BAR_H) {
         for (i = 0; i < g_nbar; i++) {
             bar_rect(i, &r);
@@ -954,7 +962,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         __imp_ReleaseCapture();
         g_pressing = 0;
         g_pressed_bar = -1;
-        if (g_mode == M_TOUCH && !(x > g_sw - 150 && y < 60)) return 0;
+        if (g_mode == M_TOUCH && !in_exit(x, y)) return 0;
         if (!g_dragging) tap(x, y); else redraw();
         g_dragging = 0;
         return 0;
@@ -964,7 +972,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         wp, wp, (unsigned)(lp >> 16) & 0xFF);
         if (msg == 0x0100 || msg == 0x0104) LOG(LV_INFO, L"Key %s", t);
         if (g_mode == M_KEYS) {
-            if (g_nkeys == 14) { memmove(g_keys, g_keys + 1, sizeof g_keys[0] * 13); g_nkeys = 13; }
+            if (g_nkeys == 12) { memmove(g_keys, g_keys + 1, sizeof g_keys[0] * 11); g_nkeys = 11; }
             wcpy(g_keys[g_nkeys++], t, 80);
             redraw();
         }

@@ -63,7 +63,7 @@ Everything here only reads from the unit and writes to the SD card.
      which car app was exported, and the window on screen for each screenshot.
      The log shows "Full RE pack: finished".
 2. **Tests:** open **Hardware keys test** (press panel and steering-wheel buttons) and
-   **Touch & display test**; tap **Exit** at the top right to leave a test.
+   **Touch & display test**; tap **Exit** at the bottom right to leave a test.
 3. Press **Exit**.
 
 Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
