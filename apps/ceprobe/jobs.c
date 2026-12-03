@@ -235,6 +235,7 @@ static void html_url(WCHAR *o, const WCHAR *path) {      /* "\a b\c.png" -> "a%2
     }
     o[n] = 0;
 }
+static int g_img_exported;
 static void job_export_images(int arg) {
     WCHAR dst[MAXP], p[MAXP], url[MAXP * 2], line[MAXP * 3], sz[32];
     HANDLE f;
@@ -273,6 +274,7 @@ static void job_export_images(int arg) {
     }
     fputln(f, L"</div></body></html>");
     if (f != INVALID_HANDLE) __imp_CloseHandle(f);
+    g_img_exported = done;
     LOG(g_copyfail ? LV_WARN : LV_OK, L"Exported %d images (%d failed). Open %s on your Mac.", done, g_copyfail, p);
 }
 
@@ -339,14 +341,19 @@ static void mod_export_cb(const WCHAR *path, DWORD size, void *ctx) {
     export_dst(dst, L"apps\\_modules", path);
     copy_one(path, dst);
 }
+static void export_app_found(void);
 static void job_export_app(int arg) {
-    WCHAR p[MAXP], dst[MAXP];
-    int pick = 0, i;
     (void)arg;
     g_copied = g_copyfail = 0;
     g_nexp_found = 0; g_walked = 0;
     STATUS(L"Looking for %s ...", g_exp_name);
     walk(L"\\", 0, exe_found);
+    export_app_found();
+}
+/* copies the app found in g_exp_found (folder or exe) and the DLLs process g_exp_pid has loaded */
+static void export_app_found(void) {
+    WCHAR p[MAXP], dst[MAXP];
+    int pick = 0, i;
     for (i = 0; i < g_nexp_found; i++) {
         LOG(LV_INFO, L"Found %s", g_exp_found[i]);
         if (!wstarts_i(g_exp_found[i], L"\\Windows\\")) { pick = i; break; }
@@ -417,6 +424,9 @@ static int screenshot(const WCHAR *path) {
     if (p_ReleaseDC) p_ReleaseDC(NULL, sdc);
     return f != INVALID_HANDLE;
 }
+#define MAXSHOT 16
+static WCHAR g_shot[MAXSHOT][200];                      /* "snap_<stamp>.bmp  <foreground window>" for the RE summary */
+static int g_nshot;
 static void snap_capture(void) {                        /* called from the UI timer while CE Probe is hidden */
     WCHAR st[32], p[MAXP], line[400];
     HANDLE f;
@@ -429,31 +439,140 @@ static void snap_capture(void) {                        /* called from the UI ti
     f = fopen_w(p, 0);
     if (f != INVALID_HANDLE) {
         HANDLE fg = p_GetForegroundWindow ? p_GetForegroundWindow() : NULL;
+        line[0] = 0;
         if (fg) { g_nproc = snap_procs(g_proc, MAXPROC); if (g_nproc < 0) g_nproc = 0; win_line(fg, line, 400); fput(f, L"Foreground: "); fputln(f, line); }
+        if (g_nshot < MAXSHOT) { __imp_wsprintfW(g_shot[g_nshot], L"snap_%s.bmp  ", st); wcat(g_shot[g_nshot], line[0] ? line : L"(no foreground window)", 200); g_nshot++; }
         gen_to_file(f, gen_windows);
         __imp_CloseHandle(f);
     }
 }
 
-/* ---------------- full RE pack ---------------- */
+/* ---------------- full RE pack ----------------
+   One tap: screenshot series (UI timer, CE Probe hidden), then this job: windows + processes,
+   export of the likely car app(s), registry, config files, images + gallery, and RE_SUMMARY_<date>.txt. */
 static void gen_procs_mod(void) { gen_procs(1, K_TEXT); }
+static const WCHAR *const sys_procs[] = { L"nk.exe", L"filesys.exe", L"device.exe", L"gwes.exe", L"services.exe",
+    L"servicesd.exe", L"udevice.exe", L"shell32.exe", L"explorer.exe", L"connmgr.exe", L"cprog.exe", L"repllog.exe",
+    L"rapiclnt.exe", L"srvtrust.exe", L"gotdllhost.exe", L"goce.exe", NULL };
+#define MAXEXE 64
+#define MAXAPPS 6
+static WCHAR g_exes[MAXEXE][MAXP];                     /* every .exe outside \Windows */
+static int g_nexes;
+static void pack_exe_found(const WCHAR *path, const WIN32_FIND_DATAW *fd) {
+    (void)fd;
+    if (g_nexes < MAXEXE && whas_i(wbase(path), L".exe") && !wstarts_i(path, L"\\Windows\\") && !in_outdir(path))
+        wcpy(g_exes[g_nexes++], path, MAXP);
+}
+static int g_nmods;
+static void count_mod_cb(const WCHAR *path, DWORD size, void *ctx) { (void)path; (void)size; (void)ctx; g_nmods++; }
+typedef struct { WCHAR name[64], path[MAXP]; DWORD pid; int mods, copied, failed; } AppRes;
+static AppRes g_apps[MAXAPPS];
+static int g_napps;
+static DWORD g_pack_t0;
+static void sum_line(HANDLE f, const WCHAR *fmt, const WCHAR *a, int n) {   /* one path + one number per call */
+    WCHAR line[MAXP + 120];
+    __imp_wsprintfW(line, fmt, a, n);
+    fputln(f, line);
+}
 static void job_re_pack(int arg) {
-    WCHAR p[MAXP], st[32];
+    WCHAR p[MAXP], st[32], re[MAXP], reg[MAXP], line[MAXP + 120];
     HANDLE f;
+    int i, j, k;
     (void)arg;
     stamp(st);
-    __imp_wsprintfW(p, L"%s\\re_%s.txt", g_outdir, st);
-    f = fopen_w(p, 0);
+
+    /* 1. windows + processes with their DLLs */
+    __imp_wsprintfW(re, L"%s\\re_%s.txt", g_outdir, st);
+    f = fopen_w(re, 0);
     if (f != INVALID_HANDLE) {
         fputln(f, L"CE Probe RE pack - windows, processes and their modules");
-        STATUS(L"Windows & processes");
+        STATUS(L"1/5 Windows & processes");
         gen_to_file(f, gen_windows);
         gen_to_file(f, gen_procs_mod);
         __imp_CloseHandle(f);
-        LOG(LV_OK, L"Windows & processes -> %s", p);
+        LOG(LV_OK, L"Windows & processes -> %s", re);
     }
-    if (!g_cancel) job_registry(0);
-    if (!g_cancel) job_configs(0);
+
+    /* 2. the car app(s): running programs that are not CE system processes and live outside \Windows */
+    g_napps = 0; g_nexes = 0; g_walked = 0;
+    if (!g_cancel) {
+        STATUS(L"2/5 Finding the car app");
+        walk(L"\\", 0, pack_exe_found);
+        g_nproc = snap_procs(g_proc, MAXPROC);
+        if (g_nproc < 0) g_nproc = 0;
+        for (i = 0; i < g_nproc && g_napps < MAXAPPS && !g_cancel; i++) {
+            int sys = wieq(g_proc[i].name, wbase(g_exe));
+            for (j = 0; sys_procs[j]; j++) if (wieq(g_proc[i].name, sys_procs[j])) sys = 1;
+            if (sys) continue;
+            g_nexp_found = 0;
+            for (k = 0; k < g_nexes && g_nexp_found < 8; k++) if (wieq(wbase(g_exes[k]), g_proc[i].name)) wcpy(g_exp_found[g_nexp_found++], g_exes[k], MAXP);
+            if (!g_nexp_found) continue;                 /* ROM or \Windows program: a system part */
+            AppRes *a = &g_apps[g_napps++];
+            wcpy(a->name, g_proc[i].name, 64);
+            wcpy(a->path, g_exp_found[0], MAXP);
+            a->pid = g_proc[i].pid;
+            g_nmods = 0; for_modules(a->pid, count_mod_cb, NULL); a->mods = g_nmods;
+            STATUS(L"2/5 Exporting %s", a->name);
+            wcpy(g_exp_name, a->name, 64);
+            g_exp_pid = a->pid;
+            g_copied = g_copyfail = 0;
+            export_app_found();
+            a->copied = g_copied; a->failed = g_copyfail;
+        }
+        if (!g_napps) LOG(LV_WARN, L"RE pack: no running program outside \\Windows found to export");
+    }
+
+    /* 3. registry, 4. config files, 5. images + gallery */
+    reg[0] = 0;
+    if (!g_cancel) { STATUS(L"3/5 Registry"); job_registry(0); __imp_wsprintfW(reg, L"%s\\registry_%s.txt", g_outdir, st); }
+    if (!g_cancel) { STATUS(L"4/5 Config files"); job_configs(0); }
+    g_img_exported = 0;
+    if (!g_cancel) { STATUS(L"5/5 Images"); job_scan_images(0); }
+    if (!g_cancel) job_export_images(0);
+
+    /* summary */
+    __imp_wsprintfW(p, L"%s\\RE_SUMMARY_%s.txt", g_outdir, st);
+    f = fopen_w(p, 0);
+    if (f == INVALID_HANDLE) { LOGERR(L"Create RE summary"); return; }
+    fputln(f, L"CE Probe - Full RE pack summary");
+    fputln(f, L"===============================");
+    { SYSTEMTIME t; __imp_GetLocalTime(&t);
+      __imp_wsprintfW(line, L"Date: %04d-%02d-%02d %02d:%02d   Took: %d s   %s", t.year, t.month, t.day, t.hour, t.minute,
+                      (int)((__imp_GetTickCount() - g_pack_t0) / 1000), g_cancel ? L"STOPPED before the end" : L"complete");
+      fputln(f, line); }
+    sum_line(f, L"Ran from: %s", g_exe, 0);
+    sum_line(f, L"Output folder: %s  (zip this whole folder and send it)", g_outdir, 0);
+    fputln(f, L"");
+    __imp_wsprintfW(line, L"[1] Screenshots: %d  (snaps\\*.bmp, window list per shot in snaps\\*.txt)", g_nshot);
+    fputln(f, line);
+    for (i = 0; i < g_nshot; i++) { fput(f, L"    "); fputln(f, g_shot[i]); }
+    fputln(f, L"");
+    sum_line(f, L"[2] Windows, processes and their DLLs: %s", re, 0);
+    __imp_wsprintfW(line, L"    %d processes running", g_nproc);
+    fputln(f, line);
+    fputln(f, L"");
+    __imp_wsprintfW(line, L"[3] Car app candidates exported to apps\\: %d", g_napps);
+    fputln(f, line);
+    fputln(f, L"    (running programs that are not CE system processes and are stored outside \\Windows)");
+    for (i = 0; i < g_napps; i++) {
+        sum_line(f, L"    %s", g_apps[i].name, 0);
+        sum_line(f, L"        file: %s", g_apps[i].path, 0);
+        __imp_wsprintfW(line, L"        pid %08X, %d DLLs loaded, %d files copied, %d failed", g_apps[i].pid, g_apps[i].mods, g_apps[i].copied, g_apps[i].failed);
+        fputln(f, line);
+        sum_line(f, L"        DLL list: apps\\%s_modules.txt", g_apps[i].name, 0);
+    }
+    if (!g_napps) fputln(f, L"    none found: pick the car app by hand in RE tools > Processes > Export app");
+    fputln(f, L"");
+    sum_line(f, L"[4] Registry: %s  (%d keys)", reg[0] ? reg : L"-", g_regkeys);
+    __imp_wsprintfW(line, L"[5] Config files (ini, xml, cfg...): %d copied to configs\\  (list: configs\\_list.txt)", g_ncfg);
+    fputln(f, line);
+    __imp_wsprintfW(line, L"[6] Images: %d found, %d copied to ui_images\\  (open ui_images\\gallery.html; list: images.txt)", g_nimg, g_img_exported);
+    fputln(f, line);
+    fputln(f, L"");
+    fputln(f, L"Also in the folder: report_<date>.txt (system report, saved at every start) and log.txt (everything CE Probe did).");
+    fputln(f, L"Next: take the SD card to the Mac, zip the CEProbe folder and send it for analysis.");
+    __imp_CloseHandle(f);
+    LOG(LV_OK, L"RE summary -> %s", p);
 }
 
 /* ---------------- tests ---------------- */

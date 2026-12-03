@@ -7,15 +7,19 @@ from the SD card, without flashing firmware, and always with a way back.
 
 Run on the unit, then copy `\SDMMC\CEProbe\` to `device-dumps/<date>/` on the Mac.
 
-1. **Info / I/O → Save report.** Hardware, drivers, processes with their DLLs, windows.
-2. **RE tools → Screenshot series.** CE Probe hides and saves a screenshot plus a window tree
-   every 5 s for a minute; meanwhile click through the car screens (main menu, Bluetooth,
-   radio, settings). This maps each screen to the window class and process that draws it.
-3. **RE tools → Processes → select the car app → Export app.** Copies its program folder
-   and every non-ROM DLL it loads to `CEProbe\apps\`.
-4. **Images → Scan → Export all.** Every BMP/PNG/JPG/GIF/ICO on the unit, plus
-   `ui_images/gallery.html` to browse them on the Mac.
-5. **RE tools → Full RE pack.** Registry dump + all config files (ini/xml/cfg/...).
+**RE tools → Full RE pack** does all of this in one tap and writes `RE_SUMMARY_<date>.txt`:
+
+1. **Screenshot series** (first minute, CE Probe hidden): a screenshot plus a window tree every
+   5 s while the owner clicks through the car screens. Maps each screen to the window class
+   and process that draws it.
+2. **Windows + processes with their DLLs** (`re_<date>.txt`).
+3. **Car app export:** every running program that is not a CE system process and is stored
+   outside `\Windows` gets its program folder and non-ROM DLLs copied to `CEProbe\apps\`.
+4. **Registry dump** and **config files** (ini/xml/cfg/...).
+5. **Images:** every BMP/PNG/JPG/GIF/ICO plus `ui_images/gallery.html`.
+
+The system report (`report_<date>.txt`) is saved at every start. The single RE tools buttons
+repeat one part (e.g. *Processes → Export app* if the automatic pick missed the car app).
 
 ## 2. Analyse (on the Mac)
 

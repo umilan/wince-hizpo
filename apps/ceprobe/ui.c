@@ -49,7 +49,7 @@ static int g_prev_iw, g_prev_ih;
 static DWORD g_re_sel;
 static WCHAR g_re_selname[64];
 static int g_re_view;
-static int g_snap_left;
+static int g_snap_left, g_pack_pending;              /* pack: run the RE pack job after the screenshots */
 static DWORD g_last_minute = 99;
 
 typedef struct { int id; const WCHAR *label; int on; } Bar;
@@ -163,7 +163,7 @@ static void build_re(void) {
     add_line(K_BTN, L"Processes (tap one, then Export app)", L"find the car's main program", R_PROC);
     add_line(K_BTN, L"Dump the whole registry to SD", L"text file", R_REG);
     add_line(K_BTN, L"Export config files (ini, xml, cfg...)", L"keeps folder structure", R_CFG);
-    add_line(K_BTN, L"Full RE pack (all of the above)", L"for analysis on the Mac", R_PACK);
+    add_line(K_BTN, L"Full RE pack: everything in one tap", L"1 min screenshots, then exports", R_PACK);
     if (g_re_view == 1) { HEAD(L"Windows"); gen_windows(); }
     if (g_re_view == 2) { HEAD(L"Running processes"); gen_procs(0, K_PROC); }
 }
@@ -730,7 +730,12 @@ static void re_action(int a) {
         case R_PROC: g_re_view = 2; g_re_sel = 0; rebuild(0); g_scroll = 7 * LH; clamp_scroll(); break;
         case R_REG: start_job(L"Registry dump", job_registry, 0); break;
         case R_CFG: start_job(L"Config export", job_configs, 0); break;
-        case R_PACK: start_job(L"RE pack", job_re_pack, 0); break;
+        case R_PACK:
+            if (g_job_running) { LOG(LV_WARN, L"Still busy with \"%s\" - wait or press Stop", g_job_name); break; }
+            g_pack_pending = 1; g_nshot = 0; g_pack_t0 = __imp_GetTickCount();
+            LOG(LV_INFO, L"Full RE pack: 1 minute of screenshots first - open the car screens now");
+            start_snaps(12);
+            break;
     }
     build_bar();
 }
@@ -958,6 +963,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 __imp_KillTimer(hwnd, 3);
                 LOG(LV_OK, L"Screenshots done - files are in %s\\snaps", g_outdir);
                 show_window_again();
+                if (g_pack_pending) { g_pack_pending = 0; start_job(L"Full RE pack", job_re_pack, 0); }
             }
         } else if (wp == 4) {                               /* startup work, after the first paint */
             __imp_KillTimer(hwnd, 4);

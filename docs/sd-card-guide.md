@@ -44,27 +44,28 @@ Pressing NAVI again while CE Probe is open (or hidden) brings its window back.
 | **Tests** | Touch & colour bars, hardware keys, beep, microphone, serial ports (listen only), video-in probe, SD speed. Nothing is sent to the car's controller. |
 | **Files** | Browse the whole unit. Tap a file to preview it (image, text, hex, program details). Copy to SD, run `.exe` files, and **Replace** (always backs up the original first and asks to confirm). |
 | **Images** | **Scan** finds every image on the unit; **Export all** copies them to the SD card with a `gallery.html` to browse on the computer. |
-| **RE tools** | Window tree, screenshots, processes, export of the car app + its DLLs, registry dump, config files, **Full RE pack**. |
+| **RE tools** | **Full RE pack** (everything below in one tap, with a summary file), window tree, screenshots, processes, export of the car app + its DLLs, registry dump, config files. |
 | **Log** | Everything CE Probe and the system do (windows opening, programs starting, keys, power). **Monitor: on/off** turns system watching on/off. |
 
-## 4. First run: collect everything (≈ 15 minutes, engine running)
+## 4. First run: collect everything (≈ 10 minutes, engine running)
 
-Do these in order. All of them only read from the unit and write to the SD card.
+Everything here only reads from the unit and writes to the SD card.
 
-1. **Info → Save report.**
-2. **RE tools → Screenshot series.** CE Probe hides for one minute and takes a screenshot
-   every 5 s. During that minute, tap through the car screens: main menu, **Bluetooth**,
-   radio, media, settings. CE Probe comes back by itself after the last shot
-   (or press NAVI to bring it back early).
-3. **RE tools → Processes**, tap the car's main program, then **Export app.**
-4. **Images → Scan**, wait until it finishes, then **Export all.**
-5. **RE tools → Full RE pack.**
-6. **Tests:** open **Hardware keys test** (press panel and steering-wheel buttons) and
+1. **RE tools → Full RE pack.** One tap does it all:
+   - **First minute:** CE Probe hides and takes a screenshot every 5 s. During that minute,
+     tap through the car screens: main menu, **Bluetooth**, radio, media, settings.
+   - **Then** CE Probe comes back and exports on its own: windows and processes, the car app
+     and its DLLs (found automatically), the registry, config files, and every image with a
+     `gallery.html`. The header shows the step (1/5 … 5/5).
+   - **At the end** it writes **`RE_SUMMARY_<date>.txt`** to `CEProbe\`: what was saved,
+     which car app was exported, and the window on screen for each screenshot.
+     The log shows "Full RE pack: finished".
+2. **Tests:** open **Hardware keys test** (press panel and steering-wheel buttons) and
    **Touch & display test**; tap **Exit** at the top right to leave a test.
-7. Press **Exit**.
+3. Press **Exit**.
 
-Wait until each step reports done in the log line at the bottom before starting the next one.
-Don't turn the ignition off while an export is running.
+Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
+*Processes → Export app*, registry or config export alone) is for repeating one part later.
 
 ## 5. Bring the results back
 
@@ -75,6 +76,7 @@ Don't turn the ignition off while an export is running.
 
 ```
 \SDMMC\CEProbe\
+  RE_SUMMARY_<date>.txt   what the Full RE pack saved (start here)
   log.txt                 every event and error
   report_<date>.txt       full system report
   registry_<date>.txt     registry dump
