@@ -31,7 +31,7 @@ enum { P_INFO, P_IO, P_TESTS, P_FILES, P_IMAGES, P_RE, P_LOG, P_EXIT, P_COUNT };
 static const WCHAR *const nav_label[P_COUNT] = { L"Info", L"I/O", L"Tests", L"Files", L"Images", L"RE tools", L"Log", L"Exit" };
 enum { M_LIST, M_PREVIEW, M_TOUCH, M_KEYS };
 enum { B_NONE, B_SUP, B_SDN, B_REFRESH, B_SAVE, B_UP, B_COPY, B_PASTE, B_TOSD, B_BACK, B_REPLACE, B_RUN,
-       B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE };
+       B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE, B_VIEW };
 enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK };
 
 static int g_sw = 800, g_sh = 480, g_page = P_INFO, g_mode = M_LIST;
@@ -54,6 +54,7 @@ static DWORD g_last_minute = 99;
 
 typedef struct { int id; const WCHAR *label; int on; } Bar;
 static Bar g_bar[8];
+static int g_grid;                                     /* Images page: 0 = list, 1 = grid of thumbnails */
 static WCHAR g_pageinfo[16];                           /* "n/#" between the arrows */
 static int g_nbar;
 
@@ -89,7 +90,16 @@ static void rrect(HANDLE dc, int l, int t, int r, int b, HANDLE br, int rad) {
 }
 static int list_top(void) { return HDR_H + (g_mode == M_PREVIEW && g_prev_img ? 44 : 0); }
 static int list_h(void) { return g_sh - BAR_H - list_top(); }
-static int max_scroll(void) { int m = g_nl * LH - list_h(); return m > 0 ? m : 0; }
+/* Images grid: 3 square tiles per row under a heading row */
+#define GCOLS 3
+#define GGAP 10
+static int grid_on(void) { return g_page == P_IMAGES && g_mode == M_LIST && g_grid && g_nimg > 0; }
+static int grid_tw(void) { return (g_sw - NAV_W - GGAP * (GCOLS + 1)) / GCOLS; }
+static int content_h(void) {
+    if (grid_on()) return LH + ((g_nimg + GCOLS - 1) / GCOLS) * (grid_tw() + GGAP) + GGAP;
+    return g_nl * LH;
+}
+static int max_scroll(void) { int m = content_h() - list_h(); return m > 0 ? m : 0; }
 static void clamp_scroll(void) { if (g_scroll > max_scroll()) g_scroll = max_scroll(); if (g_scroll < 0) g_scroll = 0; }
 static void redraw(void) { if (g_hwnd) __imp_InvalidateRect(g_hwnd, NULL, 0); }
 
@@ -186,9 +196,11 @@ static void build_preview(void) {
     }
 }
 static void build_bar(void);
+static void thumbs_clear(void);
 static void rebuild(int keep_scroll) {
     int sc = g_scroll, sel = g_sel;
     __imp_EnterCriticalSection(g_gencs);
+    if (!keep_scroll && g_page == P_IMAGES && g_mode == M_LIST) thumbs_clear();   /* files may have changed */
     list_clear();
     g_emit_list = 1;
     if (g_mode == M_PREVIEW) build_preview();
@@ -232,7 +244,11 @@ static void build_bar(void) {
             bar_add(B_PASTE, L"Paste", g_clip[0] != 0);
             bar_add(B_TOSD, L"Folder > SD", !(g_cwd[0] == '\\' && !g_cwd[1]));
             break;
-        case P_IMAGES: bar_add(B_SCAN, L"Scan", 1); bar_add(B_EXPORT, L"Export all", g_nimg > 0); break;
+        case P_IMAGES:
+            bar_add(B_SCAN, L"Scan", 1);
+            bar_add(B_EXPORT, L"Export all", g_nimg > 0);
+            bar_add(B_VIEW, g_grid ? L"List" : L"Grid", g_nimg > 0);   /* switches the view */
+            break;
         case P_RE: bar_add(B_EXPAPP, L"Export app", g_re_view == 2 && g_re_sel != 0); break;
         case P_LOG: bar_add(B_CLEAR, L"Clear", 1); bar_add(B_MON, g_monitor ? L"Monitor: on" : L"Monitor: off", 1); break;
     }
@@ -264,16 +280,10 @@ static const GUID IID_IImagingFactory = { 0x327ABDA7, 0x072B, 0x11D3, { 0x9D, 0x
 static void *g_fac;
 static int g_fac_tried;
 #define VFN(obj, idx) ((*(void ***)(obj))[idx])
-static int load_image(const WCHAR *path, int aw, int ah) {
-    HANDLE dc = g_backdc, mdc, old;
+/* decode path and draw it fitted and centred into mdc (a memory DC with an aw x ah bitmap) */
+static int draw_image_fit(HANDLE mdc, const WCHAR *path, int aw, int ah, int *pw, int *ph) {
     RECT dst;
     int w = 0, h = 0, dw, dh, ok = 0;
-    if (g_prev_bmp) { __imp_DeleteObject(g_prev_bmp); g_prev_bmp = NULL; }
-    if (!dc) return 0;
-    g_prev_bmp = __imp_CreateCompatibleBitmap(dc, aw, ah);
-    mdc = __imp_CreateCompatibleDC(dc);
-    old = __imp_SelectObject(mdc, g_prev_bmp);
-    fill(mdc, 0, 0, aw, ah, b_panel);
     if (!g_fac_tried && p_CoCreateInstance) {
         g_fac_tried = 1;
         if (p_CoInitializeEx) p_CoInitializeEx(NULL, 0);
@@ -300,7 +310,7 @@ static int load_image(const WCHAR *path, int aw, int ah) {
         HANDLE hb = p_SHLoadDIBitmap(path);
         if (hb) {
             DWORD bm[6];
-            HANDLE sdc = __imp_CreateCompatibleDC(dc), so;
+            HANDLE sdc = __imp_CreateCompatibleDC(mdc), so;
             memset(bm, 0, sizeof bm);
             if (p_GetObjectW) p_GetObjectW(hb, 24, bm);
             w = (int)bm[1]; h = (int)bm[2];
@@ -318,11 +328,55 @@ static int load_image(const WCHAR *path, int aw, int ah) {
             __imp_DeleteObject(hb);
         }
     }
+    *pw = w; *ph = h;
+    return ok;
+}
+static int load_image(const WCHAR *path, int aw, int ah) {
+    HANDLE dc = g_backdc, mdc, old;
+    int w = 0, h = 0, ok;
+    if (g_prev_bmp) { __imp_DeleteObject(g_prev_bmp); g_prev_bmp = NULL; }
+    if (!dc) return 0;
+    g_prev_bmp = __imp_CreateCompatibleBitmap(dc, aw, ah);
+    mdc = __imp_CreateCompatibleDC(dc);
+    old = __imp_SelectObject(mdc, g_prev_bmp);
+    fill(mdc, 0, 0, aw, ah, b_panel);
+    ok = draw_image_fit(mdc, path, aw, ah, &w, &h);
     __imp_SelectObject(mdc, old);
     __imp_DeleteDC(mdc);
     g_prev_iw = w; g_prev_ih = h;
     if (!ok) { __imp_DeleteObject(g_prev_bmp); g_prev_bmp = NULL; }
     return ok;
+}
+
+/* thumbnail cache for the Images grid: decoded on demand, least recently used slot is reused */
+#define NTHUMB 15
+typedef struct { WCHAR path[MAXP]; HANDLE bmp; int ok; DWORD used; } Thumb;
+static Thumb g_th[NTHUMB];
+static DWORD g_th_tick;
+static void thumbs_clear(void) {
+    for (int i = 0; i < NTHUMB; i++) { if (g_th[i].bmp) __imp_DeleteObject(g_th[i].bmp); memset(&g_th[i], 0, sizeof g_th[i]); }
+}
+static Thumb *thumb_get(const WCHAR *path, int aw, int ah, int *budget) {
+    int i, slot = 0, w, h;
+    HANDLE mdc, old;
+    for (i = 0; i < NTHUMB; i++) if (g_th[i].path[0] && wieq(g_th[i].path, path)) { g_th[i].used = ++g_th_tick; return &g_th[i]; }
+    if (*budget <= 0 || !g_backdc) return NULL;             /* decode later: keeps scrolling smooth */
+    (*budget)--;
+    for (i = 1; i < NTHUMB; i++) if (g_th[i].used < g_th[slot].used) slot = i;
+    if (g_th[slot].bmp) __imp_DeleteObject(g_th[slot].bmp);
+    wcpy(g_th[slot].path, path, MAXP);
+    g_th[slot].bmp = __imp_CreateCompatibleBitmap(g_backdc, aw, ah);
+    g_th[slot].ok = 0;
+    if (g_th[slot].bmp) {
+        mdc = __imp_CreateCompatibleDC(g_backdc);
+        old = __imp_SelectObject(mdc, g_th[slot].bmp);
+        fill(mdc, 0, 0, aw, ah, b_tile);
+        g_th[slot].ok = draw_image_fit(mdc, path, aw, ah, &w, &h);
+        __imp_SelectObject(mdc, old);
+        __imp_DeleteDC(mdc);
+    }
+    g_th[slot].used = ++g_th_tick;
+    return &g_th[slot];
 }
 static int g_prev_return;
 static void open_preview(const WCHAR *path) {
@@ -428,6 +482,40 @@ static void monitor_tick(void) {
 }
 
 /* ---------------- painting ---------------- */
+static void paint_grid(HANDLE dc) {
+    int top = list_top(), bottom = g_sh - BAR_H, tw = grid_tw(), ia = tw - 12, ih = tw - 12 - 26;
+    int budget = 2, pending = 0, i, x, y;
+    HANDLE mdc = __imp_CreateCompatibleDC(dc), old = NULL;
+    WCHAR d[40];
+    y = top - g_scroll;
+    if (g_nl && g_ln[0].kind == K_HEAD && y + LH > top) text(dc, g_ln[0].t, NAV_W + 18, y, g_sw - 16, y + LH, f_bold, C_WHITE, DT_ONE);
+    for (i = 0; i < g_nimg; i++) {
+        Thumb *t;
+        x = NAV_W + GGAP + (i % GCOLS) * (tw + GGAP);
+        y = top + LH + (i / GCOLS) * (tw + GGAP) - g_scroll;
+        if (y >= bottom) break;
+        if (y + tw <= top) continue;
+        rrect(dc, x, y, x + tw, y + tw, b_tile, 14);
+        t = thumb_get(img_path(i), ia, ih, &budget);
+        if (t && t->ok && mdc) {
+            HANDLE o = __imp_SelectObject(mdc, t->bmp);
+            if (!old) old = o;
+            __imp_BitBlt(dc, x + 6, y + 6, ia, ih, mdc, 0, 0, 0x00CC0020);
+        } else text(dc, t ? L"no preview" : L"\x2026", x, y + 6, x + tw, y + 6 + ih, f_small, C_DIMT, DT_ONE | 1);
+        if (!t) pending = 1;
+        __imp_wsprintfW(d, L"%dx%d", g_img[i].w, g_img[i].h);
+        text(dc, d, x + tw - 96, y + tw - 28, x + tw - 8, y + tw - 4, f_small, C_WHITE, DT_ONE | 2);
+        text(dc, wbase(img_path(i)), x + 8, y + tw - 28, x + tw - 100, y + tw - 4, f_small, C_HALF, DT_ONE);
+    }
+    if (mdc) { if (old) __imp_SelectObject(mdc, old); __imp_DeleteDC(mdc); }
+    if (pending) redraw();                               /* more thumbnails to decode: next frame */
+    if (max_scroll() > 0) {
+        int h = list_h(), th = h * h / content_h();
+        if (th < 30) th = 30;
+        int ty = top + (h - th) * g_scroll / max_scroll();
+        fill(dc, g_sw - 6, ty, g_sw - 2, ty + th, b_button);
+    }
+}
 static int is_kv(const Line *l) { return (l->kind == K_TEXT || l->kind == K_DEV) && l->t2; }   /* label-value row (info, drivers) */
 static void paint_list(HANDLE dc) {
     int top = list_top(), bottom = g_sh - BAR_H, x0 = NAV_W, x1 = g_sw;
@@ -544,7 +632,8 @@ static void paint(HANDLE dc) {
         __imp_BitBlt(dc, NAV_W + 10, HDR_H + 44, g_sw - NAV_W - 20, g_sh - BAR_H - HDR_H - 54, mdc, 0, 0, 0x00CC0020);
         __imp_SelectObject(mdc, old);
         __imp_DeleteDC(mdc);
-    } else paint_list(dc);
+    } else if (grid_on()) paint_grid(dc);
+    else paint_list(dc);
 
     /* header: drawn after the content so a half-scrolled top row can't cover it */
     fill(dc, NAV_W, 0, g_sw, HDR_H, b_bg);
@@ -744,6 +833,7 @@ static void bar_action(int id) {
         case B_CLEAR:
             __imp_EnterCriticalSection(g_cs); g_log_count = 0; __imp_LeaveCriticalSection(g_cs);
             rebuild(0); return;
+        case B_VIEW: g_grid = !g_grid; g_scroll = 0; LOG(LV_INFO, L"Images: %s view", g_grid ? L"grid" : L"list"); break;
         case B_MON: g_monitor = !g_monitor; LOG(LV_INFO, L"Monitor %s", g_monitor ? L"on" : L"off"); break;
     }
     (void)p;
@@ -773,6 +863,14 @@ static void tap(int x, int y) {
         for (i = 0; i < g_nbar; i++) {
             bar_rect(i, &r);
             if (x >= r.left && x < r.right && g_bar[i].on) { bar_action(g_bar[i].id); return; }
+        }
+        return;
+    }
+    if (grid_on() && y >= list_top()) {                  /* Images grid: tap a tile to preview it */
+        int tw = grid_tw(), yy = y - list_top() + g_scroll - LH, xx = x - NAV_W - GGAP, col = xx / (tw + GGAP);
+        if (yy >= 0 && xx >= 0 && yy % (tw + GGAP) < tw && xx % (tw + GGAP) < tw && col < GCOLS) {
+            i = yy / (tw + GGAP) * GCOLS + col;
+            if (i < g_nimg) open_preview(img_path(i));
         }
         return;
     }
