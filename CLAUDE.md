@@ -3,7 +3,15 @@
 Software for a **HIZPO / Saiyeeka Windows CE 6.0 head unit** (MTK board, ARM11, 800×480) in a
 Toyota RAV4. Apps run from the SD card; the unit's NAVI button starts `\SDMMC\GOCE.exe`.
 The owner's goals: explore the device, then change the car UI (images, button positions)
-without flashing firmware. Read `docs/device.md` before changing anything device-related.
+without flashing firmware. Read `docs/device.md` and `docs/device-reference.md` before changing anything device-related.
+
+## Knowledge base
+
+- `docs/device.md`: device notes, open questions (update after each device run).
+- `docs/device-reference.md`: device reference with confidence tags ([confirmed]/[likely]/[unknown]):
+  version strings, BT MAC, filesystem map, launch rules, passwords, safe vs risky actions.
+- `docs/toolchain.md`, `docs/ceprobe.md`, `docs/reverse-engineering.md`.
+- Where sources disagree, trust a newer on-device observation and record it in `docs/device.md`.
 
 ## Build & test
 

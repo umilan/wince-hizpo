@@ -41,7 +41,7 @@ Output: `dist/GOCE.exe` (CE Probe) and `dist/Hello.exe`.
    Bring that folder back to the Mac for analysis; keep dumps in `device-dumps/` (git-ignored).
 
 See [docs/ceprobe.md](docs/ceprobe.md) for what each page does,
-[docs/device.md](docs/device.md) for what we know about the unit and
+[docs/device.md](docs/device.md) and [docs/device-reference.md](docs/device-reference.md) for what we know about the unit and
 [docs/reverse-engineering.md](docs/reverse-engineering.md) for the plan.
 
 ## Status

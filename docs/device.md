@@ -27,6 +27,14 @@
 - out-club.ru has an `update.exe` for this family (download was blocked for a new account).
 - We don't flash firmware: all changes are done from the SD card with our own apps.
 
+See also [device-reference.md](device-reference.md): firmware version strings, BT MAC,
+filesystem map and confidence tags.
+
+## Conflicting notes
+
+- `explorer.exe`: this file says starting it opens the shell *behind* the car UI;
+  device-reference.md says it is not in ROM and fails. Verify on the unit (CE Probe → Files → `\Windows`).
+
 ## Still unknown (CE Probe's first run should answer these)
 
 - [ ] OEM / platform strings, CPU name and clock
