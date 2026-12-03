@@ -3,19 +3,22 @@
 Software for a **HIZPO / Saiyeeka Windows CE 6.0 head unit** (MTK board, ARM11, 800×480) in a
 Toyota RAV4. Apps run from the SD card; the unit's NAVI button starts `\SDMMC\GOCE.exe`.
 The owner's goals: explore the device, then change the car UI (images, button positions)
-without flashing firmware. Read `docs/device.md` and `docs/device-reference.md` before changing anything device-related.
+without flashing firmware. Read `docs/device.md` before changing anything device-related.
 
-## Knowledge base
+## Knowledge base (`docs/`, index in `docs/README.md`)
 
-- `docs/device.md`: device notes, open questions (update after each device run).
-- `docs/device-reference.md`: device reference with confidence tags ([confirmed]/[likely]/[unknown]):
-  version strings, BT MAC, filesystem map, launch rules, passwords, safe vs risky actions.
-- `docs/toolchain.md`, `docs/ceprobe.md`, `docs/reverse-engineering.md`.
-- Where sources disagree, trust a newer on-device observation and record it in `docs/device.md`.
+- `docs/device.md`: **the** device reference, with confidence tags ([confirmed]/[likely]/[unknown]):
+  identity, firmware version strings, BT MAC, launch rules, filesystem map, passwords,
+  safe vs risky, open questions. Keep everything device-related in this one file.
+- `docs/sd-card-guide.md`: owner's guide; rendered to `release/CEProbe-instructions.pdf`.
+- `docs/ceprobe.md`, `docs/reverse-engineering.md`, `docs/toolchain.md`.
+- Where notes disagree, trust the newest on-device observation and update the tag.
 
 ## Build & test
 
 - `make` builds `dist/GOCE.exe` (CE Probe) and `dist/Hello.exe`; `make test` runs host tests.
+- `make release` refreshes the committed `release/` folder (GOCE.exe, SD zip, instructions PDF,
+  SHA256SUMS). Run it and commit `release/` whenever app code or `docs/sd-card-guide.md` changes.
 - On macOS pass `CLANG=$(brew --prefix llvm)/bin/clang LLD=$(brew --prefix lld)/bin/ld.lld`.
 - There is no emulator. Code that touches the device can only be verified on the unit itself:
   say clearly what was tested on the host and what still needs a device run.

@@ -1,0 +1,108 @@
+# CE Probe v1.0 — SD card guide
+
+For the HIZPO / Saiyeeka 7" Windows CE 6.0 head unit in the Toyota RAV4 (2006–2012).
+CE Probe explores the unit (hardware, drivers, files, UI images) and saves everything it finds
+to the SD card. It runs from the SD card only and does not flash or change the firmware.
+
+## What you need
+
+- The unit's **GPS/nav SD card** (the slot the unit mounts as `\SDMMC`) and a computer with a card reader.
+- **`GOCE.exe`** from the repository's `release/` folder (about 95 KB).
+- Some free space on the card: 50 MB is enough for reports; image exports and app exports
+  can need a few hundred MB.
+
+## 1. Prepare the SD card (on the computer)
+
+1. Put the SD card in the computer. **Don't delete or move anything already on it**: the
+   map and navigation files may live there.
+2. If the card already has a `GOCE.exe` in its root (for example the earlier Hello test app),
+   rename it to `GOCE_old.exe` so you can go back to it.
+3. Copy the new **`GOCE.exe`** to the **root** of the card (not into a folder).
+   The name must be exactly `GOCE.exe`.
+4. Eject the card safely and put it back in the unit's GPS/nav slot.
+
+## 2. Start it in the car
+
+1. Turn the ignition on and wait until the car UI is fully started (about 30 s).
+2. Press **NAVI**. The unit starts `\SDMMC\GOCE.exe`, and CE Probe opens full-screen.
+3. If NAVI opens something else, go to the unit's **Setup → Navigation (GPS) path** and select
+   `\SDMMC\GOCE.exe`, then press NAVI again.
+
+At every start CE Probe writes a full system report to `\SDMMC\CEProbe\`, so even just
+starting it once and pressing **Exit** gives us useful data.
+
+## 3. The screen
+
+The menu on the left switches pages; buttons along the bottom act on the current page.
+Tap a list row to open it. **Exit** (bottom of the menu) closes CE Probe and returns to the car UI.
+Pressing NAVI again while CE Probe is open (or hidden) brings its window back.
+
+| Page | What to do there |
+|---|---|
+| **Info** | CPU, RAM, OS, display, storage, startup programs. **Save report** writes `report_<date>.txt`. |
+| **I/O** | Drivers sorted into inputs/outputs (video in, GPS, BT, radio, DVD, audio, touch, keys, MCU, serial…). Tap a driver for its settings. |
+| **Tests** | Touch & colour bars, hardware keys, beep, microphone, serial ports (listen only), video-in probe, SD speed. Nothing is sent to the car's controller. |
+| **Files** | Browse the whole unit. Tap a file to preview it (image, text, hex, program details). Copy to SD, run `.exe` files, and **Replace** (always backs up the original first and asks to confirm). |
+| **Images** | **Scan** finds every image on the unit; **Export all** copies them to the SD card with a `gallery.html` to browse on the computer. |
+| **RE tools** | Window tree, screenshots, processes, export of the car app + its DLLs, registry dump, config files, **Full RE pack**. |
+| **Log** | Everything CE Probe and the system do (windows opening, programs starting, keys, power). **Monitor: on/off** turns system watching on/off. |
+
+## 4. First run: collect everything (≈ 15 minutes, engine running)
+
+Do these in order. All of them only read from the unit and write to the SD card.
+
+1. **Info → Save report.**
+2. **RE tools → Screenshot series.** CE Probe hides for one minute and takes a screenshot
+   every 5 s. During that minute, tap through the car screens: main menu, **Bluetooth**,
+   radio, media, settings. CE Probe comes back by itself after the last shot
+   (or press NAVI to bring it back early).
+3. **RE tools → Processes**, tap the car's main program, then **Export app.**
+4. **Images → Scan**, wait until it finishes, then **Export all.**
+5. **RE tools → Full RE pack.**
+6. **Tests:** open **Hardware keys test** (press panel and steering-wheel buttons) and
+   **Touch & display test**; tap **Exit** at the top right to leave a test.
+7. Press **Exit**.
+
+Wait until each step reports done in the log line at the bottom before starting the next one.
+Don't turn the ignition off while an export is running.
+
+## 5. Bring the results back
+
+1. Take the SD card out and put it in the computer.
+2. Copy the whole **`CEProbe`** folder from the card into the project at
+   `device-dumps/<today's date>/`.
+3. Open `CEProbe/ui_images/gallery.html` in a browser to see every image on the unit.
+
+```
+\SDMMC\CEProbe\
+  log.txt                 every event and error
+  report_<date>.txt       full system report
+  registry_<date>.txt     registry dump
+  re_<date>.txt           windows + processes + modules
+  images.txt              list of all images found
+  ui_images\gallery.html  exported images + gallery
+  configs\                exported config files
+  apps\                   exported car app + its DLLs
+  snaps\                  screenshots (.bmp) + window info
+  serial\                 data captured from serial ports
+  export\                 files you exported from the browser
+  backup\                 originals saved before Replace
+```
+
+## 6. Safety
+
+- Collecting (section 4) is **read-only** for the unit.
+- **Replace** is the only action that changes the unit. It copies the original to
+  `CEProbe\backup\` first and asks for confirmation. Don't use it until we know what to change.
+- Never delete the `CEProbe\backup\` folder.
+- Use CE Probe while parked.
+
+## 7. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| NAVI shows the map program or nothing | Check the file is named `GOCE.exe`, is in the card root, and the nav path in Setup points to `\SDMMC\GOCE.exe`. |
+| CE Probe closes straight away / car UI comes back | Look at `\SDMMC\CEProbe\log.txt` on the computer and send it. |
+| Log says output folder is NOT writable | The card is full or write-protected: check the lock switch, free some space. |
+| Screen looks frozen during Export | Big exports take minutes. Wait; the log line updates when it's done. |
+| Want the old app back | Delete `GOCE.exe`, rename `GOCE_old.exe` to `GOCE.exe`. |
