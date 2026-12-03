@@ -1,0 +1,806 @@
+/* jobs.c - background jobs: tests, copying, crawling, exports, RE helpers */
+
+/* ---------------- job runner (one background job at a time) ---------------- */
+static volatile int g_job_running, g_job_finished;
+static WCHAR g_job_name[64];
+static WCHAR g_job_status[200];
+static void (*g_job_fn)(int);
+static int g_job_arg;
+
+static DWORD job_thread(void *p) {
+    (void)p;
+    g_job_fn(g_job_arg);
+    LOG(g_cancel ? LV_WARN : LV_INFO, L"%s: %s", g_job_name, g_cancel ? L"stopped" : L"finished");
+    g_job_running = 0;
+    g_job_finished = 1;
+    return 0;
+}
+static int start_job(const WCHAR *name, void (*fn)(int), int arg) {
+    HANDLE t;
+    if (g_job_running) { LOG(LV_WARN, L"Still busy with \"%s\" - wait or press Stop", g_job_name); return 0; }
+    wcpy(g_job_name, name, 64);
+    g_job_status[0] = 0;
+    g_cancel = 0;
+    g_job_fn = fn;
+    g_job_arg = arg;
+    g_job_running = 1;
+    t = __imp_CreateThread(NULL, 0x40000, job_thread, NULL, 0x10000 /*STACK_SIZE_PARAM_IS_A_RESERVATION*/, NULL);
+    if (!t) { g_job_running = 0; LOGERR(L"CreateThread"); return 0; }
+    __imp_CloseHandle(t);
+    LOG(LV_INFO, L"Started: %s", name);
+    return 1;
+}
+#define STATUS(...) __imp_wsprintfW(g_job_status, __VA_ARGS__)
+
+/* ---------------- generation into a file (thread-safe) ---------------- */
+static void gen_to_file(HANDLE f, void (*gen)(void)) {
+    __imp_EnterCriticalSection(g_gencs);
+    int old_list = g_emit_list;
+    HANDLE old_rep = g_rep;
+    g_emit_list = 0;
+    g_rep = f;
+    gen();
+    g_rep = old_rep;
+    g_emit_list = old_list;
+    __imp_LeaveCriticalSection(g_gencs);
+}
+
+/* ---------------- walking & copying ---------------- */
+static int skip_name(const WCHAR *n) {
+    return (n[0] == '.' && (n[1] == 0 || n[1] == '.' || n[1] == '_')) || wieq(n, L".Trashes") ||
+           wieq(n, L".Spotlight-V100") || wieq(n, L".fseventsd");
+}
+static int in_outdir(const WCHAR *p) { return g_outdir[0] && wstarts_i(p, g_outdir); }
+static int g_walked;
+typedef void (*WalkFn)(const WCHAR *path, const WIN32_FIND_DATAW *fd);
+static void walk(const WCHAR *dir, int depth, WalkFn fn) {
+    WIN32_FIND_DATAW fd;
+    WCHAR pat[MAXP], p[MAXP];
+    HANDLE h;
+    if (depth > 18 || g_cancel || in_outdir(dir)) return;
+    path_join(pat, dir, L"*");
+    h = __imp_FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE) return;
+    do {
+        if (skip_name(fd.name)) continue;
+        if (depth == 0 && wieq(fd.name, L"Network")) continue;
+        path_join(p, dir, fd.name);
+        if (fd.attr & 0x10) walk(p, depth + 1, fn);
+        else {
+            fn(p, &fd);
+            if (++g_walked % 250 == 0) STATUS(L"%d files checked - %s", g_walked, dir);
+        }
+    } while (!g_cancel && __imp_FindNextFileW(h, &fd));
+    __imp_FindClose(h);
+}
+
+static int g_copied, g_copyfail;
+static int copy_one(const WCHAR *src, const WCHAR *dst) {
+    WCHAR dir[MAXP];
+    wcpy(dir, dst, MAXP);
+    path_parent(dir);
+    make_dirs(dir);
+    if (__imp_CopyFileW(src, dst, 0)) { g_copied++; return 1; }
+    LOG(LV_ERR, L"Copy failed (error %u): %s", __imp_GetLastError(), src);
+    g_copyfail++;
+    return 0;
+}
+/* destination for exporting a device path to the SD: <outdir>\<sub>\<path without leading \> */
+static void export_dst(WCHAR *dst, const WCHAR *sub, const WCHAR *src) {
+    path_join(dst, g_outdir, sub);
+    path_join(dst, dst, src[0] == '\\' ? src + 1 : src);
+}
+static void copy_tree(const WCHAR *src, const WCHAR *dst, int depth) {
+    WIN32_FIND_DATAW fd;
+    WCHAR pat[MAXP], s[MAXP], d[MAXP];
+    HANDLE h;
+    if (depth > 18 || g_cancel || in_outdir(src)) return;
+    make_dirs(dst);
+    path_join(pat, src, L"*");
+    h = __imp_FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE) return;
+    do {
+        if (skip_name(fd.name)) continue;
+        path_join(s, src, fd.name);
+        path_join(d, dst, fd.name);
+        if (fd.attr & 0x10) copy_tree(s, d, depth + 1);
+        else { copy_one(s, d); STATUS(L"%d copied, %d failed - %s", g_copied, g_copyfail, fd.name); }
+    } while (!g_cancel && __imp_FindNextFileW(h, &fd));
+    __imp_FindClose(h);
+}
+
+/* clipboard for the file browser */
+static WCHAR g_clip[MAXP];
+static int g_clip_dir;
+static WCHAR g_paste_dst[MAXP];
+static int g_paste_replace;
+
+static void job_paste(int arg) {
+    WCHAR dst[MAXP], bak[MAXP];
+    (void)arg;
+    g_copied = g_copyfail = 0;
+    path_join(dst, g_paste_dst, wbase(g_clip));
+    if (g_clip_dir) {
+        copy_tree(g_clip, dst, 0);
+        LOG(g_copyfail ? LV_WARN : LV_OK, L"Folder copied: %d files, %d failed -> %s", g_copied, g_copyfail, dst);
+        return;
+    }
+    if (exists(dst) && !g_paste_replace) {           /* never overwrite silently: add _copy */
+        WCHAR base[MAXP], *dot;
+        wcpy(base, dst, MAXP);
+        dot = (WCHAR *)wext(base);
+        if (*dot) { dot[-1] = 0; __imp_wsprintfW(dst, L"%s_copy.%s", base, wext(dst)); }
+        else wcat(dst, L"_copy", MAXP);
+    }
+    if (exists(dst) && g_paste_replace) {            /* replace: back up the original first */
+        export_dst(bak, L"backup", dst);
+        if (!copy_one(dst, bak)) { LOG(LV_ERR, L"Backup failed - original NOT replaced: %s", dst); return; }
+        LOG(LV_OK, L"Original backed up to %s", bak);
+    }
+    if (copy_one(g_clip, dst)) LOG(LV_OK, L"Copied %s -> %s", g_clip, dst);
+}
+static void job_export_path(int is_dir) {               /* g_clip-independent: uses g_paste_dst as source */
+    WCHAR dst[MAXP];
+    g_copied = g_copyfail = 0;
+    export_dst(dst, L"export", g_paste_dst);
+    if (is_dir) copy_tree(g_paste_dst, dst, 0);
+    else copy_one(g_paste_dst, dst);
+    LOG(g_copyfail ? LV_WARN : LV_OK, L"Exported %d files (%d failed) to %s", g_copied, g_copyfail, dst);
+}
+
+/* ---------------- images used by the UI ---------------- */
+typedef struct { int off, w, h; DWORD size; } Img;
+#define MAXIMG 12000
+static Img g_img[MAXIMG];
+static int g_nimg;
+static WCHAR g_imgpool[1100000];
+static int g_imgpp;
+static const WCHAR *const img_exts[] = { L"bmp", L"png", L"jpg", L"jpeg", L"gif", L"ico", L"cur", L"tga", L"dib", L"2bp", 0 };
+static const WCHAR *const txt_exts[] = { L"txt", L"ini", L"xml", L"cfg", L"log", L"inf", L"reg", L"htm", L"html", L"csv",
+                                         L"json", L"lan", L"lua", L"bat", L"conf", L"skin", L"lng", L"js", L"css", 0 };
+static const WCHAR *const cfg_exts[] = { L"ini", L"xml", L"cfg", L"txt", L"lan", L"lng", L"skin", L"conf", L"json",
+                                         L"csv", L"lua", L"inf", L"reg", L"dat", L"res", L"ui", 0 };
+
+static void img_dims(const WCHAR *path, int *w, int *h) {
+    BYTE b[32];
+    HANDLE f = fopen_r(path);
+    *w = *h = 0;
+    if (f == INVALID_HANDLE) return;
+    if (read_at(f, 0, b, 32) >= 26) {
+        if (b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
+            *w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19];
+            *h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
+        } else if (b[0] == 'B' && b[1] == 'M') {
+            *w = b[18] | (b[19] << 8) | (b[20] << 16) | (b[21] << 24);
+            *h = b[22] | (b[23] << 8) | (b[24] << 16) | (b[25] << 24);
+            if (*h < 0) *h = -*h;
+        } else if (b[0] == 'G' && b[1] == 'I' && b[2] == 'F') {
+            *w = b[6] | (b[7] << 8); *h = b[8] | (b[9] << 8);
+        } else if (b[0] == 0 && b[1] == 0 && b[2] == 1 && b[3] == 0) {
+            *w = b[6] ? b[6] : 256; *h = b[7] ? b[7] : 256;
+        } else if (b[0] == 0xFF && b[1] == 0xD8) {     /* JPEG: walk segments to the frame header */
+            DWORD off = 2;
+            int seg;
+            for (seg = 0; seg < 60; seg++) {
+                BYTE m[9];
+                if (read_at(f, off, m, 9) < 9 || m[0] != 0xFF) break;
+                if (m[1] >= 0xC0 && m[1] <= 0xCF && m[1] != 0xC4 && m[1] != 0xC8 && m[1] != 0xCC) {
+                    *h = (m[5] << 8) | m[6]; *w = (m[7] << 8) | m[8];
+                    break;
+                }
+                off += 2 + ((m[2] << 8) | m[3]);
+            }
+        }
+    }
+    __imp_CloseHandle(f);
+}
+static const WCHAR *img_path(int i) { return g_imgpool + g_img[i].off; }
+static void img_found(const WCHAR *path, const WIN32_FIND_DATAW *fd) {
+    int n;
+    if (!ext_in(path, img_exts) || g_nimg >= MAXIMG) return;
+    n = wlen(path);
+    if (g_imgpp + n + 1 >= (int)(sizeof g_imgpool / 2)) return;
+    wcpy(g_imgpool + g_imgpp, path, n + 1);
+    g_img[g_nimg].off = g_imgpp;
+    g_img[g_nimg].size = fd->sizeLow;
+    img_dims(path, &g_img[g_nimg].w, &g_img[g_nimg].h);
+    g_imgpp += n + 1;
+    g_nimg++;
+}
+static void job_scan_images(int arg) {
+    WCHAR p[MAXP], line[MAXP + 60];
+    HANDLE f;
+    (void)arg;
+    g_nimg = 0; g_imgpp = 0; g_walked = 0;
+    walk(L"\\", 0, img_found);
+    path_join(p, g_outdir, L"images.txt");
+    f = fopen_w(p, 0);
+    for (int i = 0; i < g_nimg; i++) {
+        __imp_wsprintfW(line, L"%s\t%dx%d\t%u", img_path(i), g_img[i].w, g_img[i].h, g_img[i].size);
+        fputln(f, line);
+    }
+    if (f != INVALID_HANDLE) __imp_CloseHandle(f);
+    LOG(LV_OK, L"Image scan: %d images in %d files checked (list: %s)", g_nimg, g_walked, p);
+}
+static void html_url(WCHAR *o, const WCHAR *path) {      /* "\a b\c.png" -> "a%20b/c.png" */
+    int n = 0;
+    if (*path == '\\') path++;
+    for (; *path && n < MAXP * 2 - 4; path++) {
+        WCHAR c = *path;
+        if (c == '\\') o[n++] = '/';
+        else if (c == ' ' || c == '#' || c == '%' || c == '?' || c == '"') {
+            static const WCHAR hx[] = L"0123456789ABCDEF";
+            o[n++] = '%'; o[n++] = hx[c >> 4]; o[n++] = hx[c & 15];
+        } else o[n++] = c;
+    }
+    o[n] = 0;
+}
+static void job_export_images(int arg) {
+    WCHAR dst[MAXP], p[MAXP], url[MAXP * 2], line[MAXP * 3], sz[32];
+    HANDLE f;
+    int done = 0;
+    (void)arg;
+    g_copied = g_copyfail = 0;
+    path_join(p, g_outdir, L"ui_images");
+    make_dirs(p);
+    path_join(p, p, L"gallery.html");
+    f = fopen_w(p, 0);
+    fput(f, L"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>UI images</title><style>"
+            L"body{background:#16181e;color:#ccd;font:13px -apple-system,Segoe UI,sans-serif;margin:16px}"
+            L"h1{font-size:20px;color:#fff}input{font:inherit;padding:8px 10px;width:320px;border-radius:8px;border:1px solid #445;background:#222631;color:#fff;margin-bottom:14px}"
+            L".g{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}"
+            L"figure{margin:0;background:#242832;border-radius:10px;padding:8px}"
+            L"img{display:block;width:100%;height:140px;object-fit:contain;border-radius:6px;"
+            L"background:repeating-conic-gradient(#3a3d46 0 25%,#2c2f37 0 50%) 0/16px 16px}"
+            L"figcaption{word-break:break-all;margin-top:6px}figcaption b{color:#fff;font-weight:600}</style></head><body>\r\n"
+            L"<h1>UI images exported by CE Probe</h1><input id=q placeholder=\"Filter by path or size, e.g. 800x480\" "
+            L"oninput=\"for(const f of document.querySelectorAll('figure'))f.style.display=f.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none'\">"
+            L"<div class=g>\r\n");
+    for (int i = 0; i < g_nimg && !g_cancel; i++) {
+        const WCHAR *src = img_path(i);
+        if (g_outroot[0] && wstarts_i(src, g_outroot) && src[wlen(g_outroot)] == '\\') continue;  /* already on the SD */
+        path_join(dst, g_outdir, L"ui_images");
+        path_join(dst, dst, src + 1);
+        if (!copy_one(src, dst)) continue;
+        done++;
+        html_url(url, src);
+        fmt_size(sz, g_img[i].size);
+        fput(f, L"<figure><a href=\""); fput(f, url); fput(f, L"\"><img loading=lazy src=\""); fput(f, url);
+        fput(f, L"\"></a><figcaption><b>"); fput(f, src);
+        __imp_wsprintfW(line, L"</b><br>%dx%d &middot; %s</figcaption></figure>", g_img[i].w, g_img[i].h, sz);
+        fputln(f, line);
+        STATUS(L"%d of %d copied", done, g_nimg);
+    }
+    fputln(f, L"</div></body></html>");
+    if (f != INVALID_HANDLE) __imp_CloseHandle(f);
+    LOG(g_copyfail ? LV_WARN : LV_OK, L"Exported %d images (%d failed). Open %s on your Mac.", done, g_copyfail, p);
+}
+
+/* ---------------- config files ---------------- */
+static HANDLE g_cfglist = INVALID_HANDLE;
+static int g_ncfg;
+static void cfg_found(const WCHAR *path, const WIN32_FIND_DATAW *fd) {
+    WCHAR dst[MAXP], line[MAXP + 40];
+    if (!ext_in(path, cfg_exts) || fd->sizeLow > 1024 * 1024 || fd->sizeHigh) return;
+    __imp_wsprintfW(line, L"%s\t%u", path, fd->sizeLow);
+    fputln(g_cfglist, line);
+    export_dst(dst, L"configs", path);
+    copy_one(path, dst);
+    g_ncfg++;
+}
+static void job_configs(int arg) {
+    WCHAR p[MAXP];
+    (void)arg;
+    g_ncfg = 0; g_walked = 0; g_copied = g_copyfail = 0;
+    path_join(p, g_outdir, L"configs");
+    make_dirs(p);
+    path_join(p, p, L"_list.txt");
+    g_cfglist = fopen_w(p, 0);
+    walk(L"\\", 0, cfg_found);
+    if (g_cfglist != INVALID_HANDLE) __imp_CloseHandle(g_cfglist);
+    g_cfglist = INVALID_HANDLE;
+    LOG(LV_OK, L"Config files: %d found and copied (%d failed) to %s\\configs", g_ncfg, g_copyfail, g_outdir);
+}
+
+/* ---------------- registry dump ---------------- */
+static void job_registry(int arg) {
+    WCHAR p[MAXP], st[32], path[1000];
+    HANDLE f;
+    (void)arg;
+    stamp(st);
+    __imp_wsprintfW(p, L"%s\\registry_%s.txt", g_outdir, st);
+    f = fopen_w(p, 0);
+    if (f == INVALID_HANDLE) { LOGERR(L"Create registry file"); return; }
+    g_regkeys = 0;
+    path[0] = 0; STATUS(L"HKEY_LOCAL_MACHINE"); reg_dump_key(f, HKLM, L"HKLM", path, 0);
+    path[0] = 0; STATUS(L"HKEY_CURRENT_USER"); reg_dump_key(f, HKCU, L"HKCU", path, 0);
+    path[0] = 0; STATUS(L"HKEY_CLASSES_ROOT"); reg_dump_key(f, HKCR, L"HKCR", path, 0);
+    __imp_CloseHandle(f);
+    LOG(LV_OK, L"Registry dump: %d keys -> %s", g_regkeys, p);
+}
+
+/* ---------------- app export (reverse engineering) ---------------- */
+static WCHAR g_exp_name[64];
+static DWORD g_exp_pid;
+static WCHAR g_exp_found[8][MAXP];
+static int g_nexp_found;
+static void exe_found(const WCHAR *path, const WIN32_FIND_DATAW *fd) {
+    (void)fd;
+    if (g_nexp_found < 8 && wieq(wbase(path), g_exp_name)) wcpy(g_exp_found[g_nexp_found++], path, MAXP);
+}
+static HANDLE g_modlist = INVALID_HANDLE;
+static WCHAR g_exp_folder[MAXP];
+static void mod_export_cb(const WCHAR *path, DWORD size, void *ctx) {
+    WCHAR dst[MAXP], line[MAXP + 40];
+    (void)ctx;
+    __imp_wsprintfW(line, L"%s\t%u", path, size);
+    fputln(g_modlist, line);
+    if (path[0] != '\\' || wstarts_i(path, L"\\Windows\\") || (g_exp_folder[0] && wstarts_i(path, g_exp_folder))) return;
+    export_dst(dst, L"apps\\_modules", path);
+    copy_one(path, dst);
+}
+static void job_export_app(int arg) {
+    WCHAR p[MAXP], dst[MAXP];
+    int pick = 0, i;
+    (void)arg;
+    g_copied = g_copyfail = 0;
+    g_nexp_found = 0; g_walked = 0;
+    STATUS(L"Looking for %s ...", g_exp_name);
+    walk(L"\\", 0, exe_found);
+    for (i = 0; i < g_nexp_found; i++) {
+        LOG(LV_INFO, L"Found %s", g_exp_found[i]);
+        if (!wstarts_i(g_exp_found[i], L"\\Windows\\")) { pick = i; break; }
+    }
+    g_exp_folder[0] = 0;
+    if (!g_nexp_found) LOG(LV_WARN, L"%s not found as a file (it may be inside the ROM image)", g_exp_name);
+    else {
+        wcpy(g_exp_folder, g_exp_found[pick], MAXP);
+        path_parent(g_exp_folder);
+        int folder_is_root = wlen(g_exp_folder) <= 1 || wieq(g_exp_folder, L"\\Windows");
+        for (i = 1; g_exp_folder[i]; i++) if (g_exp_folder[i] == '\\') break;
+        if (!g_exp_folder[i]) folder_is_root = 1;        /* a volume root like \ResidentFlash: copy only the exe */
+        if (folder_is_root) {
+            export_dst(dst, L"apps", g_exp_found[pick]);
+            copy_one(g_exp_found[pick], dst);
+            g_exp_folder[0] = 0;
+        } else {
+            export_dst(dst, L"apps", g_exp_folder);
+            LOG(LV_INFO, L"Copying app folder %s", g_exp_folder);
+            copy_tree(g_exp_folder, dst, 0);
+            wcat(g_exp_folder, L"\\", MAXP);
+        }
+    }
+    __imp_wsprintfW(p, L"%s\\apps\\%s_modules.txt", g_outdir, g_exp_name);
+    make_dirs(g_outdir);
+    path_join(dst, g_outdir, L"apps");
+    make_dirs(dst);
+    g_modlist = fopen_w(p, 0);
+    fputln(g_modlist, L"Modules (DLLs) loaded by the process: path<TAB>size");
+    for_modules(g_exp_pid, mod_export_cb, NULL);
+    if (g_modlist != INVALID_HANDLE) __imp_CloseHandle(g_modlist);
+    g_modlist = INVALID_HANDLE;
+    LOG(g_copyfail ? LV_WARN : LV_OK, L"App export %s: %d files copied, %d failed -> %s\\apps", g_exp_name, g_copied, g_copyfail, g_outdir);
+}
+
+/* ---------------- screenshots ---------------- */
+static int screenshot(const WCHAR *path) {
+    DWORD bmiw[11];
+    BYTE *bmi = (BYTE *)bmiw, fh[14];
+    void *bits = NULL;
+    HANDLE sdc, mdc, dib, old, f;
+    int w = __imp_GetSystemMetrics(0), h = __imp_GetSystemMetrics(1);
+    DWORD stride = ((DWORD)w * 3 + 3) & ~3u, size = stride * (DWORD)h, wr;
+    if (!p_GetDC || !p_CreateDIBSection) return 0;
+    sdc = p_GetDC(NULL);
+    memset(bmi, 0, sizeof bmiw);
+    *(DWORD *)bmi = 40; *(LONG *)(bmi + 4) = w; *(LONG *)(bmi + 8) = h;
+    *(WORD *)(bmi + 12) = 1; *(WORD *)(bmi + 14) = 24;
+    dib = p_CreateDIBSection(sdc, bmi, 0, &bits, NULL, 0);
+    if (!dib || !bits) { if (p_ReleaseDC) p_ReleaseDC(NULL, sdc); return 0; }
+    mdc = __imp_CreateCompatibleDC(sdc);
+    old = __imp_SelectObject(mdc, dib);
+    __imp_BitBlt(mdc, 0, 0, w, h, sdc, 0, 0, 0x00CC0020);
+    memset(fh, 0, sizeof fh);
+    fh[0] = 'B'; fh[1] = 'M';
+    fh[2] = (BYTE)(54 + size); fh[3] = (BYTE)((54 + size) >> 8); fh[4] = (BYTE)((54 + size) >> 16); fh[5] = (BYTE)((54 + size) >> 24);
+    fh[10] = 54;
+    f = fopen_w(path, 0);
+    if (f != INVALID_HANDLE) {
+        __imp_WriteFile(f, fh, 14, &wr, NULL);
+        __imp_WriteFile(f, bmi, 40, &wr, NULL);
+        __imp_WriteFile(f, bits, size, &wr, NULL);
+        __imp_CloseHandle(f);
+    }
+    __imp_SelectObject(mdc, old);
+    __imp_DeleteDC(mdc);
+    __imp_DeleteObject(dib);
+    if (p_ReleaseDC) p_ReleaseDC(NULL, sdc);
+    return f != INVALID_HANDLE;
+}
+static void snap_capture(void) {                        /* called from the UI timer while CE Probe is hidden */
+    WCHAR st[32], p[MAXP], line[400];
+    HANDLE f;
+    stamp(st);
+    path_join(p, g_outdir, L"snaps");
+    make_dirs(p);
+    __imp_wsprintfW(p, L"%s\\snaps\\snap_%s.bmp", g_outdir, st);
+    if (screenshot(p)) LOG(LV_OK, L"Screenshot %s", p); else LOG(LV_ERR, L"Screenshot failed");
+    __imp_wsprintfW(p, L"%s\\snaps\\snap_%s.txt", g_outdir, st);
+    f = fopen_w(p, 0);
+    if (f != INVALID_HANDLE) {
+        HANDLE fg = p_GetForegroundWindow ? p_GetForegroundWindow() : NULL;
+        if (fg) { g_nproc = snap_procs(g_proc, MAXPROC); if (g_nproc < 0) g_nproc = 0; win_line(fg, line, 400); fput(f, L"Foreground: "); fputln(f, line); }
+        gen_to_file(f, gen_windows);
+        __imp_CloseHandle(f);
+    }
+}
+
+/* ---------------- full RE pack ---------------- */
+static void gen_procs_mod(void) { gen_procs(1, K_TEXT); }
+static void job_re_pack(int arg) {
+    WCHAR p[MAXP], st[32];
+    HANDLE f;
+    (void)arg;
+    stamp(st);
+    __imp_wsprintfW(p, L"%s\\re_%s.txt", g_outdir, st);
+    f = fopen_w(p, 0);
+    if (f != INVALID_HANDLE) {
+        fputln(f, L"CE Probe RE pack - windows, processes and their modules");
+        STATUS(L"Windows & processes");
+        gen_to_file(f, gen_windows);
+        gen_to_file(f, gen_procs_mod);
+        __imp_CloseHandle(f);
+        LOG(LV_OK, L"Windows & processes -> %s", p);
+    }
+    if (!g_cancel) job_registry(0);
+    if (!g_cancel) job_configs(0);
+}
+
+/* ---------------- tests ---------------- */
+enum { T_TOUCH, T_KEYS, T_TONE, T_MIC, T_COM, T_SNIFF, T_VIDEO, T_STORAGE, T_COUNT };
+static WCHAR g_tres[T_COUNT][120];
+#define TRES(t, ...) __imp_wsprintfW(g_tres[t], __VA_ARGS__)
+
+static short g_wave[96000];
+static const short g_sine[50] = { 0, 1504, 2984, 4417, 5781, 7053, 8215, 9246, 10132, 10858, 11413, 11787, 11976, 11976,
+    11787, 11413, 10858, 10132, 9246, 8215, 7053, 5781, 4417, 2984, 1504, 0, -1504, -2984, -4417, -5781, -7053, -8215,
+    -9246, -10132, -10858, -11413, -11787, -11976, -11976, -11787, -11413, -10858, -10132, -9246, -8215, -7053, -5781,
+    -4417, -2984, -1504 };
+static void wavefmt(BYTE *wf, DWORD rate) {
+    memset(wf, 0, 20);
+    *(WORD *)wf = 1; *(WORD *)(wf + 2) = 1; *(DWORD *)(wf + 4) = rate; *(DWORD *)(wf + 8) = rate * 2;
+    *(WORD *)(wf + 12) = 2; *(WORD *)(wf + 14) = 16;
+}
+static UINT play(DWORD rate, int samples) {
+    DWORD wfw[5];
+    BYTE *wf = (BYTE *)wfw;
+    DWORD hdr[8];
+    HANDLE wo = NULL;
+    UINT r;
+    int t;
+    if (!p_waveOutOpen) return 9999;
+    wavefmt(wf, rate);
+    r = p_waveOutOpen(&wo, 0xFFFFFFFFu, wf, 0, 0, 0);
+    if (r) return r;
+    memset(hdr, 0, sizeof hdr);
+    hdr[0] = (DWORD)g_wave; hdr[1] = (DWORD)samples * 2;
+    r = p_waveOutPrepareHeader(wo, hdr, 32);
+    if (!r) r = p_waveOutWrite(wo, hdr, 32);
+    for (t = 0; !r && !(hdr[4] & 1) && t < 200; t++) __imp_Sleep(50);  /* WHDR_DONE */
+    p_waveOutReset(wo);
+    p_waveOutUnprepareHeader(wo, hdr, 32);
+    p_waveOutClose(wo);
+    return r;
+}
+static void job_tone(int arg) {
+    UINT r;
+    (void)arg;
+    for (int i = 0; i < 88200; i++) g_wave[i] = g_sine[i % 50];
+    r = play(44100, 88200);
+    if (r) { TRES(T_TONE, L"failed (code %u)", r); LOG(LV_ERR, L"Audio out test failed, code %u", r); }
+    else { TRES(T_TONE, L"played - did you hear an 882 Hz beep?"); LOG(LV_OK, L"Audio out: 2 s tone played"); }
+}
+static void job_mic(int arg) {
+    DWORD wfw[5];
+    BYTE *wf = (BYTE *)wfw;
+    DWORD hdr[8];
+    HANDLE wi = NULL;
+    UINT r;
+    int t, peak = 0, n;
+    (void)arg;
+    if (!p_waveInOpen) { TRES(T_MIC, L"no recording API"); return; }
+    wavefmt(wf, 16000);
+    r = p_waveInOpen(&wi, 0xFFFFFFFFu, wf, 0, 0, 0);
+    if (r) { TRES(T_MIC, L"no input device (code %u)", r); LOG(LV_WARN, L"Mic test: waveInOpen code %u", r); return; }
+    memset(g_wave, 0, 96000);
+    memset(hdr, 0, sizeof hdr);
+    hdr[0] = (DWORD)g_wave; hdr[1] = 48000 * 2;
+    r = p_waveInPrepareHeader(wi, hdr, 32);
+    if (!r) r = p_waveInAddBuffer(wi, hdr, 32);
+    if (!r) r = p_waveInStart(wi);
+    STATUS(L"Recording 3 s - speak now");
+    for (t = 0; !r && !(hdr[4] & 1) && t < 100; t++) __imp_Sleep(50);
+    p_waveInReset(wi);
+    n = (int)hdr[2] / 2;
+    p_waveInUnprepareHeader(wi, hdr, 32);
+    p_waveInClose(wi);
+    if (r) { TRES(T_MIC, L"recording failed (code %u)", r); return; }
+    for (t = 0; t < n; t++) { int v = g_wave[t] < 0 ? -g_wave[t] : g_wave[t]; if (v > peak) peak = v; }
+    STATUS(L"Playing back");
+    play(16000, n);
+    TRES(T_MIC, L"%d samples, peak level %d%% %s", n, peak * 100 / 32768, peak < 300 ? L"(silent?)" : L"");
+    LOG(peak < 300 ? LV_WARN : LV_OK, L"Mic test: %d samples recorded, peak %d of 32767", n, peak);
+}
+
+static int com_names(WCHAR names[][16], int max) {      /* COM ports from drivers + COM0..COM9 */
+    int n = 0, i, j, dup;
+    WCHAR t[16];
+    for (i = 0; i < g_ndev && n < max; i++)
+        if (wstarts_i(g_dev[i].name, L"COM")) wcpy(names[n++], g_dev[i].name, 16);
+    for (i = 0; i <= 9 && n < max; i++) {
+        __imp_wsprintfW(t, L"COM%d:", i);
+        for (j = dup = 0; j < n; j++) if (wieq(names[j], t)) dup = 1;
+        if (!dup && exists(t)) wcpy(names[n++], t, 16);
+    }
+    return n;
+}
+static void set_probe(const WCHAR *name, const WCHAR *txt) {
+    for (int i = 0; i < g_ndev; i++) if (wieq(g_dev[i].name, name)) wcpy(g_dev[i].probe, txt, 64);
+}
+static void job_com(int arg) {
+    WCHAR names[24][16], res[64];
+    DWORD dcbw[20];
+    BYTE *dcb = (BYTE *)dcbw;
+    int n, i, free_ = 0;
+    (void)arg;
+    n = com_names(names, 24);
+    for (i = 0; i < n; i++) {
+        HANDLE h = __imp_CreateFileW(names[i], GENERIC_READ | GENERIC_WRITE, 0, NULL, 3, 0, NULL);
+        if (h == INVALID_HANDLE) {
+            __imp_wsprintfW(res, L"in use or no access (error %u)", __imp_GetLastError());
+        } else {
+            memset(dcb, 0, sizeof dcbw);
+            *(DWORD *)dcb = 28;
+            if (p_GetCommState && p_GetCommState(h, dcb)) __imp_wsprintfW(res, L"free, set to %u baud", *(DWORD *)(dcb + 4));
+            else wcpy(res, L"free", 64);
+            __imp_CloseHandle(h);
+            free_++;
+        }
+        set_probe(names[i], res);
+        LOG(LV_INFO, L"%s %s", names[i], res);
+    }
+    TRES(T_COM, L"%d ports, %d free, %d busy (details in Log / I/O)", n, free_, n - free_);
+}
+static BYTE g_sniff[8192];
+static void job_sniff(int arg) {
+    WCHAR names[24][16], p[MAXP], prev[70];
+    DWORD dcbw[20];
+    BYTE *dcb = (BYTE *)dcbw;
+    DWORD to[5], got;
+    static const DWORD bauds[4] = { 4800, 9600, 38400, 115200 };
+    int n, i, b, total, nmea_ports = 0, data_ports = 0;
+    (void)arg;
+    n = com_names(names, 24);
+    path_join(p, g_outdir, L"serial");
+    make_dirs(p);
+    for (i = 0; i < n && !g_cancel; i++) {
+        HANDLE h = __imp_CreateFileW(names[i], GENERIC_READ, 0, NULL, 3, 0, NULL);
+        if (h == INVALID_HANDLE) { LOG(LV_INFO, L"%s busy (used by another program) - skipped", names[i]); continue; }
+        to[0] = 0xFFFFFFFFu; to[1] = to[2] = to[3] = to[4] = 0;   /* return immediately with what is there */
+        if (p_SetCommTimeouts) p_SetCommTimeouts(h, to);
+        total = 0;
+        for (b = 0; b < 4 && !g_cancel && total < 64; b++) {
+            memset(dcb, 0, sizeof dcbw);
+            *(DWORD *)dcb = 28;
+            if (p_GetCommState && p_GetCommState(h, dcb) && p_SetCommState) { *(DWORD *)(dcb + 4) = bauds[b]; p_SetCommState(h, dcb); }
+            STATUS(L"Listening on %s at %u baud", names[i], bauds[b]);
+            total = 0;
+            for (int t = 0; t < 30 && total < (int)sizeof g_sniff - 512; t++) {
+                got = 0;
+                if (__imp_ReadFile(h, g_sniff + total, 512, &got, NULL)) total += (int)got;
+                __imp_Sleep(50);
+            }
+        }
+        __imp_CloseHandle(h);
+        if (total) {
+            HANDLE f;
+            int k, nm = 0;
+            WCHAR fn[MAXP], clean[16];
+            wcpy(clean, names[i], 16);
+            if (clean[wlen(clean) - 1] == ':') clean[wlen(clean) - 1] = 0;
+            __imp_wsprintfW(fn, L"%s\\serial\\%s_%ubaud.bin", g_outdir, clean, bauds[b - 1]);
+            f = fopen_w(fn, 0);
+            if (f != INVALID_HANDLE) { __imp_WriteFile(f, g_sniff, total, &got, NULL); __imp_CloseHandle(f); }
+            for (k = 0; k + 2 < total; k++) if (g_sniff[k] == '$' && g_sniff[k + 1] == 'G') nm++;
+            for (k = 0; k < 60 && k < total; k++) prev[k] = (g_sniff[k] >= 32 && g_sniff[k] < 127) ? g_sniff[k] : '.';
+            prev[k] = 0;
+            data_ports++;
+            if (nm) nmea_ports++;
+            LOG(LV_OK, L"%s: %d bytes at %u baud%s  \"%s\"", names[i], total, bauds[b - 1], nm ? L" - GPS NMEA data!" : L"", prev);
+            set_probe(names[i], nm ? L"GPS NMEA data seen" : L"data seen (saved to SD)");
+        } else LOG(LV_INFO, L"%s: free but silent", names[i]);
+    }
+    TRES(T_SNIFF, L"%d ports sent data, %d with GPS NMEA (files in serial folder)", data_ports, nmea_ports);
+}
+static int g_vhint;
+static void video_mod_cb(const WCHAR *path, DWORD size, void *ctx) {
+    static const WCHAR *const kw[] = { L"cam", L"video", L"tvd", L"avin", L"cvbs", L"capture", L"back", L"rear", L"quartz", L"dshow", L"overlay", L"vin", 0 };
+    (void)size;
+    for (int i = 0; kw[i]; i++)
+        if (whas_i(wbase(path), kw[i])) { LOG(LV_INFO, L"Video hint: %s loads %s", (WCHAR *)ctx, path); g_vhint++; return; }
+}
+static void job_video(int arg) {
+    static const WCHAR *const extra[] = { L"CAM1:", L"CAM2:", L"VIN1:", L"TVD1:", L"CIF1:", L"AVI1:", L"VDI1:", L"CAP1:", 0 };
+    WCHAR names[32][24];
+    Proc procs[MAXPROC];
+    int n = 0, i, open_ok = 0, np;
+    (void)arg;
+    for (i = 0; i < g_ndev && n < 24; i++) if (g_dev[i].cat == C_VIDEO) wcpy(names[n++], g_dev[i].name, 24);
+    for (i = 0; extra[i] && n < 32; i++) wcpy(names[n++], extra[i], 24);
+    for (i = 0; i < n; i++) {
+        HANDLE h = __imp_CreateFileW(names[i], 0, 3, NULL, 3, 0, NULL);   /* no read/write: just ask the driver */
+        if (h != INVALID_HANDLE) { __imp_CloseHandle(h); open_ok++; LOG(LV_OK, L"Video candidate %s answers", names[i]); set_probe(names[i], L"driver answers"); }
+        else if (i < n - 8 || __imp_GetLastError() != 2) LOG(LV_INFO, L"Video candidate %s: error %u", names[i], __imp_GetLastError());
+    }
+    g_vhint = 0;
+    np = snap_procs(procs, MAXPROC);
+    for (i = 0; i < np && !g_cancel; i++) for_modules(procs[i].pid, video_mod_cb, procs[i].name);
+    TRES(T_VIDEO, L"%d video drivers answer, %d video DLL hints (see Log)", open_ok, g_vhint);
+}
+static BYTE g_iobuf[65536];
+static void job_storage(int arg) {
+    WCHAR p[MAXP];
+    DWORD t0, tw, tr, w;
+    HANDLE f;
+    int i;
+    (void)arg;
+    path_join(p, g_outdir, L"speedtest.tmp");
+    for (i = 0; i < (int)sizeof g_iobuf; i++) g_iobuf[i] = (BYTE)i;
+    f = fopen_w(p, 0);
+    if (f == INVALID_HANDLE) { TRES(T_STORAGE, L"cannot write to %s", g_outdir); LOGERR(L"Storage test write"); return; }
+    t0 = __imp_GetTickCount();
+    for (i = 0; i < 64; i++) __imp_WriteFile(f, g_iobuf, sizeof g_iobuf, &w, NULL);   /* 4 MB */
+    __imp_CloseHandle(f);
+    tw = __imp_GetTickCount() - t0 + 1;
+    f = fopen_r(p);
+    t0 = __imp_GetTickCount();
+    for (i = 0; i < 64 && f != INVALID_HANDLE; i++) __imp_ReadFile(f, g_iobuf, sizeof g_iobuf, &w, NULL);
+    if (f != INVALID_HANDLE) __imp_CloseHandle(f);
+    tr = __imp_GetTickCount() - t0 + 1;
+    __imp_DeleteFileW(p);
+    TRES(T_STORAGE, L"SD write %u KB/s, read %u KB/s", 4096u * 1000u / tw, 4096u * 1000u / tr);
+    LOG(LV_OK, L"Storage test on %s: write %u KB/s, read %u KB/s", g_outroot, 4096u * 1000u / tw, 4096u * 1000u / tr);
+}
+
+/* ---------------- file preview: text, hex and program (PE) info ---------------- */
+static void preview_text(const WCHAR *path) {
+    HANDLE f = fopen_r(path);
+    static BYTE buf[65536];
+    WCHAR line[310];
+    int n, i, ll = 0, lines = 0, wide;
+    if (f == INVALID_HANDLE) { add_line(K_ERR, L"Cannot open file", NULL, 0); return; }
+    n = read_at(f, 0, buf, sizeof buf - 2);
+    __imp_CloseHandle(f);
+    wide = n >= 2 && buf[0] == 0xFF && buf[1] == 0xFE;
+    for (i = wide ? 2 : 0; i < n && lines < 1800;) {
+        WCHAR c;
+        if (wide) { if (i + 1 >= n) break; c = (WCHAR)(buf[i] | (buf[i + 1] << 8)); i += 2; }
+        else if (buf[i] < 0x80) c = buf[i++];
+        else if ((buf[i] & 0xE0) == 0xC0 && i + 1 < n) { c = (WCHAR)(((buf[i] & 31) << 6) | (buf[i + 1] & 63)); i += 2; }
+        else if ((buf[i] & 0xF0) == 0xE0 && i + 2 < n) { c = (WCHAR)(((buf[i] & 15) << 12) | ((buf[i + 1] & 63) << 6) | (buf[i + 2] & 63)); i += 3; }
+        else { c = buf[i++]; }                           /* ANSI fallback */
+        if (c == '\r') continue;
+        if (c == '\n' || ll >= 300) { line[ll] = 0; add_line(K_MONO, line, NULL, 0); lines++; ll = 0; if (c == '\n') continue; }
+        line[ll++] = c == '\t' ? ' ' : c;
+    }
+    if (ll) { line[ll] = 0; add_line(K_MONO, line, NULL, 0); }
+    if (n == (int)sizeof buf - 2) add_line(K_DIM, L"(only the first 64 KB shown)", NULL, 0);
+}
+static void preview_hex(const WCHAR *path, DWORD from) {
+    HANDLE f = fopen_r(path);
+    static BYTE buf[4096];
+    WCHAR line[100], t[8];
+    int n, i, j;
+    if (f == INVALID_HANDLE) { add_line(K_ERR, L"Cannot open file", NULL, 0); return; }
+    n = read_at(f, from, buf, sizeof buf);
+    __imp_CloseHandle(f);
+    for (i = 0; i < n; i += 16) {
+        __imp_wsprintfW(line, L"%08X  ", from + i);
+        for (j = 0; j < 16; j++) { if (i + j < n) __imp_wsprintfW(t, L"%02X ", buf[i + j]); else wcpy(t, L"   ", 8); wcat(line, t, 100); }
+        wcat(line, L" ", 100);
+        for (j = 0; j < 16 && i + j < n; j++) { t[0] = (buf[i + j] >= 32 && buf[i + j] < 127) ? buf[i + j] : '.'; t[1] = 0; wcat(line, t, 100); }
+        add_line(K_MONO, line, NULL, 0);
+    }
+}
+static DWORD rd32(const BYTE *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((DWORD)p[3] << 24); }
+static WORD rd16(const BYTE *p) { return (WORD)(p[0] | (p[1] << 8)); }
+typedef struct { DWORD va, vsize, raw, rawsize; } Sect;
+static Sect g_sect[24];
+static int g_nsect;
+static DWORD rva2off(DWORD rva) {
+    for (int i = 0; i < g_nsect; i++) {
+        DWORD sz = g_sect[i].vsize > g_sect[i].rawsize ? g_sect[i].vsize : g_sect[i].rawsize;
+        if (rva >= g_sect[i].va && rva < g_sect[i].va + sz) return g_sect[i].raw + (rva - g_sect[i].va);
+    }
+    return rva;
+}
+static void ascii_w(WCHAR *o, const BYTE *s, int max) { int i; for (i = 0; i < max - 1 && s[i]; i++) o[i] = s[i]; o[i] = 0; }
+static void preview_pe(const WCHAR *path) {
+    static BYTE h[4096];
+    static const WCHAR *const rtn[25] = { L"?", L"cursor", L"BITMAP", L"icon", L"menu", L"DIALOG", L"string", L"fontdir",
+        L"font", L"accel", L"rcdata", L"msgtable", L"cursor-group", L"?", L"icon-group", L"?", L"version", L"dlginclude",
+        L"?", L"plugplay", L"vxd", L"anicursor", L"aniicon", L"html", L"manifest" };
+    HANDLE f = fopen_r(path);
+    WCHAR line[400], name[80];
+    DWORD pe, opt, nsec, imp, res, total = 0;
+    int i;
+    if (f == INVALID_HANDLE) return;
+    if (read_at(f, 0, h, sizeof h) < 512 || h[0] != 'M' || h[1] != 'Z') { __imp_CloseHandle(f); return; }
+    pe = rd32(h + 0x3C);
+    if (pe > 3800 || h[pe] != 'P' || h[pe + 1] != 'E') { __imp_CloseHandle(f); return; }
+    opt = pe + 24;
+    nsec = rd16(h + pe + 6);
+    add_line(K_HEAD, L"Program file (PE)", NULL, 0);
+    __imp_wsprintfW(line, L"Machine 0x%04X (0x01C0 ARM, 0x01C2 Thumb), subsystem %u (9 = CE GUI), OS %u.%u, image base 0x%08X",
+                    rd16(h + pe + 4), rd16(h + opt + 68), rd16(h + opt + 40), rd16(h + opt + 42), rd32(h + opt + 28));
+    add_line(K_TEXT, line, NULL, 0);
+    g_nsect = 0;
+    for (i = 0; i < (int)nsec && i < 24; i++) {
+        BYTE *s = h + opt + rd16(h + pe + 20) + i * 40;
+        if (s + 40 > h + sizeof h) break;
+        g_sect[i].vsize = rd32(s + 8); g_sect[i].va = rd32(s + 12);
+        g_sect[i].rawsize = rd32(s + 16); g_sect[i].raw = rd32(s + 20);
+        ascii_w(name, s, 9);
+        __imp_wsprintfW(line, L"Section %s  rva 0x%X  size %u", name, g_sect[i].va, g_sect[i].vsize);
+        add_line(K_DIM, line, NULL, 0);
+        g_nsect++;
+    }
+    imp = rd32(h + opt + 104);
+    res = rd32(h + opt + 112);
+    if (res) {                                           /* resource summary: bitmaps, dialogs = UI layout */
+        BYTE dir[16], ent[8], sub[16];
+        DWORD base = rva2off(res);
+        if (read_at(f, base, dir, 16) == 16) {
+            int ne = rd16(dir + 12) + rd16(dir + 14);
+            add_line(K_HEAD, L"Resources inside the file", NULL, 0);
+            for (i = 0; i < ne && i < 40; i++) {
+                if (read_at(f, base + 16 + i * 8, ent, 8) < 8) break;
+                DWORD id = rd32(ent), off = rd32(ent + 4) & 0x7FFFFFFF;
+                int cnt = 0;
+                if (read_at(f, base + off, sub, 16) == 16) cnt = rd16(sub + 12) + rd16(sub + 14);
+                if (id & 0x80000000u) __imp_wsprintfW(line, L"custom type: %d items", cnt);
+                else __imp_wsprintfW(line, L"%s: %d items", id < 25 ? rtn[id] : L"type", cnt);
+                add_line(id == 2 || id == 5 ? K_OK : K_TEXT, line, NULL, 0);
+            }
+            add_line(K_DIM, L"BITMAP = images, DIALOG = screens with control positions (both can be modified)", NULL, 0);
+        }
+    }
+    if (imp) {
+        BYTE d[20], nb[72];
+        DWORD dpos = rva2off(imp);
+        add_line(K_HEAD, L"Imported DLLs and functions", NULL, 0);
+        for (i = 0; i < 64 && total < 1500; i++) {
+            DWORD thunk, tpos, e;
+            int k;
+            if (read_at(f, dpos + i * 20, d, 20) < 20 || !rd32(d + 12)) break;
+            memset(nb, 0, sizeof nb);
+            read_at(f, rva2off(rd32(d + 12)), nb, 64);
+            ascii_w(name, nb, 64);
+            add_line(K_OK, name, NULL, 0);
+            thunk = rd32(d) ? rd32(d) : rd32(d + 16);
+            tpos = rva2off(thunk);
+            line[0] = 0;
+            for (k = 0; k < 400; k++) {
+                if (read_at(f, tpos + k * 4, &e, 4) < 4 || !e) break;
+                if (e & 0x80000000u) __imp_wsprintfW(name, L"#%u", e & 0xFFFF);
+                else { memset(nb, 0, sizeof nb); read_at(f, rva2off(e) + 2, nb, 64); ascii_w(name, nb, 64); }
+                if (wlen(line) + wlen(name) > 90) { add_line(K_DIM, line, NULL, 0); line[0] = 0; }
+                if (line[0]) wcat(line, L", ", 400);
+                wcat(line, name, 400);
+                total++;
+            }
+            if (line[0]) add_line(K_DIM, line, NULL, 0);
+        }
+    }
+    __imp_CloseHandle(f);
+}

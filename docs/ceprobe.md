@@ -1,0 +1,34 @@
+# CE Probe v1.0
+
+All-in-one explorer for the RAV4 head unit. Copy `GOCE.exe` to the SD card root and press NAVI.
+Everything CE Probe writes goes to `\SDMMC\CEProbe\`. A full system report is saved at every start.
+
+| Page | What it does |
+|---|---|
+| **Info** | CPU, RAM, OS, display, power, storage, startup programs, libraries, fonts. *Save report* writes `report_<date>.txt` (system, drivers, processes with DLLs, windows). |
+| **I/O** | Every running driver sorted into inputs/outputs: video in, GPS, Bluetooth, radio, DVD, audio, touch, keys, display, storage, USB, power, MCU, serial, GPIO, network. Tap a driver for its registry settings. Also audio devices and storage volumes. |
+| **Tests** | Touch & colour bars, hardware keys, speaker beep, microphone record + playback, serial ports free/busy, serial listening at 4800–115200 baud (saves data, recognises GPS NMEA), video-in driver probe (plus DLLs the car app loads for video), SD speed. Read/listen only: nothing is sent to the MCU. |
+| **Files** | Browse everything. Tap a file to preview it: images, text (UTF-8/UTF-16), hex, program files (sections, resources, imported functions). *Copy* / *Paste*, *Folder > SD*, *To SD*, *Run* for `.exe`. *Replace* puts the clipboard file over the previewed one after backing up the original to `CEProbe\backup\` (asks for confirmation). |
+| **Images** | *Scan* finds every BMP/PNG/JPG/GIF/ICO file with its size. *Export all* copies them to `CEProbe\ui_images\` with `gallery.html` (filterable) for the Mac. |
+| **RE tools** | Window tree (classes, positions, owning process); screenshot in 5 s or a series every 5 s for 1 min while CE Probe hides (`CEProbe\snaps\`, with window info); processes + *Export app* (program folder + loaded DLLs to `CEProbe\apps\`); registry dump; config file export; full RE pack. |
+| **Log** | Everything CE Probe does, plus what the system does: screens/windows opening, programs starting/ending, cards in/out, power changes, key presses. Also `CEProbe\log.txt`. *Monitor* switches the system watching on/off. |
+
+## Output folder
+
+```
+\SDMMC\CEProbe\
+  log.txt                 every event and error
+  report_<date>.txt       full system report (one per start / Save report)
+  registry_<date>.txt     registry dump
+  re_<date>.txt           windows + processes + modules
+  images.txt              list of all images found
+  ui_images\gallery.html  exported images + gallery
+  configs\                exported config files (_list.txt)
+  apps\                   exported car app + its DLLs
+  snaps\                  screenshots (.bmp) + window info (.txt)
+  serial\                 data captured from serial ports
+  export\                 files/folders exported from the browser
+  backup\                 originals saved before Replace
+```
+
+Running it again while it's open (NAVI again) brings the existing window back.
