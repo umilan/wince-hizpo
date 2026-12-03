@@ -13,7 +13,9 @@ Legend: **[confirmed]** seen on the device · **[likely]** standard for this pla
 | Sold as | HIZPO / Saiyeeka (also NVGOTEV, Amaseaudio: same body) [confirmed] |
 | Platform | generic Chinese **MTK-based** WinCE unit, *not* Roadrover / SiRF Prima [confirmed] |
 | Part no. | possibly HIZPO SK21018 / "21018" [unknown] |
-| CPU | ARM11 per the seller's specs; exact MTK SoC [unknown] (CE Probe → Info) |
+| SoC | **MediaTek MT3360**, ARM1176JZF-S @ 756 MHz, 1 core [confirmed] |
+| OEM string | `MT3360_CE60_W1350_74444`, platform `MT33XX` [confirmed] |
+| GPU | Mali (`MaliDrv.dll`; `libEGL`, `libGLESv2`, `libOpenVG`, `ddraw` present) [confirmed] |
 | Look | GUI is very close to the VMS Touring X series |
 
 ## 2. Version strings (verbatim from Setup → About) [confirmed]
@@ -34,7 +36,16 @@ Factory-settings password.
 
 - **OS:** Windows CE 6.0, `GetVersionEx` reports build 0 [confirmed]
 - **Screen:** 800 × 480, touch [confirmed]
-- **RAM:** 143,120 KB total; ~92,000 KB free with the car app running [confirmed]
+- **RAM:** 143,120 KB total (139 MB); ~92–96 MB free with the car app running [confirmed]
+- **Display:** 16 bits per pixel, 96 DPI [confirmed]
+- **System language:** 0x0804 (Chinese, simplified); fonts `tahoma.ttf`, `msyh.ttf` only [confirmed].
+  Tahoma here has **no arrow glyphs** (U+25B2/25BC drew as boxes): draw symbols as shapes.
+- **Clock:** starts at **2013-08-08 00:00** after power-on (no battery-backed RTC); it later
+  jumps to the real time (GPS or MCU sets it) [confirmed]. Don't trust file dates from the first minutes.
+- **Libraries in `\Windows`:** ole32, oleaut32, imaging (PNG/JPG decoding works), aygshell, toolhelp,
+  commctrl, ws2, winsock, wininet, ddraw, libEGL, libGLESv2, libOpenVG, quartz (DirectShow),
+  wmvdmod, btdrt, shdocvw, msxml3 [confirmed]
+- **Missing APIs:** `waveOutGetDevCapsW`, `waveInGetDevCapsW` (audio still works) [confirmed]
 - **Launch:** `\SDMMC\GOCE.exe` with an empty command line [confirmed]
 
 ## 4. Starting our own programs
@@ -53,21 +64,20 @@ Factory-settings password.
   Either way it is useless; CE Probe has its own file browser. Verify which is true with
   CE Probe → Files → `\Windows`.
 
-## 5. Filesystem map
+## 5. Filesystem map [confirmed, first CE Probe run]
 
-| Path | What | Status |
+| Path | Size | What |
 |---|---|---|
-| `\SDMMC` | the GPS/nav SD card: our code + output | [confirmed] |
-| `\Windows` | ROM system dir (read-only) | [likely] |
-| `\ResidentFlash` | internal flash: HMI app + its images | [likely] |
-| `\ResidentFlash2` | second internal partition | [likely] |
-| `\NandFlash` | internal storage | [likely] |
-| `\StaticStore` | persistent store | [likely] |
-| `\Storage Card` | secondary SD slot (if present) | [likely] |
-| `\USBDisk` | USB stick | [likely] |
+| `\` (object store) | 9 MB | RAM root: `\Windows`, `\My Documents`, `\Program Files`, `\mtkfactory.cfg` |
+| `\Windows` | ROM | system **and the car programs** (`MTK_v1.exe`, `fastcameraui.exe`, `MMP.EXE`, `BtServer.exe`) |
+| `\APP Disk` | 122 MB, 2 MB used | internal flash: `carbit\collect.dat`, `Media\lastMem_dvp.txt` (media last position) |
+| `\BT Disk` | 7 MB, 4 MB used | internal flash: `BT_init\` (BlueTooth.ini, APN.ini, BTLinkInfo.ini), `gps\mtkgps.dat` |
+| `\SDMMC` | 1.9 GB | the GPS/nav SD card: our code + output |
 
-CE Probe's system report lists the real volumes; the Bluetooth-screen images are expected in
-one of the internal dirs, in a sub-folder like `skin / res / image / bt / phone / ui`.
+There is **no** `\ResidentFlash` / `\NandFlash` / `\StaticStore` on this unit. Only 8 loose
+images exist outside the SD card (all stock CE ones in `\Windows`), so the **car UI graphics are
+not loose BMP/PNG files**: they are inside the ROM programs (resources) or in packed files.
+Next step: the file list from the Full RE pack (`files_<date>.txt`) and the exported `MTK_v1.exe`.
 
 ## 6. Access and passwords
 
@@ -103,18 +113,54 @@ FW_NK     = "A10.2.0 / 2017-08-15"
 
 ## 10. Still unknown (CE Probe's first run should answer these)
 
-- [ ] OEM / platform strings, CPU name and clock
-- [ ] Which internal volumes exist (§5) and their free space
-- [ ] Is `explorer.exe` in ROM? (§4)
-- [ ] Name and location of the car's main program and its DLLs
-- [ ] Where the UI images live: loose files (BMP/PNG) or inside the program as resources/packs
+- [x] OEM / platform strings, CPU name and clock (§1)
+- [x] Which internal volumes exist and their free space (§5)
+- [x] `explorer.exe` runs (pid seen, owns a full-screen `SysListView32` behind the car UI) [confirmed]
+- [x] Car programs (§11): `MTK_v1.exe` (main HMI), `fastcameraui.exe`, `MMP.EXE`, `BtServer.exe`, all in ROM
+- [ ] Their DLLs: toolhelp's module list came back empty on the unit; read the import tables of the exported exe instead
+- [~] UI images: not loose files (§5); resources inside `MTK_v1.exe` or a packed file — check `files_<date>.txt`
 - [ ] How button positions are defined: dialog resources, config files (ini/xml), or hard-coded
-- [ ] Which COM port talks to the MCU (YC801) and which to GPS; baud rates
-- [ ] Video input (reversing camera / AV-in) driver names
+- [~] Serial ports (§11): GPS on COM1/COM2; MCU is one of the busy ports COM3/4/5/9
+- [x] Video input drivers: `TVD1:` (`tvd_drv.dll`), `FSC1:` (`fastcamera.dll`) answer [confirmed]
 - [ ] Do steering-wheel / panel keys reach normal Windows key messages, or only the car app?
-- [ ] Bluetooth stack (the BT screen is a modding target)
+- [x] Bluetooth: `BlueCastle.dll` stack (`BCT1:`), `btd.dll`, A2DP + AVRCP, `BtServer.exe` [confirmed]
+- [ ] Can the car UI be captured? GDI screenshots of the navi screen (`MtkGps` window) were black
+
+## 11. Car programs, drivers and ports [confirmed, first CE Probe run]
+
+**Startup (`HKLM\Init`):** `device.dll` (20) → `gwes.dll` (30) → `fastcameraui.exe` (40) →
+`servicesStart.exe` (60) → `mtkdaemon.exe` (90) → `MTK_v1.exe` (95).
+
+| Process | Role |
+|---|---|
+| `MTK_v1.exe` | the car HMI (main UI, 12 threads); owns the **`MtkGps`** window = the navi screen that hosts `GOCE.exe` |
+| `fastcameraui.exe` | reversing-camera UI, started before the HMI for a fast camera picture |
+| `MMP.EXE` | media player core ("MEDIA MMP.2015.9.16" in About) |
+| `BtServer.exe` | Bluetooth / phone service |
+
+**Navi screen behaviour:** when `GOCE.exe` hides, the black `MtkGps` navi screen comes to the front and
+the HMI **re-launches / re-shows the navi program within ~2 s**. CE Probe ≥ this version ignores that while
+taking screenshots; press the car's HOME / MENU key after it hides to reach the car screens.
+
+| Ports | Driver | Seen |
+|---|---|---|
+| COM1 | `virtual_serial1.dll` | free; **GPS NMEA at 4800 baud** (copy of COM2) |
+| COM2 | `gpscomm.dll` (GPS1: `gps.dll`, MT3336 GPS, driver 20140115) | free; **GPS NMEA at 4800 baud** |
+| COM3, COM4, COM5, COM9 | `uart1.dll` | busy (car app): the MCU link is one of these |
+| COM6, COM7 | `uart1.dll` | free, 9600, silent |
+| COM8 | — | free, 115200, silent |
+
+**Video:** `TVD1:` (`tvd_drv.dll`, TV decoder = AV-in / camera) and `FSC1:` (`fastcamera.dll`) answer;
+`CAM1:`/`VIN1:` etc. don't exist (error 55). `quartz.dll` (DirectShow) is present.
+**Other notable drivers:** `adckey.dll` (keys, AKB1:), `knob.dll` (KOB1:), `MTKMiscDrv.dll`,
+`mtk_ImgDec_drv.dll` (hardware GIF/PNG/JPG decode), `vdec.dll`, `demuxer.dll`, `dvpagent_drv.dll` (DVP1:).
+**Audio:** 1 output, 1 input; speaker tone and microphone recording work (peak ~9–11k of 32767).
 
 ## History
 
 - `hello` (shipped as `GOCE.exe`) ran on the unit: confirmed CE 6.0, 800×480, ~140 MB RAM.
-- CE Probe v1.0: built and host-tested; first device run pending.
+- CE Probe v1.0: built and host-tested.
+- 2026-12-03 first CE Probe run on the unit (dump not committed: personal data). Filled §1, §3, §5, §10, §11.
+  Found: arrows drawn as boxes (fixed: shapes), CE Probe re-shown during screenshots (fixed),
+  copy error 5 on a second export (read-only ROM attributes, fixed), car app not exported because it
+  is in ROM (fixed: ROM programs included), toolhelp module lists empty on the unit (open).

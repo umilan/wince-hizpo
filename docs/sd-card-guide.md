@@ -52,8 +52,10 @@ Pressing NAVI again while CE Probe is open (or hidden) brings its window back.
 Everything here only reads from the unit and writes to the SD card.
 
 1. **RE tools → Full RE pack.** One tap does it all:
-   - **First minute:** CE Probe hides and takes a screenshot every 5 s. During that minute,
-     tap through the car screens: main menu, **Bluetooth**, radio, media, settings.
+   - **First minute:** CE Probe hides and takes a screenshot every 5 s. The black navi screen
+     shows first: press the car's **HOME / MENU** key, then tap through the car screens: main menu,
+     **Bluetooth**, radio, media, settings. CE Probe stays hidden for the whole minute (pressing
+     NAVI doesn't bring it back early) and returns by itself.
    - **Then** CE Probe comes back and exports on its own: windows and processes, the car app
      and its DLLs (found automatically), the registry, config files, and every image with a
      `gallery.html`. The header shows the step (1/5 … 5/5).

@@ -225,6 +225,7 @@ const CEPreview = (() => {
       images.delete(n); fsChanged();
       return 1;
     },
+    SetFileAttributesW(pp) { return lookup(wstr(pp)) ? 1 : fail(2); },
     GetFileAttributesW(pp) {
       const n = lookup(wstr(pp));
       if (!n) return lastError = 2, 0xffffffff;
@@ -372,6 +373,7 @@ const CEPreview = (() => {
     GetWindowLongW(h, i) { const w = win(h); return !w ? 0 : i === -16 ? w.style : i === -20 ? w.ex : 0; },
     GetForegroundWindow() { return app.exists && app.visible ? APP_HWND : 0x2000; },
     SetWindowPos() { return 1; },
+    PostMessageW(h, msg, wp, lp) { if (h !== APP_HWND || !app.exists) return 0; setTimeout(() => post(msg, wp, lp), 0); return 1; },
     GetSystemDefaultLangID() { return 0x0409; },
     FileTimeToSystemTime(pft, pst) {
       const t = (BigInt(rd32(pft + 4)) << 32n) | BigInt(rd32(pft));
@@ -670,7 +672,7 @@ const CEPreview = (() => {
     },
   };
 
-  const HAS = new Set(Object.keys(API).concat(["GetDC", "ReleaseDC", "StretchBlt", "GetObjectW", "SHLoadDIBitmap", "CreateDIBSection"]));
+  const HAS = new Set(Object.keys(API).concat(["GetDC", "ReleaseDC", "StretchBlt", "GetObjectW", "SHLoadDIBitmap", "CreateDIBSection", "SetFileAttributesW"]));
   const IMPORTS = Object.assign({}, FS, REG, API, GDI, IMG, WIN, {
     has_api(p) { return HAS.has(wstr(p)) ? 1 : 0; },
   });

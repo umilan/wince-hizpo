@@ -12,9 +12,9 @@ Run on the unit, then copy `\SDMMC\CEProbe\` to `device-dumps/<date>/` on the Ma
 1. **Screenshot series** (first minute, CE Probe hidden): a screenshot plus a window tree every
    5 s while the owner clicks through the car screens. Maps each screen to the window class
    and process that draws it.
-2. **Windows + processes with their DLLs** (`re_<date>.txt`).
-3. **Car app export:** every running program that is not a CE system process and is stored
-   outside `\Windows` gets its program folder and non-ROM DLLs copied to `CEProbe\apps\`.
+2. **Windows + processes with their DLLs** (`re_<date>.txt`) and **every file with its size** (`files_<date>.txt`).
+3. **Car app export:** every running program that is not a CE system process gets copied to
+   `CEProbe\apps\` (its folder, or just the `.exe` for programs in ROM like `MTK_v1.exe`).
 4. **Registry dump** and **config files** (ini/xml/cfg/...).
 5. **Images:** every BMP/PNG/JPG/GIF/ICO plus `ui_images/gallery.html`.
 

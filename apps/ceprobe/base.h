@@ -93,6 +93,8 @@ U64 __aeabi_idivmod(int n, int d) {
  X(DLL_CORE, int, GetWindowTextW, (HANDLE, WCHAR *, int)) \
  X(DLL_CORE, BOOL, GetWindowRect, (HANDLE, RECT *)) \
  X(DLL_CORE, BOOL, IsWindowVisible, (HANDLE)) \
+ X(DLL_CORE, BOOL, PostMessageW, (HANDLE, UINT, WPARAM, LPARAM)) \
+ X(DLL_CORE, BOOL, SetFileAttributesW, (const WCHAR *, DWORD)) \
  X(DLL_CORE, DWORD, GetWindowThreadProcessId, (HANDLE, DWORD *)) \
  X(DLL_CORE, LONG, GetWindowLongW, (HANDLE, int)) \
  X(DLL_CORE, HANDLE, GetForegroundWindow, (void)) \

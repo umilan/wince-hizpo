@@ -36,7 +36,7 @@ enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK };
 
 static int g_sw = 800, g_sh = 480, g_page = P_INFO, g_mode = M_LIST;
 static HANDLE f_nav, f_title, f_text, f_bold, f_small, f_big;
-static HANDLE b_zebra, b_bg, b_panel, b_line, b_tile, b_button, b_press, b_sel, b_dir, b_file, b_img, b_accent;
+static HANDLE b_text, b_half, b_zebra, b_bg, b_panel, b_line, b_tile, b_button, b_press, b_sel, b_dir, b_file, b_img, b_accent;
 static HANDLE g_backdc, g_backbmp;
 static int g_down_x, g_down_y, g_down_scroll, g_dragging, g_pressed_bar = -1, g_pressing;
 static WCHAR g_overlay[3000];
@@ -49,6 +49,8 @@ static int g_prev_iw, g_prev_ih;
 static DWORD g_re_sel;
 static WCHAR g_re_selname[64];
 static int g_re_view;
+#define WM_COMEBACK 0x8001                             /* WM_APP + 1: sent by a second GOCE.exe */
+static int g_snap_relaunch, g_snap_reshown;
 static int g_snap_left, g_pack_pending;              /* pack: run the RE pack job after the screenshots */
 static DWORD g_last_minute = 99;
 
@@ -518,6 +520,19 @@ static void paint_grid(HANDLE dc) {
         fill(dc, g_sw - 6, ty, g_sw - 2, ty + th, b_button);
     }
 }
+/* shapes drawn with rectangles: no glyph needed from the unit's fonts */
+static void tri(HANDLE dc, int cx, int cy, int up, HANDLE br) {        /* filled triangle, 18 wide, 10 high */
+    for (int k = 0; k < 10; k++) {
+        int w = up ? k : 9 - k, yy = cy - 5 + k;
+        fill(dc, cx - w - 1, yy, cx + w + 1, yy + 1, br);
+    }
+}
+static void chevron(HANDLE dc, int x, int cy, HANDLE br) {             /* '>' 6 wide, 13 high, 2 px stroke */
+    for (int k = 0; k <= 6; k++) {
+        fill(dc, x + k, cy - 6 + k, x + k + 2, cy - 5 + k, br);
+        fill(dc, x + k, cy + 6 - k, x + k + 2, cy + 7 - k, br);
+    }
+}
 static int is_kv(const Line *l) { return (l->kind == K_TEXT || l->kind == K_DEV || l->kind == K_CAT) && l->t2; }
 static int has_chevron(const Line *l) { return l->kind == K_DEV || l->kind == K_CAT; }   /* opens a detail modal */   /* label-value row (info, drivers) */
 static void paint_list(HANDLE dc) {
@@ -560,7 +575,7 @@ static void paint_list(HANDLE dc) {
             split = x1 - 16 - (l->kind == K_BTN ? 300 : 230);
             text(dc, l->t2, split, y, x1 - (l->kind == K_BTN ? 26 : has_chevron(l) ? 40 : 16), y + LH, f_small, vcol, DT_ONE | 2 /*RIGHT*/);
         }
-        if (has_chevron(l)) text(dc, L"\x203A", x1 - 36, y, x1 - 14, y + LH - 3, f_title, C_HALF, DT_ONE | 1);
+        if (has_chevron(l)) chevron(dc, x1 - 28, y + LH / 2, b_half);
         text(dc, l->t, tx, y, split - 8, y + LH, font, col, DT_ONE);
         if (l->kind != K_BTN && l->kind != K_HEAD) fill(dc, x0 + 12, y + LH - 1, x1 - 12, y + LH, b_line);
     }
@@ -663,6 +678,11 @@ static void paint(HANDLE dc) {
     fill(dc, NAV_W, g_sh - BAR_H, g_sw, g_sh - BAR_H + 1, b_line);
     for (i = 0; i < g_nbar; i++) {
         bar_rect(i, &r);
+        if (g_bar[i].id == B_SUP || g_bar[i].id == B_SDN) {
+            rrect(dc, r.left, r.top, r.right, r.bottom, g_pressed_bar == i ? b_press : b_button, 16);
+            tri(dc, (r.left + r.right) / 2, (r.top + r.bottom) / 2, g_bar[i].id == B_SUP, g_bar[i].on ? b_text : b_line);
+            continue;
+        }
         if (g_bar[i].id == B_PAGE) { text(dc, g_bar[i].label, r.left, r.top, r.right, r.bottom, f_text, C_HALF, DT_ONE | 1); continue; }
         rrect(dc, r.left, r.top, r.right, r.bottom, g_pressed_bar == i ? b_press : b_button, 16);
         text(dc, g_bar[i].label, r.left, r.top, r.right, r.bottom, f_bold, g_bar[i].on ? C_TEXT : C_LINE, DT_ONE | 1);
@@ -706,6 +726,7 @@ static void show_window_again(void) {
 }
 static void start_snaps(int count) {
     g_snap_left = count;
+    g_snap_relaunch = g_snap_reshown = 0;
     LOG(LV_INFO, L"Hiding for screenshots: %d shot(s), every 5 s. Open the car screens you want now.", count);
     __imp_ShowWindow(g_hwnd, 0);
     __imp_SetTimer(g_hwnd, 3, 5000, NULL);
@@ -949,8 +970,19 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
+    case WM_COMEBACK:                                      /* NAVI pressed again / the car app restarted GOCE.exe */
+        if (g_snap_left > 0) {                             /* taking screenshots: the car app re-launches navi when its */
+            if (!g_snap_relaunch++) LOG(LV_INFO, L"Re-launch ignored while taking screenshots");   /* empty navi screen shows */
+            __imp_ShowWindow(g_hwnd, 0);
+        } else show_window_again();
+        return 0;
     case 0x0113:                                           /* WM_TIMER */
-        if (wp == 1) {                                      /* UI refresh */
+        if (wp == 1 && g_snap_left > 0) {                  /* hidden for screenshots: stay hidden even if the car app shows us */
+            if (p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) {
+                if (!g_snap_reshown++) LOG(LV_INFO, L"Something showed CE Probe during screenshots - hidden again");
+                __imp_ShowWindow(g_hwnd, 0);
+            }
+        } else if (wp == 1) {                               /* UI refresh */
             SYSTEMTIME st;
             __imp_GetLocalTime(&st);
             if (g_job_finished) { g_job_finished = 0; if (g_mode == M_LIST) rebuild(1); else redraw(); }
@@ -1014,7 +1046,8 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     resolve_apis();
 
     other = __imp_FindWindowW(L"CEProbeWnd", NULL);
-    if (other) {                                           /* already running (maybe hidden): bring it back */
+    if (other) {                                           /* already running (maybe hidden): ask it to come back */
+        if (p_PostMessageW && p_PostMessageW(other, WM_COMEBACK, 0, 0)) return 0;
         __imp_ShowWindow(other, 5);
         if (p_SetWindowPos) p_SetWindowPos(other, (HANDLE)-1, 0, 0, 0, 0, 0x43);
         __imp_SetForegroundWindow(other);
@@ -1044,6 +1077,8 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     f_big = mkfont(34, 700);
     b_bg = __imp_CreateSolidBrush(C_BG);
     b_zebra = __imp_CreateSolidBrush(C_ZEBRA);
+    b_text = __imp_CreateSolidBrush(C_TEXT);
+    b_half = __imp_CreateSolidBrush(C_HALF);
     b_panel = __imp_CreateSolidBrush(C_PANEL);
     b_line = __imp_CreateSolidBrush(C_LINE);
     b_tile = __imp_CreateSolidBrush(C_TILE);

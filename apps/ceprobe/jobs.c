@@ -80,7 +80,9 @@ static int copy_one(const WCHAR *src, const WCHAR *dst) {
     wcpy(dir, dst, MAXP);
     path_parent(dir);
     make_dirs(dir);
-    if (__imp_CopyFileW(src, dst, 0)) { g_copied++; return 1; }
+    /* files from ROM keep their read-only attribute on the SD: clear it so a second run can overwrite them */
+    if (p_SetFileAttributesW && exists(dst)) p_SetFileAttributesW(dst, 0x80 /*NORMAL*/);
+    if (__imp_CopyFileW(src, dst, 0)) { if (p_SetFileAttributesW) p_SetFileAttributesW(dst, 0x80); g_copied++; return 1; }
     LOG(LV_ERR, L"Copy failed (error %u): %s", __imp_GetLastError(), src);
     g_copyfail++;
     return 0;
@@ -453,15 +455,17 @@ static void snap_capture(void) {                        /* called from the UI ti
 static void gen_procs_mod(void) { gen_procs(1, K_TEXT); }
 static const WCHAR *const sys_procs[] = { L"nk.exe", L"filesys.exe", L"device.exe", L"gwes.exe", L"services.exe",
     L"servicesd.exe", L"udevice.exe", L"shell32.exe", L"explorer.exe", L"connmgr.exe", L"cprog.exe", L"repllog.exe",
-    L"rapiclnt.exe", L"srvtrust.exe", L"gotdllhost.exe", L"goce.exe", NULL };
-#define MAXEXE 64
+    L"rapiclnt.exe", L"srvtrust.exe", L"gotdllhost.exe", L"goce.exe", L"servicesstart.exe", NULL };
+#define MAXEXE 200
 #define MAXAPPS 6
-static WCHAR g_exes[MAXEXE][MAXP];                     /* every .exe outside \Windows */
-static int g_nexes;
-static void pack_exe_found(const WCHAR *path, const WIN32_FIND_DATAW *fd) {
-    (void)fd;
-    if (g_nexes < MAXEXE && whas_i(wbase(path), L".exe") && !wstarts_i(path, L"\\Windows\\") && !in_outdir(path))
-        wcpy(g_exes[g_nexes++], path, MAXP);
+static WCHAR g_exes[MAXEXE][MAXP];                     /* every .exe on the unit (the car app is in ROM: \Windows) */
+static int g_nexes, g_nfiles;
+static HANDLE g_inv = INVALID_HANDLE;
+static void pack_file_found(const WCHAR *path, const WIN32_FIND_DATAW *fd) {   /* inventory + exe list */
+    WCHAR sz[16];
+    if (g_nexes < MAXEXE && wieq(wext(path), L"exe")) wcpy(g_exes[g_nexes++], path, MAXP);
+    if (g_inv != INVALID_HANDLE) { fput(g_inv, path); __imp_wsprintfW(sz, L"\t%u", fd->sizeLow); fputln(g_inv, sz); }
+    g_nfiles++;
 }
 static int g_nmods;
 static void count_mod_cb(const WCHAR *path, DWORD size, void *ctx) { (void)path; (void)size; (void)ctx; g_nmods++; }
@@ -475,7 +479,7 @@ static void sum_line(HANDLE f, const WCHAR *fmt, const WCHAR *a, int n) {   /* o
     fputln(f, line);
 }
 static void job_re_pack(int arg) {
-    WCHAR p[MAXP], st[32], re[MAXP], reg[MAXP], line[MAXP + 120];
+    WCHAR p[MAXP], st[32], re[MAXP], reg[MAXP], inv[MAXP], line[MAXP + 120];
     HANDLE f;
     int i, j, k;
     (void)arg;
@@ -493,11 +497,17 @@ static void job_re_pack(int arg) {
         LOG(LV_OK, L"Windows & processes -> %s", re);
     }
 
-    /* 2. the car app(s): running programs that are not CE system processes and live outside \Windows */
-    g_napps = 0; g_nexes = 0; g_walked = 0;
+    /* 2. every file on the unit (files_<date>.txt) and the car app(s): running programs that are not CE system processes */
+    g_napps = 0; g_nexes = 0; g_walked = 0; g_nfiles = 0;
+    __imp_wsprintfW(inv, L"%s\\files_%s.txt", g_outdir, st);
     if (!g_cancel) {
-        STATUS(L"2/5 Finding the car app");
-        walk(L"\\", 0, pack_exe_found);
+        STATUS(L"2/5 File list, finding the car app");
+        g_inv = fopen_w(inv, 0);
+        fputln(g_inv, L"Every file on the unit (CE Probe's own folder left out): path<TAB>size in bytes");
+        walk(L"\\", 0, pack_file_found);
+        if (g_inv != INVALID_HANDLE) __imp_CloseHandle(g_inv);
+        g_inv = INVALID_HANDLE;
+        LOG(LV_OK, L"File list: %d files -> %s", g_nfiles, inv);
         g_nproc = snap_procs(g_proc, MAXPROC);
         if (g_nproc < 0) g_nproc = 0;
         for (i = 0; i < g_nproc && g_napps < MAXAPPS && !g_cancel; i++) {
@@ -506,7 +516,7 @@ static void job_re_pack(int arg) {
             if (sys) continue;
             g_nexp_found = 0;
             for (k = 0; k < g_nexes && g_nexp_found < 8; k++) if (wieq(wbase(g_exes[k]), g_proc[i].name)) wcpy(g_exp_found[g_nexp_found++], g_exes[k], MAXP);
-            if (!g_nexp_found) continue;                 /* ROM or \Windows program: a system part */
+            if (!g_nexp_found) continue;                 /* no file for it: kernel part */
             AppRes *a = &g_apps[g_napps++];
             wcpy(a->name, g_proc[i].name, 64);
             wcpy(a->path, g_exp_found[0], MAXP);
@@ -519,7 +529,7 @@ static void job_re_pack(int arg) {
             export_app_found();
             a->copied = g_copied; a->failed = g_copyfail;
         }
-        if (!g_napps) LOG(LV_WARN, L"RE pack: no running program outside \\Windows found to export");
+        if (!g_napps) LOG(LV_WARN, L"RE pack: no running non-system program found to export");
     }
 
     /* 3. registry, 4. config files, 5. images + gallery */
@@ -548,12 +558,13 @@ static void job_re_pack(int arg) {
     for (i = 0; i < g_nshot; i++) { fput(f, L"    "); fputln(f, g_shot[i]); }
     fputln(f, L"");
     sum_line(f, L"[2] Windows, processes and their DLLs: %s", re, 0);
+    sum_line(f, L"    Every file on the unit: %s  (%d files)", inv, g_nfiles);
     __imp_wsprintfW(line, L"    %d processes running", g_nproc);
     fputln(f, line);
     fputln(f, L"");
     __imp_wsprintfW(line, L"[3] Car app candidates exported to apps\\: %d", g_napps);
     fputln(f, line);
-    fputln(f, L"    (running programs that are not CE system processes and are stored outside \\Windows)");
+    fputln(f, L"    (running programs that are not CE system processes; programs in ROM (\\Windows) are copied as the .exe only)");
     for (i = 0; i < g_napps; i++) {
         sum_line(f, L"    %s", g_apps[i].name, 0);
         sum_line(f, L"        file: %s", g_apps[i].path, 0);
