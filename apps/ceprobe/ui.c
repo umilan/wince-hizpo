@@ -428,7 +428,7 @@ static void monitor_tick(void) {
 }
 
 /* ---------------- painting ---------------- */
-static int is_kv(const Line *l) { return l->kind == K_TEXT && l->t2; }   /* label-value row */
+static int is_kv(const Line *l) { return (l->kind == K_TEXT || l->kind == K_DEV) && l->t2; }   /* label-value row (info, drivers) */
 static void paint_list(HANDLE dc) {
     int top = list_top(), bottom = g_sh - BAR_H, x0 = NAV_W, x1 = g_sw;
     int first = g_scroll / LH, i, y;
@@ -465,7 +465,7 @@ static void paint_list(HANDLE dc) {
         }
         if (l->t2) {
             DWORD vcol = l->kind == K_BTN ? C_ACCENT : C_DIMT;
-            if (l->kind == K_TEXT) { col = C_HALF; vcol = C_WHITE; }   /* label-value row */
+            if (is_kv(l)) { col = C_HALF; vcol = C_WHITE; }   /* label-value row */
             split = x1 - 16 - (l->kind == K_BTN ? 300 : 230);
             text(dc, l->t2, split, y, x1 - (l->kind == K_BTN ? 26 : 16), y + LH, f_small, vcol, DT_ONE | 2 /*RIGHT*/);
         }
