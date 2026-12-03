@@ -39,6 +39,7 @@ Pressing NAVI again while CE Probe is open (or hidden) brings its window back.
 
 | Page | What to do there |
 |---|---|
+| **Guide** | Step-by-step instructions for the next run, with a Start button for each step. |
 | **Info** | CPU, RAM, OS, display, storage, startup programs. **Save report** writes `report_<date>.txt`. |
 | **I/O** | Drivers sorted into inputs/outputs (video in, GPS, BT, radio, DVD, audio, touch, keys, MCU, serial…). Tap a driver for its settings. |
 | **Tests** | Touch & colour bars, hardware keys, beep, microphone, serial ports (listen only), video-in probe, SD speed. Nothing is sent to the car's controller. |
@@ -48,6 +49,9 @@ Pressing NAVI again while CE Probe is open (or hidden) brings its window back.
 | **Log** | Everything CE Probe and the system do (windows opening, programs starting, keys, power). **Monitor: on/off** turns system watching on/off. |
 
 ## 4. First run: collect everything (≈ 10 minutes, engine running)
+
+**Easiest: follow the Guide page.** CE Probe opens on **Guide**, which walks through the steps below on
+screen: read the step, tap **Start**, wait for *Done*, tap **Next**.
 
 Everything here only reads from the unit and writes to the SD card.
 

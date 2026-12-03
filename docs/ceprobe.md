@@ -5,6 +5,7 @@ Everything CE Probe writes goes to `\SDMMC\CEProbe\`. A full system report is sa
 
 | Page | What it does |
 |---|---|
+| **Guide** | Opens first. Step-by-step wizard for the next car run: checks, Full RE pack, touch edge test, keys test, how to send the results. *Back* / *Start* / *Next*; each step shows Done when its result is in. |
 | **Info** | CPU, RAM, OS, display, power, storage, startup programs, libraries, fonts. *Save report* writes `report_<date>.txt` (system, drivers, processes with DLLs, windows). |
 | **I/O** | Summary per category (TRUE/FALSE where one driver is expected, a count otherwise; tap a row for its drivers). Every running driver sorted into inputs/outputs: video in, GPS, Bluetooth, radio, DVD, audio, touch, keys, display, storage, USB, power, MCU, serial, GPIO, network. Tap a driver for its registry settings. Also audio devices and storage volumes. |
 | **Tests** | Touch & colour bars, hardware keys, speaker beep, microphone record + playback, serial ports free/busy, serial listening at 4800–115200 baud (saves data, recognises GPS NMEA), video-in driver probe (plus DLLs the car app loads for video), SD speed. Read/listen only: nothing is sent to the MCU. |

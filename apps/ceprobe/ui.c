@@ -27,14 +27,14 @@
 #define LH 44
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 
-enum { P_INFO, P_IO, P_TESTS, P_FILES, P_IMAGES, P_RE, P_LOG, P_EXIT, P_COUNT };
-static const WCHAR *const nav_label[P_COUNT] = { L"Info", L"I/O", L"Tests", L"Files", L"Images", L"RE tools", L"Log", L"Exit" };
+enum { P_GUIDE, P_INFO, P_IO, P_TESTS, P_FILES, P_IMAGES, P_RE, P_LOG, P_EXIT, P_COUNT };
+static const WCHAR *const nav_label[P_COUNT] = { L"Guide", L"Info", L"I/O", L"Tests", L"Files", L"Images", L"RE tools", L"Log", L"Exit" };
 enum { M_LIST, M_PREVIEW, M_TOUCH, M_KEYS };
 enum { B_NONE, B_SUP, B_SDN, B_REFRESH, B_SAVE, B_UP, B_COPY, B_PASTE, B_TOSD, B_BACK, B_REPLACE, B_RUN,
-       B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE, B_VIEW, B_STOP };
+       B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE, B_VIEW, B_STOP, B_GPREV, B_GRUN, B_GNEXT };
 enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK };
 
-static int g_sw = 800, g_sh = 480, g_page = P_INFO, g_mode = M_LIST;
+static int g_sw = 800, g_sh = 480, g_page = P_GUIDE, g_mode = M_LIST;
 static HANDLE f_nav, f_title, f_text, f_bold, f_small, f_big;
 static HANDLE b_text, b_half, b_zebra, b_bg, b_panel, b_line, b_tile, b_button, b_press, b_sel, b_dir, b_file, b_img, b_accent;
 static HANDLE g_backdc, g_backbmp;
@@ -62,7 +62,7 @@ static int g_nbar;
 
 /* touch & key test state */
 static short g_tx[96], g_ty[96];
-static int g_tn;
+static int g_tn, g_tminy = 9999, g_touch_ok, g_keys_ok;   /* touch / keys test results (Guide) */
 static WCHAR g_keys[12][80];
 static int g_nkeys;
 
@@ -169,6 +169,71 @@ static void build_re(void) {
     if (g_re_view == 1) { HEAD(L"Windows"); gen_windows(); }
     if (g_re_view == 2) { HEAD(L"Running processes"); gen_procs(0, K_PROC); }
 }
+/* ---------------- Guide: what to do next, step by step ---------------- */
+enum { G_CHECK, G_PACK, G_TOUCH, G_KEYS, G_SEND, G_COUNT };
+static int g_gstep;
+static void build_guide(void) {
+    WCHAR t[160];
+    int i, sdfree = -1, done = 0;
+    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Full RE pack (about 3 minutes)",
+        L"Touch: find the dead top edge", L"Keys: panel and steering wheel", L"Bring the results back" };
+    __imp_wsprintfW(t, L"Step %d of %d:  %s", g_gstep + 1, G_COUNT, title[g_gstep]);
+    add_line(K_HEAD, t, NULL, 0);
+    switch (g_gstep) {
+    case G_CHECK:
+        for (i = 0; i < g_nvol; i++) if (g_outroot[0] && wieq(g_vol[i].name, g_outroot)) sdfree = (int)g_vol[i].freeMB;
+        add_line(g_logf != INVALID_HANDLE ? K_OK : K_ERR, g_logf != INVALID_HANDLE ? L"SD card is writable: results go to \\SDMMC\\CEProbe" : L"SD card is NOT writable: check the card", NULL, 0);
+        if (sdfree >= 0) { __imp_wsprintfW(t, L"Free space on the SD card: %d MB (need about 50 MB)", sdfree); add_line(sdfree >= 50 ? K_OK : K_WARN, t, NULL, 0); }
+        add_line(K_TEXT, L"1. Keep the engine running so the unit stays on.", NULL, 0);
+        add_line(K_TEXT, L"2. Don't turn the ignition off while a step is running.", NULL, 0);
+        add_line(K_TEXT, L"3. Tap Next. Each step says what to do; Start runs it.", NULL, 0);
+        done = g_logf != INVALID_HANDLE;
+        break;
+    case G_PACK:
+        add_line(K_TEXT, L"1. Tap Start. CE Probe hides for 1 minute.", NULL, 0);
+        add_line(K_TEXT, L"2. Black navi screen: press the car's HOME or MENU key.", NULL, 0);
+        add_line(K_TEXT, L"3. Show ~5 s each: home, BT, radio, media, settings.", NULL, 0);
+        add_line(K_TEXT, L"4. CE Probe returns by itself and exports (1/5 to 5/5).", NULL, 0);
+        add_line(K_TEXT, L"5. Wait for Done below. Pressing NAVI meanwhile is ignored.", NULL, 0);
+        done = g_pack_ok;
+        break;
+    case G_TOUCH:
+        add_line(K_TEXT, L"1. Tap Start: colour bars open.", NULL, 0);
+        add_line(K_TEXT, L"2. Tap slowly down from the very top edge, 1 cm at a time.", NULL, 0);
+        add_line(K_TEXT, L"3. Then tap all 4 corners. The title shows the last position.", NULL, 0);
+        add_line(K_TEXT, L"4. Tap Exit (bottom right): the result is saved.", NULL, 0);
+        if (g_touch_ok) { __imp_wsprintfW(t, L"Topmost touch that arrived: y = %d", g_tminy); add_line(K_OK, t, NULL, 0); }
+        done = g_touch_ok;
+        break;
+    case G_KEYS:
+        add_line(K_TEXT, L"1. Tap Start: the key test opens.", NULL, 0);
+        add_line(K_TEXT, L"2. Press every panel button and steering-wheel key once.", NULL, 0);
+        add_line(K_TEXT, L"3. A key that shows nothing goes only to the MCU (fine).", NULL, 0);
+        add_line(K_TEXT, L"4. Tap Exit (bottom right).", NULL, 0);
+        done = g_keys_ok;
+        break;
+    case G_SEND:
+        add_line(K_TEXT, L"1. Tap Exit in the menu (left, bottom), or Start here.", NULL, 0);
+        add_line(K_TEXT, L"2. Take the SD card out and put it in the computer.", NULL, 0);
+        add_line(K_TEXT, L"3. Zip the whole CEProbe folder and send the zip.", NULL, 0);
+        add_line(K_TEXT, L"   RE_SUMMARY_<date>.txt lists what was saved.", NULL, 0);
+        __imp_wsprintfW(t, L"This session: RE pack %s, touch %s, keys %s", g_pack_ok ? L"done" : L"NOT done",
+                        g_touch_ok ? L"done" : L"NOT done", g_keys_ok ? L"done" : L"NOT done");
+        add_line(g_pack_ok && g_touch_ok && g_keys_ok ? K_OK : K_WARN, t, NULL, 0);
+        return;
+    }
+    add_line(done ? K_OK : K_DIM, done ? L"Done - tap Next" : L"Not done yet", NULL, 0);
+}
+static void re_action(int a);
+static void run_test(int t);
+static void guide_run(void) {
+    switch (g_gstep) {
+        case G_PACK: re_action(R_PACK); break;
+        case G_TOUCH: run_test(T_TOUCH); break;
+        case G_KEYS: run_test(T_KEYS); break;
+        case G_SEND: LOG(LV_INFO, L"CE Probe closed"); __imp_DestroyWindow(g_hwnd); break;
+    }
+}
 static void build_log(void) {
     __imp_EnterCriticalSection(g_cs);
     int n = g_log_count;
@@ -214,6 +279,7 @@ static void rebuild(int keep_scroll) {
         case P_FILES: build_files(); break;
         case P_IMAGES: build_images(); break;
         case P_RE: build_re(); break;
+        case P_GUIDE: build_guide(); break;
         case P_LOG: build_log(); break;
     }
     g_emit_list = 0;
@@ -254,6 +320,11 @@ static void build_bar(void) {
             bar_add(B_EXPORT, L"Export all", g_nimg > 0);
             bar_add(B_VIEW, g_grid ? L"List" : L"Grid", g_nimg > 0);   /* switches the view */
             break;
+        case P_GUIDE:
+            bar_add(B_GPREV, L"Back", g_gstep > 0);
+            bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : L"Start", g_gstep != G_CHECK);
+            bar_add(B_GNEXT, L"Next", g_gstep < G_COUNT - 1);
+            return;                                        /* one screen per step: no scroll buttons */
         case P_RE: bar_add(B_EXPAPP, L"Export app", g_re_view == 2 && g_re_sel != 0); break;
         case P_LOG: bar_add(B_CLEAR, L"Clear", 1); bar_add(B_MON, g_monitor ? L"Monitor: on" : L"Monitor: off", 1); break;
     }
@@ -740,7 +811,7 @@ static void start_snaps(int count) {
 }
 static void run_test(int t) {
     switch (t) {
-        case T_TOUCH: g_tn = 0; g_mode = M_TOUCH; LOG(LV_INFO, L"Touch test opened"); break;
+        case T_TOUCH: g_tn = 0; g_tminy = 9999; g_mode = M_TOUCH; LOG(LV_INFO, L"Touch test opened"); break;
         case T_KEYS: g_nkeys = 0; g_mode = M_KEYS; LOG(LV_INFO, L"Keys test opened"); break;
         case T_TONE: start_job(L"Speaker test", job_tone, 0); break;
         case T_MIC: start_job(L"Microphone test", job_mic, 0); break;
@@ -871,6 +942,9 @@ static void bar_action(int id) {
         case B_CLEAR:
             __imp_EnterCriticalSection(g_cs); g_log_count = 0; __imp_LeaveCriticalSection(g_cs);
             rebuild(0); return;
+        case B_GPREV: if (g_gstep > 0) g_gstep--; rebuild(0); return;
+        case B_GNEXT: if (g_gstep < G_COUNT - 1) g_gstep++; rebuild(0); return;
+        case B_GRUN: guide_run(); if (g_hwnd) rebuild(1); return;
         case B_STOP: g_cancel = 1; LOG(LV_WARN, L"Stop requested"); break;
         case B_VIEW: g_grid = !g_grid; g_scroll = 0; LOG(LV_INFO, L"Images: %s view", g_grid ? L"grid" : L"list"); break;
         case B_MON: g_monitor = !g_monitor; LOG(LV_INFO, L"Monitor %s", g_monitor ? L"on" : L"off"); break;
@@ -883,7 +957,12 @@ static void tap(int x, int y) {
     RECT r;
     int i;
     if (g_mode == M_TOUCH || g_mode == M_KEYS) {
-        if (in_exit(x, y)) { g_mode = M_LIST; LOG(LV_INFO, L"Test closed"); rebuild(1); }
+        if (in_exit(x, y)) {
+            if (g_mode == M_TOUCH && g_tn) { g_touch_ok = 1; LOG(LV_OK, L"Touch test: %d points, topmost touch at y = %d", g_tn, g_tminy); }
+            else if (g_mode == M_KEYS && g_nkeys) { g_keys_ok = 1; LOG(LV_OK, L"Keys test: %d key events (details above in the Log)", g_nkeys); }
+            else LOG(LV_INFO, L"Test closed");
+            g_mode = M_LIST; rebuild(1);
+        }
         return;
     }
     if (g_overlay[0]) { g_overlay[0] = 0; redraw(); return; }
@@ -929,7 +1008,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         __imp_SetCapture(hwnd);
         g_down_x = x; g_down_y = y; g_down_scroll = g_scroll; g_dragging = 0;
         if (g_mode == M_TOUCH) {
-            if (g_tn < 96) { g_tx[g_tn] = (short)x; g_ty[g_tn] = (short)y; g_tn++; }
+            if (g_tn < 96) { g_tx[g_tn] = (short)x; g_ty[g_tn] = (short)y; g_tn++; } if (y < g_tminy) g_tminy = y;
             LOG(LV_INFO, L"Touch at %d, %d", x, y);
             redraw();
             return 0;
@@ -947,7 +1026,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case 0x0200:                                           /* WM_MOUSEMOVE */
         if (!(wp & 1)) return 0;
         if (g_mode == M_TOUCH) {
-            if (g_tn < 96) { g_tx[g_tn] = (short)x; g_ty[g_tn] = (short)y; g_tn++; }
+            if (g_tn < 96) { g_tx[g_tn] = (short)x; g_ty[g_tn] = (short)y; g_tn++; } if (y < g_tminy) g_tminy = y;
             else { memmove(g_tx, g_tx + 1, 95 * 2); memmove(g_ty, g_ty + 1, 95 * 2); g_tx[95] = (short)x; g_ty[95] = (short)y; }
             redraw();
             return 0;

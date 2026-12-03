@@ -478,6 +478,7 @@ static void sum_line(HANDLE f, const WCHAR *fmt, const WCHAR *a, int n) {   /* o
     __imp_wsprintfW(line, fmt, a, n);
     fputln(f, line);
 }
+static int g_pack_ok;                                  /* a Full RE pack finished this session (Guide) */
 static void job_re_pack(int arg) {
     WCHAR p[MAXP], st[32], re[MAXP], reg[MAXP], inv[MAXP], line[MAXP + 120];
     HANDLE f;
@@ -584,6 +585,7 @@ static void job_re_pack(int arg) {
     fputln(f, L"Next: take the SD card to the Mac, zip the CEProbe folder and send it for analysis.");
     __imp_CloseHandle(f);
     LOG(LV_OK, L"RE summary -> %s", p);
+    if (!g_cancel) g_pack_ok = 1;
 }
 
 /* ---------------- tests ---------------- */
