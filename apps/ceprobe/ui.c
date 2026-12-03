@@ -13,6 +13,7 @@
 #define C_ACCENT  RGBc(255, 150, 30)
 #define C_WHITE   RGBc(255, 255, 255)   /* section headings, the clock, values in label-value rows */
 #define C_HALF    RGBc(136, 137, 140)   /* 50% white over C_BG: labels in label-value rows */
+#define C_ZEBRA   RGBc(27, 30, 38)      /* every second label-value row, a bit lighter than C_BG */
 #define C_OKT     RGBc(110, 215, 130)
 #define C_WARNT   RGBc(255, 190, 70)
 #define C_ERRT    RGBc(255, 100, 100)
@@ -35,7 +36,7 @@ enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK };
 
 static int g_sw = 800, g_sh = 480, g_page = P_INFO, g_mode = M_LIST;
 static HANDLE f_nav, f_title, f_text, f_bold, f_small, f_big;
-static HANDLE b_bg, b_panel, b_line, b_tile, b_button, b_press, b_sel, b_dir, b_file, b_img, b_accent;
+static HANDLE b_zebra, b_bg, b_panel, b_line, b_tile, b_button, b_press, b_sel, b_dir, b_file, b_img, b_accent;
 static HANDLE g_backdc, g_backbmp;
 static int g_down_x, g_down_y, g_down_scroll, g_dragging, g_pressed_bar = -1, g_pressing;
 static WCHAR g_overlay[3000];
@@ -416,6 +417,7 @@ static void monitor_tick(void) {
 }
 
 /* ---------------- painting ---------------- */
+static int is_kv(const Line *l) { return l->kind == K_TEXT && l->t2; }   /* label-value row */
 static void paint_list(HANDLE dc) {
     int top = list_top(), bottom = g_sh - BAR_H, x0 = NAV_W, x1 = g_sw;
     int first = g_scroll / LH, i, y;
@@ -428,6 +430,11 @@ static void paint_list(HANDLE dc) {
         if (y >= bottom) break;
         if (y + LH <= top) continue;
         if (i == g_sel || (l->kind == K_PROC && (DWORD)l->data == g_re_sel && g_re_sel)) fill(dc, x0, y, x1, y + LH, b_sel);
+        else if (is_kv(l)) {                             /* zebra: every second row of a label-value block */
+            int k = i;
+            while (k > 0 && is_kv(&g_ln[k - 1])) k--;
+            if ((i - k) & 1) fill(dc, x0, y, x1, y + LH, b_zebra);
+        }
         switch (l->kind) {
             case K_HEAD: col = C_WHITE; font = f_bold; break;
             case K_DIM: col = C_DIMT; font = f_small; break;
@@ -915,6 +922,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     f_small = mkfont(16, 400);
     f_big = mkfont(34, 700);
     b_bg = __imp_CreateSolidBrush(C_BG);
+    b_zebra = __imp_CreateSolidBrush(C_ZEBRA);
     b_panel = __imp_CreateSolidBrush(C_PANEL);
     b_line = __imp_CreateSolidBrush(C_LINE);
     b_tile = __imp_CreateSolidBrush(C_TILE);
