@@ -1,0 +1,48 @@
+# Roadmap: what the owner wants the unit to do
+
+The owner's wish list, with how feasible each item looks after the first CE Probe run
+(`device.md` §1, §3, §5, §11). Feasibility: **ready** (exists in CE Probe) · **doable** (known APIs,
+no unknowns) · **needs RE** (depends on reverse engineering a car program or the MCU) · **unknown**.
+
+## Big picture
+
+The car UI (`MTK_v1.exe`) and its graphics live in ROM (`\Windows`), which can't be written, so
+restyling the original UI in place is unlikely. The realistic route is **our own full-screen app
+suite on the SD card**, started with NAVI: a launcher + pages below, with our own themes. The car
+app keeps running underneath for what only it can do (radio, MCU, camera switching) until we learn
+its interfaces.
+
+## Items
+
+| Feature | Feasibility | Notes |
+|---|---|---|
+| System info: full report, I/O tester | **ready** | CE Probe Info / I/O / Tests |
+| System info: update | see Updater | |
+| File browser, Total Commander style / easy copy to SD | **doable** | CE Probe Files has copy/paste/To SD; a two-pane view is UI work |
+| Mic tester: level meter, record + playback | **doable** (record + playback **ready**) | `waveIn` works (peak ~9–11k); live meter is UI work. Only 1 input device: internal vs external mic switching is probably MCU-controlled (**needs RE**) |
+| Wi-Fi connect page (own UI) | **unknown** | WZC (`WZCSVC.dll`) and NDIS exist, but no Wi-Fi adapter driver was seen. BT dial-up / tethering pieces exist (`autoras`, `PPP`, `TAPI`, `APN.ini`) |
+| Music player: SD files | **doable** | DirectShow (`quartz.dll`), WMV decoder, hardware JPG/PNG decode |
+| Music player: BT media + now-playing | **needs RE** | A2DP/AVRCP run in `BtServer.exe` / BlueCastle stack; we'd need its interface |
+| Music player: switch radio / BT / CD / SD in one app | **needs RE** | radio tuner is not a CE driver (switched through the MCU, YC801) |
+| Video input preview (keep music playing) | **needs RE** | `TVD1:` (`tvd_drv.dll`) answers; source switching likely via the MCU. Needs the owner's OK before sending anything |
+| Navigation on OpenStreetMap, "take me home" | **doable** | GPS NMEA on COM1/COM2 @ 4800 confirmed. Navit for WinCE already on the SD (`\SDMMC\ARCHIVE\navit-wince-v0.5.8`); launcher button can start it with a home destination |
+| Navigation: data from BT / phone | **unknown** | needs a BT data link (SPP/PAN) from the phone |
+| OBD2 data | **doable if** a BT ELM327 adapter pairs as a serial port | depends on the BlueCastle stack exposing SPP as a COM port |
+| Tyre pressure | **unknown** | depends on which TPMS receiver (USB / serial / BT) |
+| HW buttons (knob, next/prev) for own functions | **unknown** | Guide step 4 (keys test) answers it: keys that reach our window can be mapped; MCU-only keys need RE. Drivers: `adckey.dll`, `knob.dll` |
+| Updater: new app from the repo link | **doable, with a catch** | needs a network (BT tethering or Wi-Fi). CE 6 `wininet` can't do modern TLS (GitHub needs TLS 1.2): download via a plain-HTTP mirror or our own small server |
+| Web browser + own bookmarks (FTP sync) | **doable, limited** | Opera is registered (`HKLM\Software\Opera`), IE components (`shdocvw`) present; old TLS limits modern sites |
+| Launcher of other apps | **doable** | runs any CE 6 ARM exe from the SD (full paths; `CreateProcess`) |
+| Which apps can go on the SD | — | Windows CE 5/6 programs for ARM (ARMV4/ARMV4I), GUI subsystem 9; not Windows Mobile-only or x86/MIPS builds; .NET CF apps only if the runtime is installed (not seen yet) |
+| Solitaire, Doom | **doable** | existing CE ARM ports run from the launcher |
+| Own small apps: stopwatch, timer | **doable** | same toolchain as CE Probe |
+| Settings: HW button mapping (panel + steering wheel) | depends on the keys test | see HW buttons |
+| Settings: own themes, button placement, navigation, backgrounds | **doable** for our own apps | themes for our launcher/pages; the original car UI stays as it is (ROM) |
+
+## Suggested order
+
+1. Next car run (Guide page): Full RE pack with `MTK_v1.exe` + file list, touch edge, keys test.
+2. Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.
+3. Mic level meter, SD music player, two-pane file manager.
+4. Button mapping (if keys reach us), then network: BT tethering → updater, browser.
+5. RE track: `BtServer.exe` (now playing), MCU protocol (radio / sources / video), only with the owner's OK.

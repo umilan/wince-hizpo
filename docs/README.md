@@ -8,6 +8,7 @@
 | [ceprobe.md](ceprobe.md) | what each CE Probe page does and where its output goes |
 | [reverse-engineering.md](reverse-engineering.md) | the plan for changing the car UI (images, button positions) |
 | [toolchain.md](toolchain.md) | how CE ARM `.exe` files are built without the CE SDK |
+| [roadmap.md](roadmap.md) | the owner's feature wish list, feasibility per item, suggested order |
 
 Device dumps brought back from the car go in `device-dumps/<date>/` (git-ignored: they can
 contain personal data). What a dump teaches us goes into `device.md`.
