@@ -32,7 +32,7 @@ static const WCHAR *const nav_label[P_COUNT] = { L"Guide", L"Info", L"I/O", L"Te
 enum { M_LIST, M_PREVIEW, M_TOUCH, M_KEYS };
 enum { B_NONE, B_SUP, B_SDN, B_REFRESH, B_SAVE, B_UP, B_COPY, B_PASTE, B_TOSD, B_BACK, B_REPLACE, B_RUN,
        B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE, B_VIEW, B_STOP, B_GPREV, B_GRUN, B_GNEXT };
-enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK };
+enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK, R_RES };
 
 static int g_sw = 800, g_sh = 480, g_page = P_GUIDE, g_mode = M_LIST;
 static HANDLE f_nav, f_title, f_text, f_bold, f_small, f_big;
@@ -55,7 +55,7 @@ static int g_snap_left, g_pack_pending;              /* pack: run the RE pack jo
 static DWORD g_last_minute = 99;
 
 typedef struct { int id; const WCHAR *label; int on; } Bar;
-static Bar g_bar[8];
+static Bar g_bar[10];
 static int g_grid;                                     /* Images page: 0 = list, 1 = grid of thumbnails */
 static WCHAR g_pageinfo[16];                           /* "n/#" between the arrows */
 static int g_nbar;
@@ -294,7 +294,7 @@ static void rebuild(int keep_scroll) {
 
 /* ---------------- bottom bar ---------------- */
 static void bar_add(int id, const WCHAR *label, int on) {
-    if (g_nbar < 8) { g_bar[g_nbar].id = id; g_bar[g_nbar].label = label; g_bar[g_nbar].on = on; g_nbar++; }
+    if (g_nbar < 10) { g_bar[g_nbar].id = id; g_bar[g_nbar].label = label; g_bar[g_nbar].on = on; g_nbar++; }
 }
 static void build_bar(void) {
     g_nbar = 0;
@@ -844,7 +844,10 @@ static void tap_line(int i) {
     Line *l = &g_ln[i];
     WCHAR p[MAXP];
     g_sel = i;
-    if (g_mode == M_PREVIEW) return;
+    if (g_mode == M_PREVIEW) {                           /* program preview: "Save all resources" row */
+        if (l->kind == K_BTN && l->data == R_RES) { wcpy(g_res_path, g_prev_path, MAXP); start_job(L"Save resources", job_extract_res, 0); build_bar(); }
+        return;
+    }
     switch (g_page) {
         case P_TESTS: if (l->kind == K_BTN) run_test(l->data); return;
         case P_RE:

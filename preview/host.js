@@ -783,6 +783,52 @@ const CEPreview = (() => {
     for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const s = (y * w + i) * 4, o = 54 + (h - 1 - y) * stride + i * 3; b[o] = px[s + 2]; b[o + 1] = px[s + 1]; b[o + 2] = px[s]; }
     return b;
   }
+  /* a real (tiny) ARM PE file whose only section holds resources: res = [{ type, id (number or name), data }] */
+  function makePE(res) {
+    const RVA = 0x1000, RAW = 0x200, types = [...new Set(res.map((r) => r.type))].sort((a, b) => a - b);
+    const parts = [], strs = [], datas = [];
+    // layout: root dir, type dirs, name dirs (one language each), data entries, names, data
+    const dirSize = (n) => 16 + n * 8;
+    let off = dirSize(types.length);
+    const typeDir = new Map(); types.forEach((t) => { const items = res.filter((r) => r.type === t); typeDir.set(t, { off, items }); off += dirSize(items.length); });
+    const langDir = new Map(); res.forEach((r) => { langDir.set(r, off); off += dirSize(1); });
+    const dataEnt = new Map(); res.forEach((r) => { dataEnt.set(r, off); off += 16; });
+    const nameOff = new Map(); res.filter((r) => typeof r.id === "string").forEach((r) => { nameOff.set(r, off); off += 2 + r.id.length * 2; });
+    off = (off + 15) & ~15;
+    const dataOff = new Map(); res.forEach((r) => { dataOff.set(r, off); off = (off + r.data.length + 15) & ~15; });
+    const rsrc = new Uint8Array(off), v = new DataView(rsrc.buffer);
+    const dir = (at, named, ids) => { v.setUint16(at + 12, named, true); v.setUint16(at + 14, ids, true); };
+    dir(0, 0, types.length);
+    types.forEach((t, i) => { v.setUint32(16 + i * 8, t, true); v.setUint32(20 + i * 8, (typeDir.get(t).off | 0x80000000) >>> 0, true); });
+    for (const [, { off: to, items }] of typeDir) {
+      const sorted = items.filter((r) => typeof r.id === "string").concat(items.filter((r) => typeof r.id !== "string"));
+      dir(to, sorted.filter((r) => typeof r.id === "string").length, sorted.filter((r) => typeof r.id !== "string").length);
+      sorted.forEach((r, i) => {
+        v.setUint32(to + 16 + i * 8, typeof r.id === "string" ? (nameOff.get(r) | 0x80000000) >>> 0 : r.id, true);
+        v.setUint32(to + 20 + i * 8, (langDir.get(r) | 0x80000000) >>> 0, true);
+      });
+    }
+    res.forEach((r) => {
+      const lo = langDir.get(r); dir(lo, 0, 1); v.setUint32(lo + 16, 0x409, true); v.setUint32(lo + 20, dataEnt.get(r), true);
+      const de = dataEnt.get(r); v.setUint32(de, RVA + dataOff.get(r), true); v.setUint32(de + 4, r.data.length, true);
+      if (typeof r.id === "string") { const no = nameOff.get(r); v.setUint16(no, r.id.length, true); for (let i = 0; i < r.id.length; i++) v.setUint16(no + 2 + i * 2, r.id.charCodeAt(i), true); }
+      rsrc.set(r.data, dataOff.get(r));
+    });
+    const file = new Uint8Array(RAW + rsrc.length), f = new DataView(file.buffer);
+    file[0] = 77; file[1] = 90; f.setUint32(0x3c, 0x40, true);
+    file.set([80, 69, 0, 0], 0x40);
+    f.setUint16(0x44, 0x01c0, true); f.setUint16(0x46, 1, true); f.setUint16(0x54, 224, true); f.setUint16(0x56, 0x0102, true);
+    const o = 0x58;
+    f.setUint16(o, 0x10b, true); f.setUint32(o + 28, 0x10000, true); f.setUint32(o + 32, 0x1000, true); f.setUint32(o + 36, 0x200, true);
+    f.setUint16(o + 40, 6, true); f.setUint16(o + 48, 6, true); f.setUint32(o + 56, RVA + ((rsrc.length + 0xfff) & ~0xfff), true);
+    f.setUint32(o + 60, RAW, true); f.setUint16(o + 68, 9, true); f.setUint32(o + 92, 16, true);
+    f.setUint32(o + 112, RVA, true); f.setUint32(o + 116, rsrc.length, true);
+    const sec = o + 224; file.set([46, 114, 115, 114, 99], sec);
+    f.setUint32(sec + 8, rsrc.length, true); f.setUint32(sec + 12, RVA, true); f.setUint32(sec + 16, rsrc.length, true); f.setUint32(sec + 20, RAW, true);
+    f.setUint32(sec + 36, 0x40000040, true);
+    file.set(rsrc, RAW);
+    return file;
+  }
   const sampleMark = (x, w, h) => { x.font = "10px sans-serif"; x.fillStyle = "rgba(255,255,255,.35)"; x.textAlign = "right"; x.fillText("sample", w - 4, h - 4); };
   function bgPaint(c1, c2, label) {
     return (x, w, h) => {
@@ -825,7 +871,16 @@ const CEPreview = (() => {
 
     const hmi = "\\ResidentFlash\\CarHMI\\";
     putFile(hmi + "CarHMI.exe", junk(1480000, "car UI program (the real name is still unknown)"));
-    for (const n of ["UiSkin.dll", "McuLink.dll", "BtPhone.dll", "RearCam.dll"]) putFile(hmi + n, junk(180000, n));
+    for (const n of ["UiSkin.dll", "McuLink.dll", "RearCam.dll"]) putFile(hmi + n, junk(180000, n));
+    // BtPhone.dll: a real PE whose resources are BT screen images (like ROM programs on the unit), for CE Probe's Extract
+    putFile(hmi + "BtPhone.dll", makePE([
+      { type: 2, id: 101, data: canvasBmp(400, 240, bgPaint("#300000", "#000000", "BT bg")).slice(14) },
+      { type: 2, id: 102, data: canvasBmp(96, 96, iconPaint("#c0392b", "BT")).slice(14) },
+      { type: 10, id: 201, data: await canvasPng(120, 80, buttonPaint("#27ae60", "Link")) },
+      { type: 10, id: 202, data: await canvasPng(120, 80, buttonPaint("#c0392b", "Unlink")) },
+      { type: 10, id: "BT_PHONE", data: await canvasPng(160, 240, iconPaint("#eeeeee", "📱")) },
+      { type: 6, id: 1, data: new Uint8Array([3, 0, 66, 0, 84, 0, 33, 0]) },
+    ]));
     putFile(hmi + "config.ini", "; SAMPLE config (browser preview)\r\n[Main]\r\nSkin=skin\\main\r\nLanguage=EN\r\nNaviPath=\\SDMMC\\GOCE.exe\r\n\r\n[Bluetooth]\r\nBg=skin\\bt\\bt_bg.png\r\nCallBtn=skin\\bt\\btn_call.png,470,150\r\nHangupBtn=skin\\bt\\btn_hangup.png,620,150\r\n");
     putFile(hmi + "layout.xml", '<?xml version="1.0" encoding="utf-8"?>\r\n<!-- SAMPLE layout (browser preview) -->\r\n<screen name="bt" bg="skin\\bt\\bt_bg.png">\r\n  <button id="call" img="skin\\bt\\btn_call.png" x="470" y="150"/>\r\n  <button id="hangup" img="skin\\bt\\btn_hangup.png" x="620" y="150"/>\r\n</screen>\r\n');
     putFile("\\ResidentFlash\\GpsServer.exe", junk(90000, "GPS server"));

@@ -120,6 +120,10 @@ U64 __aeabi_idivmod(int n, int d) {
  X(DLL_CORE, BOOL, SetCommTimeouts, (HANDLE, void *)) \
  X(DLL_CORE, BOOL, SetCommState, (HANDLE, void *)) \
  X(DLL_CORE, BOOL, FreeLibrary, (HANDLE)) \
+ X(DLL_CORE, HANDLE, LoadLibraryExW, (const WCHAR *, HANDLE, DWORD)) \
+ X(DLL_CORE, HANDLE, FindResourceW, (HANDLE, const WCHAR *, const WCHAR *)) \
+ X(DLL_CORE, HANDLE, LoadResource, (HANDLE, HANDLE)) \
+ X(DLL_CORE, DWORD, SizeofResource, (HANDLE, HANDLE)) \
  X(DLL_CORE, WORD, GetSystemDefaultLangID, (void)) \
  X(DLL_CORE, BOOL, FileTimeToSystemTime, (const DWORD *, SYSTEMTIME *)) \
  X(DLL_TOOLHELP, HANDLE, CreateToolhelp32Snapshot, (DWORD, DWORD)) \

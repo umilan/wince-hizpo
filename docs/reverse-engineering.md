@@ -30,7 +30,32 @@ repeat one part (e.g. *Processes → Export app* if the automatic pick missed th
 - Search config files for coordinates (`x=`, `left=`, `pos=`) and image file names.
 - Disassemble only if needed (Ghidra handles ARM PE files well).
 
+## 2b. Where the BT screen images are (first device run)
+
+The car programs are in ROM (`\Windows\MTK_v1.exe`, `BtServer.exe`, …) and no loose UI images
+exist, so the BT screen's graphics are **resources inside a ROM program or DLL**. CE Probe saves
+them: the Full RE pack does it for every car program, and Files → tap any `.exe`/`.dll` →
+**Save resources to SD** does it for one file. Output: `CEProbe\resources\<file>\index.html`
+(gallery), `_list.txt`, and every resource as `bitmap_<id>.bmp`, `rcdata_<id>.png`,
+`dialog_<id>.bin` (screen layouts), `string_<id>.bin`. If a ROM module can't be read as a
+file, CE Probe loads it as data and asks for numbered BITMAP / RCDATA / ICON / DIALOG ids 1–4000.
+
 ## 3. Modify (one small change at a time)
+
+**ROM can't be written.** Changing BT images inside `MTK_v1.exe` needs one of these, in order
+of risk (each needs the owner's go-ahead before it runs on the unit):
+
+1. **Shadow file in RAM** [to test]: on CE, a file copied into `\Windows` in RAM can hide a ROM
+   *file* with the same name (not a ROM *module*). Works only if the images are a separate file
+   (e.g. a skin pack). The RAM object store is cleared at every power-on, so CE Probe would
+   re-apply it each time; a reboot always restores the original.
+2. **Patched copy from the SD:** run a copy of the car program with new resources from the SD
+   instead of the ROM one. Risky (the program talks to the MCU); test only with the engine running
+   and a known way back (power cycle = ROM version starts again).
+3. **Own BT screen:** draw our own BT page in our app; needs `BtServer.exe`'s interface for the
+   functions (pairing, calls, music).
+
+Original rules for files that are writable:
 
 | UI is built from | How to change it |
 |---|---|

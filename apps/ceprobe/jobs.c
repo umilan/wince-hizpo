@@ -469,7 +469,7 @@ static void pack_file_found(const WCHAR *path, const WIN32_FIND_DATAW *fd) {   /
 }
 static int g_nmods;
 static void count_mod_cb(const WCHAR *path, DWORD size, void *ctx) { (void)path; (void)size; (void)ctx; g_nmods++; }
-typedef struct { WCHAR name[64], path[MAXP]; DWORD pid; int mods, copied, failed; } AppRes;
+typedef struct { WCHAR name[64], path[MAXP]; DWORD pid; int mods, copied, failed, res, resimg; } AppRes;
 static AppRes g_apps[MAXAPPS];
 static int g_napps;
 static DWORD g_pack_t0;
@@ -478,6 +478,8 @@ static void sum_line(HANDLE f, const WCHAR *fmt, const WCHAR *a, int n) {   /* o
     __imp_wsprintfW(line, fmt, a, n);
     fputln(f, line);
 }
+static int extract_res(const WCHAR *path);
+static int g_nres, g_nresimg;                          /* resources saved by the last extract_res */
 static int g_pack_ok;                                  /* a Full RE pack finished this session (Guide) */
 static void job_re_pack(int arg) {
     WCHAR p[MAXP], st[32], re[MAXP], reg[MAXP], inv[MAXP], line[MAXP + 120];
@@ -529,6 +531,9 @@ static void job_re_pack(int arg) {
             g_copied = g_copyfail = 0;
             export_app_found();
             a->copied = g_copied; a->failed = g_copyfail;
+            STATUS(L"2/5 Images inside %s", a->name);
+            a->res = extract_res(a->path);               /* the car UI's graphics are resources of its ROM programs */
+            a->resimg = g_nresimg;
         }
         if (!g_napps) LOG(LV_WARN, L"RE pack: no running non-system program found to export");
     }
@@ -572,6 +577,9 @@ static void job_re_pack(int arg) {
         __imp_wsprintfW(line, L"        pid %08X, %d DLLs loaded, %d files copied, %d failed", g_apps[i].pid, g_apps[i].mods, g_apps[i].copied, g_apps[i].failed);
         fputln(f, line);
         sum_line(f, L"        DLL list: apps\\%s_modules.txt", g_apps[i].name, 0);
+        __imp_wsprintfW(line, L"        resources: %d saved, %d images", g_apps[i].res, g_apps[i].resimg);
+        fputln(f, line);
+        sum_line(f, L"        -> resources\\%s\\index.html (images), _list.txt (all)", wbase(g_apps[i].path), 0);
     }
     if (!g_napps) fputln(f, L"    none found: pick the car app by hand in RE tools > Processes > Export app");
     fputln(f, L"");
@@ -905,6 +913,7 @@ static void preview_pe(const WCHAR *path) {
                 add_line(id == 2 || id == 5 ? K_OK : K_TEXT, line, NULL, 0);
             }
             add_line(K_DIM, L"BITMAP = images, DIALOG = screens with control positions (both can be modified)", NULL, 0);
+            add_line(K_BTN, L"Save resources to SD", L"images, dialogs, texts", 107 /* R_RES */);
         }
     }
     if (imp) {
@@ -936,3 +945,190 @@ static void preview_pe(const WCHAR *path) {
     }
     __imp_CloseHandle(f);
 }
+
+/* ---------------- resources inside a program: images, dialogs (screen layouts), strings ----------------
+   Saves every resource of an exe/dll to <outdir>\resources\<file name>\ with _list.txt and index.html.
+   1st way: read the file's resource directory. 2nd way (ROM modules that can't be read as files):
+   load it as a data file and ask for BITMAP / RCDATA / ICON ids 1..4000. */
+static BYTE g_resbuf[65536];
+static HANDLE g_reslist = INVALID_HANDLE, g_reshtml = INVALID_HANDLE;
+static WCHAR g_resdir[MAXP];
+static const WCHAR *res_type_name(DWORD t) {
+    switch (t) { case 1: return L"cursor"; case 2: return L"bitmap"; case 3: return L"icon"; case 4: return L"menu";
+                 case 5: return L"dialog"; case 6: return L"string"; case 10: return L"rcdata"; case 14: return L"icongroup";
+                 case 16: return L"version"; case 23: return L"html"; case 24: return L"manifest"; }
+    return NULL;
+}
+static const WCHAR *res_ext(DWORD type, const BYTE *d, DWORD n) {
+    if (type == 2) return L"bmp";
+    if (n >= 4 && d[0] == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') return L"png";
+    if (n >= 2 && d[0] == 'B' && d[1] == 'M') return L"bmp";
+    if (n >= 2 && d[0] == 0xFF && d[1] == 0xD8) return L"jpg";
+    if (n >= 3 && d[0] == 'G' && d[1] == 'I' && d[2] == 'F') return L"gif";
+    return L"bin";
+}
+/* opens the output file for one resource; first = its first bytes (for the type and the BMP header) */
+static HANDLE res_begin(DWORD type, const WCHAR *tname, const WCHAR *idname, const BYTE *first, DWORD n, DWORD total, WCHAR *fname) {
+    WCHAR p[MAXP], line[200], tn[16];
+    const WCHAR *ext = res_ext(type, first, n);
+    HANDLE f;
+    DWORD wr;
+    if (!tname) { __imp_wsprintfW(tn, L"type%u", type); tname = tn; }
+    __imp_wsprintfW(fname, L"%s_%s.%s", tname, idname, ext);
+    path_join(p, g_resdir, fname);
+    if (p_SetFileAttributesW && exists(p)) p_SetFileAttributesW(p, 0x80);
+    f = fopen_w(p, 0);
+    if (f == INVALID_HANDLE) { LOG(LV_ERR, L"Can't write %s", p); return f; }
+    if (type == 2 && n >= 40) {                          /* BITMAP resource = BMP file without its 14-byte header */
+        BYTE fh[14];
+        DWORD bisz = rd32(first), bpp = rd16(first + 14), comp = rd32(first + 16), used = rd32(first + 32);
+        DWORD pal = used ? used : (bpp <= 8 ? (1u << bpp) : 0), off = 14 + bisz + pal * 4 + (comp == 3 && bisz == 40 ? 12 : 0);
+        memset(fh, 0, sizeof fh);
+        fh[0] = 'B'; fh[1] = 'M';
+        fh[2] = (BYTE)(total + 14); fh[3] = (BYTE)((total + 14) >> 8); fh[4] = (BYTE)((total + 14) >> 16); fh[5] = (BYTE)((total + 14) >> 24);
+        fh[10] = (BYTE)off; fh[11] = (BYTE)(off >> 8);
+        __imp_WriteFile(f, fh, 14, &wr, NULL);
+    }
+    __imp_wsprintfW(line, L"%s\t%u", fname, total);
+    fputln(g_reslist, line);
+    if (ext[0] != 'b' || ext[1] != 'i') {                /* an image: add it to the gallery */
+        fput(g_reshtml, L"<figure><img src=\""); fput(g_reshtml, fname); fput(g_reshtml, L"\"><figcaption>");
+        fput(g_reshtml, fname); fputln(g_reshtml, L"</figcaption></figure>");
+        g_nresimg++;
+    }
+    g_nres++;
+    return f;
+}
+static void res_open_outputs(const WCHAR *path) {
+    WCHAR p[MAXP];
+    path_join(g_resdir, g_outdir, L"resources");
+    path_join(g_resdir, g_resdir, wbase(path));
+    make_dirs(g_resdir);
+    path_join(p, g_resdir, L"_list.txt");
+    g_reslist = fopen_w(p, 0);
+    fput(g_reslist, L"Resources of "); fputln(g_reslist, path);
+    fputln(g_reslist, L"file<TAB>size in bytes   (bitmap/png/jpg/gif = images, dialog = screen layout, string = texts)");
+    path_join(p, g_resdir, L"index.html");
+    g_reshtml = fopen_w(p, 0);
+    fput(g_reshtml, L"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Resources</title><style>"
+                    L"body{background:#16181e;color:#ccd;font:13px sans-serif;margin:16px}"
+                    L"figure{display:inline-block;margin:6px;background:#242832;border-radius:8px;padding:6px;vertical-align:top}"
+                    L"img{max-width:360px;max-height:220px;background:repeating-conic-gradient(#3a3d46 0 25%,#2c2f37 0 50%) 0/16px 16px}"
+                    L"</style></head><body><h2>Images inside ");
+    fput(g_reshtml, path);
+    fputln(g_reshtml, L"</h2>");
+}
+static void res_close_outputs(void) {
+    if (g_reshtml != INVALID_HANDLE) { fputln(g_reshtml, L"</body></html>"); __imp_CloseHandle(g_reshtml); }
+    if (g_reslist != INVALID_HANDLE) __imp_CloseHandle(g_reslist);
+    g_reshtml = g_reslist = INVALID_HANDLE;
+}
+static int res_from_file(const WCHAR *path) {        /* returns resources saved, -1 if the file can't be read as a PE */
+    BYTE h[1024], dir[16], e[8], d2[16], e2[8], d3[16], e3[8], de[16];
+    Sect sec[24];
+    int nsec = 0, i, j, k, n0 = g_nres;
+    DWORD pe, opt, res, base, wr;
+    HANDLE f = fopen_r(path);
+    if (f == INVALID_HANDLE) return -1;
+    if (read_at(f, 0, h, sizeof h) < 512 || h[0] != 'M' || h[1] != 'Z' || (pe = rd32(h + 0x3C)) > 900 || h[pe] != 'P' || h[pe + 1] != 'E') {
+        __imp_CloseHandle(f); return -1;
+    }
+    opt = pe + 24;
+    for (i = 0; i < rd16(h + pe + 6) && i < 24; i++) {
+        BYTE *s = h + opt + rd16(h + pe + 20) + i * 40;
+        if (s + 40 > h + sizeof h) break;
+        sec[i].vsize = rd32(s + 8); sec[i].va = rd32(s + 12); sec[i].rawsize = rd32(s + 16); sec[i].raw = rd32(s + 20);
+        nsec++;
+    }
+    #define R2O(rva) ({ DWORD _r = (rva), _o = _r; for (int _i = 0; _i < nsec; _i++) { DWORD _z = sec[_i].vsize > sec[_i].rawsize ? sec[_i].vsize : sec[_i].rawsize; \
+                        if (_r >= sec[_i].va && _r < sec[_i].va + _z) { _o = sec[_i].raw + (_r - sec[_i].va); break; } } _o; })
+    res = rd32(h + opt + 112);
+    if (!res) { __imp_CloseHandle(f); return 0; }
+    base = R2O(res);
+    if (read_at(f, base, dir, 16) < 16) { __imp_CloseHandle(f); return 0; }
+    for (i = 0; i < rd16(dir + 12) + rd16(dir + 14) && i < 64 && !g_cancel; i++) {          /* level 1: type */
+        DWORD type, o2;
+        if (read_at(f, base + 16 + i * 8, e, 8) < 8) break;
+        type = rd32(e); o2 = rd32(e + 4) & 0x7FFFFFFF;
+        if (read_at(f, base + o2, d2, 16) < 16) continue;
+        for (j = 0; j < rd16(d2 + 12) + rd16(d2 + 14) && j < 5000 && !g_cancel; j++) {    /* level 2: name / id */
+            WCHAR idn[40];
+            DWORD id, o3;
+            if (read_at(f, base + o2 + 16 + j * 8, e2, 8) < 8) break;
+            id = rd32(e2); o3 = rd32(e2 + 4) & 0x7FFFFFFF;
+            if (id & 0x80000000u) {                     /* named resource: length-prefixed UTF-16 name */
+                BYTE nb[66]; int L, c;
+                memset(nb, 0, sizeof nb);
+                read_at(f, base + (id & 0x7FFFFFFF), nb, 64);
+                L = rd16(nb); if (L > 30) L = 30;
+                for (c = 0; c < L; c++) { WCHAR ch = rd16(nb + 2 + c * 2); idn[c] = (ch == '\\' || ch == '/' || ch == ':' || ch == '*' || ch == '?' || ch < 32) ? '_' : ch; }
+                idn[L] = 0;
+            } else __imp_wsprintfW(idn, L"%u", id);
+            if (read_at(f, base + o3, d3, 16) < 16) continue;
+            for (k = 0; k < rd16(d3 + 12) + rd16(d3 + 14) && k < 4; k++) {                  /* level 3: language */
+                DWORD drva, dsz, off, done = 0, got;
+                WCHAR fname[80], idl[48];
+                HANDLE o;
+                if (read_at(f, base + o3 + 16 + k * 8, e3, 8) < 8) break;
+                if (read_at(f, base + (rd32(e3 + 4) & 0x7FFFFFFF), de, 16) < 16) continue;
+                drva = rd32(de); dsz = rd32(de + 4);
+                if (!dsz || dsz > 16u * 1024 * 1024) continue;
+                off = R2O(drva);
+                got = (DWORD)read_at(f, off, g_resbuf, dsz < sizeof g_resbuf ? dsz : sizeof g_resbuf);
+                if (k) __imp_wsprintfW(idl, L"%s_%u", idn, rd32(e3)); else wcpy(idl, idn, 48);
+                o = res_begin(type, res_type_name(type), idl, g_resbuf, got, dsz, fname);
+                if (o == INVALID_HANDLE) continue;
+                while (got && done < dsz) {
+                    __imp_WriteFile(o, g_resbuf, got, &wr, NULL);
+                    done += got;
+                    if (done >= dsz) break;
+                    got = (DWORD)read_at(f, off + done, g_resbuf, dsz - done < sizeof g_resbuf ? dsz - done : sizeof g_resbuf);
+                }
+                __imp_CloseHandle(o);
+            }
+            if ((g_nres & 31) == 0) STATUS(L"%s: %d resources", wbase(path), g_nres);
+        }
+    }
+    #undef R2O
+    __imp_CloseHandle(f);
+    return g_nres - n0;
+}
+static int res_from_module(const WCHAR *path) {      /* fallback: let the loader map it, look up numbered ids */
+    static const DWORD types[] = { 2, 10, 3, 5, 0 };
+    HANDLE m;
+    int n0 = g_nres, t;
+    DWORD id, wr;
+    if (!p_LoadLibraryExW || !p_FindResourceW || !p_LoadResource || !p_SizeofResource) return 0;
+    m = p_LoadLibraryExW(path, NULL, 2 /* LOAD_LIBRARY_AS_DATAFILE */);
+    if (!m) { LOG(LV_WARN, L"%s: can't be loaded as data either (error %u)", path, __imp_GetLastError()); return 0; }
+    for (t = 0; types[t] && !g_cancel; t++)
+        for (id = 1; id <= 4000 && !g_cancel; id++) {
+            HANDLE r = p_FindResourceW(m, (const WCHAR *)(DWORD)id, (const WCHAR *)types[t]), g, o;
+            DWORD sz;
+            const BYTE *d;
+            WCHAR idn[16], fname[80];
+            if (!r) continue;
+            sz = p_SizeofResource(m, r);
+            g = p_LoadResource(m, r);
+            d = (const BYTE *)g;                          /* on CE, LockResource is the handle itself */
+            if (!d || !sz) continue;
+            __imp_wsprintfW(idn, L"%u", id);
+            o = res_begin(types[t], res_type_name(types[t]), idn, d, sz, sz, fname);
+            if (o != INVALID_HANDLE) { __imp_WriteFile(o, (void *)d, sz, &wr, NULL); __imp_CloseHandle(o); }
+        }
+    if (p_FreeLibrary) p_FreeLibrary(m);
+    return g_nres - n0;
+}
+static int extract_res(const WCHAR *path) {          /* returns resources saved */
+    int n, nimg0;
+    g_nres = 0; nimg0 = g_nresimg = 0;
+    res_open_outputs(path);
+    n = res_from_file(path);
+    if (n < 0) LOG(LV_INFO, L"%s can't be read as a file (ROM module?) - loading it as data instead", path);
+    if (n <= 0) n = res_from_module(path);
+    res_close_outputs();
+    LOG(n > 0 ? LV_OK : LV_WARN, L"Resources of %s: %d saved (%d images) -> %s", wbase(path), n, g_nresimg - nimg0, g_resdir);
+    return n;
+}
+static WCHAR g_res_path[MAXP];
+static void job_extract_res(int arg) { (void)arg; extract_res(g_res_path); }
