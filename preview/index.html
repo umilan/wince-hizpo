@@ -131,8 +131,22 @@
   }
   let refreshTimer;
   const fsChanged = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshFiles, 300); };
-  function download(name, bytes) {
-    const url = URL.createObjectURL(new Blob([bytes]));
+  // Downloads: inside the Claude artifact viewer they go through its "downloads" capability
+  // (allowed types only; others are wrapped in a .zip); opened as a local file, a plain link.
+  let saver = null;
+  if (window.claude && typeof window.claude.use === "function")
+    window.claude.use("downloads").then((d) => { saver = d; }).catch(() => {});
+  const SAVE_OK = /\.(gif|png|jpe?g|webp|txt|json|md|csv|html|svg|pdf|zip)$/i;
+  async function download(name, data) {
+    const blob = data instanceof Blob ? data : new Blob([data]);
+    if (saver) {
+      let fname = name, payload = blob;
+      if (!SAVE_OK.test(name)) { fname = name + ".zip"; payload = zip([[name, new Uint8Array(await blob.arrayBuffer())]]); }
+      try { await saver.save({ filename: fname, data: payload }); }
+      catch (e) { if (e && e.code !== "declined") toast("Download not possible here (" + (e.code || e.message) + "). Open release/preview.html from the repo to download."); }
+      return;
+    }
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
@@ -146,11 +160,11 @@
     for (const [name, data] of files) {
       const nb = enc.encode(name), crc = crc32(data), h = new DataView(new ArrayBuffer(30));
       h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true);
-      h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nb.length, true);
+      h.setUint16(12, 0x5d83, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nb.length, true);
       parts.push(new Uint8Array(h.buffer), nb, data);
       const c = new DataView(new ArrayBuffer(46));
       c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true);
-      c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
+      c.setUint16(14, 0x5d83, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
       central.push(new Uint8Array(c.buffer), nb);
       off += 30 + nb.length + data.length;
     }
@@ -163,8 +177,7 @@
     const files = [];
     P.walk("\\SDMMC\\CEProbe", (path, node) => files.push([path.replace("\\SDMMC\\", "").replace(/\\/g, "/"), P.fileBytes(node)]));
     if (!files.length) return toast("Nothing in \\SDMMC\\CEProbe yet.");
-    const url = URL.createObjectURL(zip(files)), a = document.createElement("a");
-    a.href = url; a.download = "CEProbe-preview.zip"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    download("CEProbe-preview.zip", zip(files));
   };
   async function addList(list) {
     let n = 0;
