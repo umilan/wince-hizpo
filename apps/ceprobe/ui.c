@@ -518,7 +518,8 @@ static void paint_grid(HANDLE dc) {
         fill(dc, g_sw - 6, ty, g_sw - 2, ty + th, b_button);
     }
 }
-static int is_kv(const Line *l) { return (l->kind == K_TEXT || l->kind == K_DEV) && l->t2; }   /* label-value row (info, drivers) */
+static int is_kv(const Line *l) { return (l->kind == K_TEXT || l->kind == K_DEV || l->kind == K_CAT) && l->t2; }
+static int has_chevron(const Line *l) { return l->kind == K_DEV || l->kind == K_CAT; }   /* opens a detail modal */   /* label-value row (info, drivers) */
 static void paint_list(HANDLE dc) {
     int top = list_top(), bottom = g_sh - BAR_H, x0 = NAV_W, x1 = g_sw;
     int first = g_scroll / LH, i, y;
@@ -557,8 +558,9 @@ static void paint_list(HANDLE dc) {
             DWORD vcol = l->kind == K_BTN ? C_ACCENT : C_DIMT;
             if (is_kv(l)) { col = C_HALF; vcol = C_WHITE; }   /* label-value row */
             split = x1 - 16 - (l->kind == K_BTN ? 300 : 230);
-            text(dc, l->t2, split, y, x1 - (l->kind == K_BTN ? 26 : 16), y + LH, f_small, vcol, DT_ONE | 2 /*RIGHT*/);
+            text(dc, l->t2, split, y, x1 - (l->kind == K_BTN ? 26 : has_chevron(l) ? 40 : 16), y + LH, f_small, vcol, DT_ONE | 2 /*RIGHT*/);
         }
+        if (has_chevron(l)) text(dc, L"\x203A", x1 - 36, y, x1 - 14, y + LH - 3, f_title, C_HALF, DT_ONE | 1);
         text(dc, l->t, tx, y, split - 8, y + LH, font, col, DT_ONE);
         if (l->kind != K_BTN && l->kind != K_HEAD) fill(dc, x0 + 12, y + LH - 1, x1 - 12, y + LH, b_line);
     }
@@ -758,6 +760,7 @@ static void tap_line(int i) {
         case P_IMAGES: if (l->kind == K_IMG) open_preview(img_path(l->data)); return;
         case P_IO:
             if (l->kind == K_DEV) { dev_detail(l->data, g_overlay, 3000); return; }
+            if (l->kind == K_CAT) { cat_detail(l->data, g_overlay, 3000); return; }
             break;
     }
     if (l->kind == K_BTN || l->kind == K_HEAD) return;

@@ -301,6 +301,7 @@ static void logw(int lv, const WCHAR *msg) {
 #define K_PROC 10
 #define K_DEV 11
 #define K_MONO 12
+#define K_CAT 13                                       /* I/O summary row: tap for the category's drivers */
 typedef struct { const WCHAR *t, *t2; short kind; int data; } Line;
 #define MAXL 7000
 static Line g_ln[MAXL];

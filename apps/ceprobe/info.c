@@ -528,14 +528,44 @@ static void gen_info(void) {
     KV(L"Output folder", L"%s", g_outdir);
 }
 
+/* categories where one driver is expected: the summary shows TRUE/FALSE instead of a count */
+static int cat_single(int c) {
+    return c == C_VIDEO || c == C_GPS || c == C_BT || c == C_RADIO || c == C_DVD || c == C_TOUCH ||
+           c == C_DISPLAY || c == C_POWER || c == C_MCU || c == C_RTC;
+}
+static void cat_detail(int c, WCHAR *out, int max) {    /* overlay text for a summary row */
+    WCHAR line[200];
+    int i, n = 0;
+    wcpy(out, cat_name[c], max);
+    wcat(out, L"\n\n", max);
+    for (i = 0; i < g_ndev && wlen(out) < max - 400; i++) {
+        Dev *d = &g_dev[i];
+        if (d->cat != c) continue;
+        n++;
+        __imp_wsprintfW(line, L"%s  %s\n", d->name, d->dll[0] ? d->dll : L"-");
+        wcat(out, line, max);
+        if (d->friendly[0]) { wcat(out, L"    ", max); wcat(out, d->friendly, max); wcat(out, L"\n", max); }
+        if (d->probe[0]) { wcat(out, L"    probe: ", max); wcat(out, d->probe, max); wcat(out, L"\n", max); }
+    }
+    if (!n) wcat(out, L"No running driver matched this category.\n", max);
+    else wcat(out, L"\nTap a driver line further down for its registry settings.\n", max);
+    if (c == C_VIDEO)
+        wcat(out, L"\nLive preview: not available yet. The camera / AV-in picture is switched on by the car app "
+                  L"(through the MCU or a vendor DLL); CE Probe does not send commands to them. "
+                  L"Run Tests > Video input probe and the Full RE pack: their results show which driver "
+                  L"and DLL a safe preview could use.\n", max);
+}
 static void gen_io(void) {
     WCHAR t[160];
     int c, i, n;
     if (!g_ndev) scan_devices();
     HEAD(L"Summary (from running drivers)");
     for (c = 0; c < C_COUNT; c++) {
+        WCHAR v[24];
         for (i = n = 0; i < g_ndev; i++) if (g_dev[i].cat == c) n++;
-        if (n) KV(cat_name[c], L"%d", n);
+        if (cat_single(c)) { if (n > 1) __imp_wsprintfW(v, L"TRUE (%d)", n); else wcpy(v, n ? L"TRUE" : L"FALSE", 24); }
+        else __imp_wsprintfW(v, L"%d", n);
+        emit(K_CAT, cat_name[c], v, c);
     }
     for (c = 0; c < C_COUNT; c++) {
         for (i = n = 0; i < g_ndev; i++) if (g_dev[i].cat == c) n++;
