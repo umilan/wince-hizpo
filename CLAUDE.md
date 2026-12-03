@@ -20,8 +20,13 @@ without flashing firmware. Read `docs/device.md` before changing anything device
 - `make release` refreshes the committed `release/` folder (GOCE.exe, SD zip, instructions PDF,
   SHA256SUMS). Run it and commit `release/` whenever app code or `docs/sd-card-guide.md` changes.
 - On macOS pass `CLANG=$(brew --prefix llvm)/bin/clang LLD=$(brew --prefix lld)/bin/ld.lld`.
-- There is no emulator. Code that touches the device can only be verified on the unit itself:
-  say clearly what was tested on the host and what still needs a device run.
+- `make preview` builds the browser preview (`dist/preview.html`): the same CE Probe sources compiled
+  to wasm32 on a simulated unit (`preview/`, see `docs/preview.md`). Use it to check UI and flow after
+  UI changes (drive it with Playwright). It is not an emulator: the hardware data is sample data.
+  Code that touches the device can only be verified on the unit itself: say clearly what was tested
+  on the host / in the preview and what still needs a device run.
+- Keep CE Probe sources buildable for both targets: no new COREDLL import without a matching
+  function in `preview/host.js` (unknown imports return 0 there).
 
 ## How the binaries are made (don't break these rules)
 
@@ -57,4 +62,5 @@ without flashing firmware. Read `docs/device.md` before changing anything device
   `info.c` (system/devices/processes/windows/registry), `jobs.c` (background jobs, tests,
   copying, crawlers, PE reader), `ui.c` (touch UI, monitor, entry point), `ceprobe.c` includes them.
 - `apps/hello/`: minimal single-file app, the template for new apps.
+- `preview/`: browser preview (`sim.c` glue, `host.js` simulated unit, `index.html` page).
 - `docs/`: device notes and plans. Update `docs/device.md` when a device run teaches us something.

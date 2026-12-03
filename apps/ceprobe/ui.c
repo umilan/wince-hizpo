@@ -510,7 +510,23 @@ static void paint(HANDLE dc) {
         text(dc, nav_label[i], 8, i * nh, NAV_W - 8, (i + 1) * nh, f_nav, sel ? C_BG : (i == P_EXIT ? C_DIMT : C_TEXT), DT_ONE | 1);
     }
 
-    /* header */
+    /* content */
+    if (g_mode == M_PREVIEW && g_prev_img) {
+        HANDLE mdc = __imp_CreateCompatibleDC(dc), old = __imp_SelectObject(mdc, g_prev_bmp);
+        WCHAR sz[32];
+        HANDLE f = fopen_r(g_prev_path);
+        DWORD size = 0;
+        if (f != INVALID_HANDLE) { size = __imp_GetFileSize(f, NULL); __imp_CloseHandle(f); }
+        fmt_size(sz, size);
+        __imp_wsprintfW(t, L"%dx%d  %s  %s", g_prev_iw, g_prev_ih, sz, g_prev_path);
+        text(dc, t, NAV_W + 16, HDR_H, g_sw - 16, HDR_H + 40, f_small, C_DIMT, DT_ONE);
+        __imp_BitBlt(dc, NAV_W + 10, HDR_H + 44, g_sw - NAV_W - 20, g_sh - BAR_H - HDR_H - 54, mdc, 0, 0, 0x00CC0020);
+        __imp_SelectObject(mdc, old);
+        __imp_DeleteDC(mdc);
+    } else paint_list(dc);
+
+    /* header: drawn after the content so a half-scrolled top row can't cover it */
+    fill(dc, NAV_W, 0, g_sw, HDR_H, b_bg);
     if (g_mode == M_PREVIEW) wcpy(t, wbase(g_prev_path), 260);
     else if (g_page == P_FILES) wcpy(t, g_cwd, 260);
     else wcpy(t, nav_label[g_page], 260);
@@ -528,22 +544,8 @@ static void paint(HANDLE dc) {
     }
     fill(dc, NAV_W, HDR_H - 1, g_sw, HDR_H, b_line);
 
-    /* content */
-    if (g_mode == M_PREVIEW && g_prev_img) {
-        HANDLE mdc = __imp_CreateCompatibleDC(dc), old = __imp_SelectObject(mdc, g_prev_bmp);
-        WCHAR sz[32];
-        HANDLE f = fopen_r(g_prev_path);
-        DWORD size = 0;
-        if (f != INVALID_HANDLE) { size = __imp_GetFileSize(f, NULL); __imp_CloseHandle(f); }
-        fmt_size(sz, size);
-        __imp_wsprintfW(t, L"%dx%d  %s  %s", g_prev_iw, g_prev_ih, sz, g_prev_path);
-        text(dc, t, NAV_W + 16, HDR_H, g_sw - 16, HDR_H + 40, f_small, C_DIMT, DT_ONE);
-        __imp_BitBlt(dc, NAV_W + 10, HDR_H + 44, g_sw - NAV_W - 20, g_sh - BAR_H - HDR_H - 54, mdc, 0, 0, 0x00CC0020);
-        __imp_SelectObject(mdc, old);
-        __imp_DeleteDC(mdc);
-    } else paint_list(dc);
-
-    /* bottom bar */
+    /* bottom bar (cleared first: the last list row may reach into it) */
+    fill(dc, NAV_W, g_sh - BAR_H, g_sw, g_sh, b_bg);
     fill(dc, NAV_W, g_sh - BAR_H, g_sw, g_sh - BAR_H + 1, b_line);
     for (i = 0; i < g_nbar; i++) {
         bar_rect(i, &r);

@@ -19,6 +19,7 @@ Ready-made files are in [`release/`](release/):
 | [`GOCE.exe`](release/GOCE.exe) | CE Probe: copy to the **root** of the SD card, press **NAVI** |
 | [`CEProbe-instructions.pdf`](release/CEProbe-instructions.pdf) | step-by-step guide (source: [docs/sd-card-guide.md](docs/sd-card-guide.md)) |
 | [`CEProbe-sdcard.zip`](release/CEProbe-sdcard.zip) | `GOCE.exe` + guide as one download |
+| [`preview.html`](release/preview.html) | **browser preview**: CE Probe running on a simulated unit, see [docs/preview.md](docs/preview.md) |
 | [`SHA256SUMS`](release/SHA256SUMS) | checksums |
 
 ## What's here
@@ -28,6 +29,7 @@ Ready-made files are in [`release/`](release/):
 | `apps/ceprobe/` | **CE Probe**: touch app for exploring the unit (system report, I/O detection, tests, file browser with preview/copy/replace, UI image crawler, RE tools, event log). Ships as `GOCE.exe`. |
 | `apps/hello/` | Minimal template app (the first program that ran on the unit). Copy it to start a new app. |
 | `tools/build.py` | Builds Windows CE ARM `.exe` files with plain clang + lld, with no CE SDK or Visual Studio. |
+| `preview/` | Browser preview: CE Probe compiled to WebAssembly + a simulated head unit (`make preview`). |
 | `tests/host/` | Tests that run the device code on the Mac/Linux with stand-ins for the Windows CE functions. |
 | `docs/` | Knowledge base, see [docs/README.md](docs/README.md): device reference, SD-card guide, CE Probe manual, RE plan, toolchain. |
 | `release/` | Built files for the SD card + instructions PDF (`make release`). |
@@ -60,4 +62,5 @@ See [docs/ceprobe.md](docs/ceprobe.md) for what each page does,
 ## Status
 
 - `hello` runs on the unit (confirmed: CE 6.0, 800×480, ~140 MB RAM).
-- CE Probe v1.0 builds and passes host tests; **first run on the unit pending**.
+- CE Probe v1.0 builds and passes host tests; every page also runs in the browser preview.
+  **First run on the unit pending**.

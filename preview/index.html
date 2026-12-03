@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CE Probe — browser preview</title>
+<style>
+  :root { --bg:#0e1117; --panel:#171b23; --line:#2a303c; --text:#e6e9ef; --dim:#8d94a3; --accent:#ff961e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width:1120px; margin:0 auto; padding:18px 16px 40px; }
+  h1 { font-size:20px; margin:0 0 2px; }
+  .sub { color:var(--dim); margin:0 0 16px; }
+  .unit { display:flex; align-items:stretch; gap:10px; background:linear-gradient(#24272e,#121418); border:1px solid #333842;
+          border-radius:22px; padding:16px; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+  .keys { display:flex; flex-direction:column; gap:8px; justify-content:center; width:74px; flex:none; }
+  .keys button { height:44px; border-radius:10px; border:1px solid #3a404c; background:linear-gradient(#2f343e,#1d2027);
+                 color:#cfd5df; font-weight:700; font-size:12px; letter-spacing:.04em; cursor:pointer; }
+  .keys button:active { background:var(--accent); color:#111; }
+  .keys button.navi { color:var(--accent); }
+  .screen { flex:1; min-width:0; position:relative; }
+  canvas { display:block; width:100%; aspect-ratio:800/480; background:#000; border-radius:6px; touch-action:none; cursor:pointer; outline:none; }
+  .busy { position:absolute; right:10px; bottom:10px; background:rgba(0,0,0,.7); color:var(--accent); padding:4px 10px; border-radius:8px; font-size:12px; display:none; }
+  .toast { margin:10px 0 0; min-height:20px; color:#ffcf70; }
+  .grid { display:grid; grid-template-columns: 1.2fr 1fr; gap:16px; margin-top:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .card h2 { font-size:15px; margin:0 0 8px; }
+  .files { max-height:260px; overflow:auto; font:12px/1.6 Menlo, Consolas, monospace; border-top:1px solid var(--line); margin-top:8px; padding-top:6px; }
+  .files a { color:#8cc4ff; text-decoration:none; } .files a:hover { text-decoration:underline; }
+  .files .sz { color:var(--dim); float:right; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; }
+  .btn { background:#2b3140; color:var(--text); border:1px solid #3b4252; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:13px; }
+  .btn:hover { border-color:var(--accent); }
+  label.btn input { display:none; }
+  ul { margin:6px 0 0; padding-left:18px; } li { margin:3px 0; }
+  .dim { color:var(--dim); }
+  @media (max-width: 820px) {
+    .grid { grid-template-columns:1fr; }
+    .unit { flex-wrap:wrap; padding:10px; gap:8px; }
+    .screen { flex-basis:100%; order:-1; }
+    .keys { flex-direction:row; width:100%; gap:6px; }
+    .keys button { flex:1; min-width:0; height:40px; font-size:11px; padding:0 2px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>CE Probe — browser preview</h1>
+  <p class="sub">The real CE Probe code (the same C source as <code>GOCE.exe</code>), compiled to WebAssembly and running on a simulated head unit:
+     800×480, Windows CE 6.0. Hardware, files and registry are <b>sample data</b>, not your car.</p>
+
+  <div class="unit">
+    <div class="keys">
+      <button class="navi" data-act="navi" title="Starts \SDMMC\GOCE.exe, like the unit's NAVI button">NAVI</button>
+      <button data-act="home" data-vk="36">HOME</button>
+      <button data-vk="175" data-scan="48">VOL +</button>
+      <button data-vk="174" data-scan="46">VOL −</button>
+      <button data-vk="173" data-scan="32">MUTE</button>
+    </div>
+    <div class="screen">
+      <canvas id="screen" tabindex="0" aria-label="Head unit screen"></canvas>
+      <div class="busy" id="busy">working…</div>
+    </div>
+    <div class="keys">
+      <button data-vk="177" data-scan="16">◀◀ SEEK</button>
+      <button data-vk="176" data-scan="25">SEEK ▶▶</button>
+      <button data-vk="179" data-scan="34">▶ ❚❚</button>
+      <button data-vk="27" data-scan="1">BACK</button>
+      <button data-vk="13" data-scan="28">OK</button>
+    </div>
+  </div>
+  <p class="toast" id="toast"></p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>SD card: what CE Probe wrote (<code>\SDMMC\CEProbe</code>)</h2>
+      <div class="row">
+        <button class="btn" id="zip">Download folder as .zip</button>
+        <label class="btn">Add files to SD card…<input type="file" id="addFiles" multiple></label>
+        <label class="btn">Add a folder…<input type="file" id="addDir" webkitdirectory multiple></label>
+        <button class="btn" id="reset">Reset simulator</button>
+      </div>
+      <div class="files" id="files"></div>
+      <p class="dim">Added files land in <code>\SDMMC\Import\</code>. Try it with a new image: in CE Probe open
+        <b>Files</b>, select it and <b>Copy</b>, preview an image under <code>\ResidentFlash\CarHMI\skin</code>, then <b>Replace</b>.
+        Exit CE Probe and the stand-in car UI uses your image.</p>
+    </div>
+    <div class="card">
+      <h2>How to use it</h2>
+      <ul>
+        <li>Click or tap the screen to touch it; drag lists to scroll.</li>
+        <li><b>NAVI</b> starts CE Probe (or brings it back after <b>Exit</b> or a screenshot series).</li>
+        <li>The side keys and your keyboard send key presses (try <b>Tests → Hardware keys test</b>).</li>
+        <li>When CE Probe is hidden or closed you see a <b>stand-in car UI</b> (not the real one). It reads its images from the simulated flash.</li>
+      </ul>
+      <h2 style="margin-top:12px">Real vs simulated</h2>
+      <ul>
+        <li><b>Real:</b> every screen, button, list, page, preview, export and log line comes from CE Probe's own code.</li>
+        <li><b>Simulated:</b> drivers, processes, registry, files, COM ports (COM2 sends sample GPS data), the car UI. No sound, mic or video input.</li>
+        <li>Background jobs run in one go, so the screen pauses during long ones.</li>
+        <li>Confirmed device facts used: Windows CE 6.0, 800×480, 143,120 KB RAM, BT MAC, firmware versions.</li>
+      </ul>
+    </div>
+  </div>
+</main>
+<script>
+/*HOST_JS*/
+</script>
+<script>
+(() => {
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const WASM = b64("__WASM_B64__"), GOCE = b64("__GOCE_B64__");
+  const P = CEPreview, canvas = document.getElementById("screen");
+  const $ = (id) => document.getElementById(id);
+  let toastTimer;
+  const toast = (m) => { $("toast").textContent = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").textContent = "", 7000); };
+  const fmt = (n) => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB";
+
+  function refreshFiles() {
+    const box = $("files"), rows = [];
+    P.walk("\\SDMMC\\CEProbe", (path, node) => rows.push([path, node]));
+    rows.sort((a, b) => a[0].localeCompare(b[0]));
+    box.innerHTML = rows.length ? "" : '<span class="dim">Nothing yet. CE Probe saves a report as soon as it starts.</span>';
+    for (const [path, node] of rows.slice(0, 400)) {
+      const d = document.createElement("div"), a = document.createElement("a");
+      a.textContent = path.replace("\\SDMMC\\CEProbe\\", ""); a.href = "#";
+      a.onclick = (e) => { e.preventDefault(); download(path.split("\\").pop(), P.fileBytes(node)); };
+      const s = document.createElement("span"); s.className = "sz"; s.textContent = fmt(node.size);
+      d.append(a, s); box.append(d);
+    }
+  }
+  let refreshTimer;
+  const fsChanged = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshFiles, 300); };
+  function download(name, bytes) {
+    const url = URL.createObjectURL(new Blob([bytes]));
+    const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  // minimal "store" zip writer
+  const CRC = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  function zip(files) {
+    const enc = new TextEncoder(), parts = [], central = [];
+    let off = 0;
+    for (const [name, data] of files) {
+      const nb = enc.encode(name), crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true);
+      h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nb.length, true);
+      parts.push(new Uint8Array(h.buffer), nb, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true);
+      c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), nb);
+      off += 30 + nb.length + data.length;
+    }
+    const csize = central.reduce((s, p) => s + p.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+    e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)]);
+  }
+  $("zip").onclick = () => {
+    const files = [];
+    P.walk("\\SDMMC\\CEProbe", (path, node) => files.push([path.replace("\\SDMMC\\", "").replace(/\\/g, "/"), P.fileBytes(node)]));
+    if (!files.length) return toast("Nothing in \\SDMMC\\CEProbe yet.");
+    const url = URL.createObjectURL(zip(files)), a = document.createElement("a");
+    a.href = url; a.download = "CEProbe-preview.zip"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  async function addList(list) {
+    let n = 0;
+    for (const f of list) {
+      const rel = (f.webkitRelativePath || f.name).replace(/\//g, "\\");
+      await P.addFile("\\SDMMC\\Import\\" + rel, new Uint8Array(await f.arrayBuffer()));
+      n++;
+    }
+    toast(`${n} file(s) added to \\SDMMC\\Import. In CE Probe: Files → SDMMC → Import (tap Refresh if it's open).`);
+  }
+  $("addFiles").onchange = (e) => addList(e.target.files);
+  $("addDir").onchange = (e) => addList(e.target.files);
+  $("reset").onclick = async () => { await P.reset(GOCE); toast("Simulator reset: fresh sample unit, CE Probe restarted."); };
+
+  // input
+  const pos = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * P.W / r.width, (e.clientY - r.top) * P.H / r.height]; };
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); canvas.focus(); P.pointer("down", ...pos(e)); });
+  canvas.addEventListener("pointermove", (e) => P.pointer("move", ...pos(e)));
+  canvas.addEventListener("pointerup", (e) => P.pointer("up", ...pos(e)));
+  canvas.addEventListener("pointercancel", (e) => P.pointer("up", ...pos(e)));
+  canvas.addEventListener("wheel", (e) => {                 // mouse wheel / trackpad scrolls lists (as a drag)
+    e.preventDefault();
+    const [x, y] = pos(e), dy = Math.max(-200, Math.min(200, -e.deltaY));
+    P.pointer("down", x, 240); P.pointer("move", x, 240 + dy / 2); P.pointer("move", x, 240 + dy); P.pointer("up", x, 240 + dy);
+  }, { passive: false });
+  canvas.addEventListener("keydown", (e) => { if (!e.repeat) P.key(e.keyCode, true); e.preventDefault(); });
+  canvas.addEventListener("keyup", (e) => { P.key(e.keyCode, false); e.preventDefault(); });
+  for (const b of document.querySelectorAll(".keys button")) {
+    const vk = +b.dataset.vk, scan = +b.dataset.scan || 0;
+    b.addEventListener("pointerdown", () => {
+      if (b.dataset.act === "navi") return P.navi();
+      if (b.dataset.act === "home" && !P.visible()) return P.home();
+      P.key(vk, true, scan);
+    });
+    b.addEventListener("pointerup", () => { if (vk) P.key(vk, false, scan); });
+  }
+
+  P.boot({ canvas, wasm: WASM, goce: GOCE, shell: {
+    toast, fsChanged,
+    state() { $("busy").style.display = P.busy() ? "block" : "none"; },
+  } }).then(refreshFiles).catch((e) => { console.error(e); toast("Could not start the preview: " + e.message); });
+})();
+</script>
+</body>
+</html>
