@@ -27,7 +27,7 @@ KNOWN_EXE_SHA = '1db33fbb4db792b9d98cb16f798b251c771eda7afc20f6ddbed70ba55b5c574
 PACK_SIZE, PACK_COUNT = 31120225, 5104
 
 CAVE_VA = 0x1B1920                           # unused bytes after .text's VirtualSize (0x1a091c) inside its raw data
-TEXT_VSIZE_OLD, TEXT_VSIZE_NEW = 0x1A091C, 0x1A0944
+TEXT_VSIZE_OLD = 0x1A091C                    # .text VirtualSize; the new one covers the routine
 CONNECT_OBJ, DISCONNECT_OBJ = 0x5AFC30, 0x5AFB88
 
 # layout (screen pixels)
@@ -58,14 +58,23 @@ def strb(rd, rn): return 0xE5C00000 | rn << 16 | rd << 12
 def file_off(va): return va - TEXT_VA + TEXT_FILE
 
 
-# (VA, original word, new word, what)
-PATCHES = [
+# title line: the pairing info box (Dev / PIN), moved into the title bar, frame dropped, both texts on one line
+TITLE_BOX = (160, 0, 480, 53)                # x, y, w, h (screen); its texts are drawn relative to it
+TITLE_SIZE, TITLE_Y = 24, 13                 # the car's text size (its 32 = "Dev: BT0045" 148 px wide) and top
+TITLE_X = (70, 288)                          # "BLUETOOTH   |   <name>", "   |   PIN: <pin>" (estimated widths 219 + 121)
+# tabs: rectangle table (x, y, w, h per tab, in screen order pairing, keypad, contacts, call log, music)
+TAB_RECTS_FILE = 0x2B51D8                    # VA 0x2c63d8 in .data (r9 + 588 in the screen builder 0x371d0)
+TAB_RECTS_OLD = [(0, 53, 156, 85), (0, 138, 156, 84), (0, 222, 156, 87), (0, 309, 156, 85), (0, 394, 156, 86)]
+TAB_RECTS = [(8, 74, 154, 75), (8, 156, 154, 74), (8, 237, 154, 75), (8, 319, 154, 74), (8, 400, 154, 74)]
+TAB_NAMES = ('PAIRING', 'KEYPAD', 'CONTACTS', 'CALLS', 'MUSIC')
+STATUS_OBJ, INFO_OBJ, PAGE_VAR = 0x5AFE70, 0x5AFCD8, 0x5B0450
+
+# (file offset, original word, new word, what)
+PATCHES = [(file_off(va), a, b, 'VA 0x%x: %s' % (va, w)) for va, a, b, w in [
     (0x38264, 0xE385304B, mov(3, 0), 'music picture id 2891 -> 0 (no guitar)'),
     (0x393BC, 0xE3A00000, mov(0, 4), 'BT opens on page 4 (music) instead of 0 (pairing)'),
     (0x35200, 0x03A04000, 0x01A04004, 'page switch: no phone no longer forces page 0 (moveq r4,#0 -> moveq r4,r4)'),
-    (0x3544C, 0xE3A09001, mov(9, 0), 'page 0: connect button not shown'),
-    (0x3545C, 0xE3A0A001, mov(10, 0), 'page 0: disconnect button not shown'),
-    (0x35324, 0xE2850E39, bl(0x35324, CAVE_VA), 'page 4: call the routine that shows connect + disconnect'),
+    (0x35480, 0xEB0012B2, bl(0x35480, CAVE_VA), 'after every page switch: the visibility routine (it ends in b 0x39f50)'),
     # pairing buttons -> big buttons (r8 = shared height, set once)
     (0x37358, 0xE3A08048, mov(8, BIG_H), 'connect/disconnect height 72 -> %d' % BIG_H),
     (0x37360, 0xE3A03090, mov(3, BIG_W), 'connect width'),
@@ -85,28 +94,72 @@ PATCHES = [
     (0x38304, 0xE3821037, orr(1, 2, SMALL_X[2] - 512), 'next x (r2 = 512)'),
     (0x38314, 0xE3A030A0, mov(3, SMALL_W), 'next width'),
     (0x38318, 0xE3A02F5E, mov(2, SMALL_Y), 'next y'),
-]
+    # info box -> title line
+    (0x373E8, 0xE3A01F72, mov(1, TITLE_BOX[0]), 'info box x 456'),
+    (0x373E4, 0xE3A0207E, mov(2, TITLE_BOX[1]), 'info box y 126'),
+    (0x373E0, 0xE38A3011, mov(3, TITLE_BOX[2]), 'info box width 273'),
+    (0x373D0, 0xE3A040AC, mov(4, TITLE_BOX[3]), 'info box height 172'),
+    (0x3663C, 0xE3830017, mov(0, 0), 'info box: no frame picture (id 2839 -> 0)'),
+    (0x36680, 0xE3A09020, mov(9, TITLE_SIZE), 'info texts: size 32'),
+    (0x3668C, 0xE3A01028, mov(1, TITLE_X[0] - 0), 'text 1 x'),
+    (0x36688, 0xE3A0202D, mov(2, TITLE_Y), 'text 1 y'),
+    (0x366C8, 0xE3A01028, mov(1, TITLE_X[1]), 'text 2 x'),
+    (0x366C4, 0xE3A0205F, mov(2, TITLE_Y), 'text 2 y'),
+]]
+# the routine and its strings, in the unused bytes after .text (zero in the original)
 C = CAVE_VA
-CAVE = [ldr_pc(3, C, C + 28), mov(2, 1), strb(2, 3), ldr_pc(3, C + 12, C + 32), strb(2, 3),
-        0xE2850E39,          # add r0, r5, #912 (the instruction the bl replaced)
-        0xE1A0F00E,          # mov pc, lr
-        CONNECT_OBJ, DISCONNECT_OBJ]
-for k, w in enumerate(CAVE):
-    PATCHES.append((C + 4 * k, 0, w, 'routine word %d' % k))
+LIT = C + 68
+CAVE = [ldr_pc(3, C, LIT),                   # r3 = &page variable
+        0xE5933004,                          # ldr r3, [r3, #4]     current page
+        0xE3530004,                          # cmp r3, #4
+        0x03A02001, 0x13A02000,              # r2 = (page == 4)
+        ldr_pc(1, C + 20, LIT + 4), strb(2, 1),   # connect visible on the music page only
+        ldr_pc(1, C + 28, LIT + 8), strb(2, 1),   # disconnect too
+        0xE3530000, 0x03A02001,              # cmp r3, #0; moveq r2, #1   -> r2 = (page == 0 || page == 4)
+        ldr_pc(1, C + 44, LIT + 12), strb(2, 1),  # title line (info box) on pairing + music
+        0xE2222001,                          # eor r2, r2, #1
+        ldr_pc(1, C + 56, LIT + 16), strb(2, 1),  # the car's status title everywhere else
+        0xEA000000 | (((0x39F50 - (C + 64) - 8) >> 2) & 0xFFFFFF),   # b 0x39f50 (the call the bl replaced; r0 kept)
+        PAGE_VAR, CONNECT_OBJ, DISCONNECT_OBJ, INFO_OBJ, STATUS_OBJ]
+assert len(CAVE) * 4 == LIT + 20 - C
+STRINGS = [('BLUETOOTH', 0x366F8, 0x1E0398), ('%s   |   %s', 0x366F4, 0x1E03A0), ('   |   PIN: %s', 0x366EC, 0x1E03B0)]
+blob = struct.pack('<%dI' % len(CAVE), *CAVE)
+for s, lit_va, old in STRINGS:
+    va = C + len(blob)
+    PATCHES.append((file_off(lit_va), old, va, 'VA 0x%x: string pointer -> "%s"' % (lit_va, s)))
+    blob += (s + '\0').encode('utf-16-le')
+    blob += b'\0' * (-len(blob) % 4)
+CAVE_END = C + len(blob)
+for k in range(0, len(blob), 4):
+    PATCHES.append((file_off(C + k), 0, struct.unpack_from('<I', blob, k)[0], 'VA 0x%x: routine / strings' % (C + k)))
+TEXT_VSIZE_NEW = CAVE_END - 0x10000 - 0x1000
+assert TEXT_VSIZE_NEW <= 0x1A0A00
+for k, (old, new) in enumerate(zip(TAB_RECTS_OLD, TAB_RECTS)):
+    o = TAB_RECTS_FILE + 8 * k
+    PATCHES.append((o, old[0] | old[1] << 16, new[0] | new[1] << 16, 'tab %d x, y' % k))
+    PATCHES.append((o + 4, old[2] | old[3] << 16, new[2] | new[3] << 16, 'tab %d w, h' % k))
 
-# image number in TgaOsd.bin -> (picture kind, original w, h)
+# image number in TgaOsd.bin -> picture kind, pressed / selected
 IMAGES = [(2834, 'connect', 1), (2835, 'connect', 0), (2836, 'disconnect', 1), (2837, 'disconnect', 0),
-          (2881, 'play', 1), (2882, 'play', 0), (2883, 'next', 1), (2884, 'next', 0), (2885, 'prev', 1), (2886, 'prev', 0)]
+          (2881, 'play', 1), (2882, 'play', 0), (2883, 'next', 1), (2884, 'next', 0), (2885, 'prev', 1), (2886, 'prev', 0),
+          (2866, 'tab0', 1), (2867, 'tab0', 0), (2868, 'tab1', 1), (2869, 'tab1', 0), (2862, 'tab2', 1), (2863, 'tab2', 0),
+          (2876, 'tab3', 1), (2877, 'tab3', 0), (2874, 'tab4', 1), (2875, 'tab4', 0)]
 IMAGE_ORIG = {2834: (144, 72, 16822384, 8180), 2835: (144, 72, 16830564, 7512), 2836: (144, 72, 16838076, 8482),
               2837: (144, 72, 16846560, 7143), 2881: (160, 69, 17298492, 7909), 2882: (160, 69, 17306404, 7354),
               2883: (160, 69, 17313760, 8716), 2884: (160, 69, 17322476, 8051), 2885: (160, 69, 17330528, 9027),
-              2886: (160, 69, 17339556, 8126)}
+              2886: (160, 69, 17339556, 8126),
+              2862: (156, 87, 17191244, 14538), 2863: (156, 87, 17205784, 3453), 2866: (156, 85, 17211816, 16147),
+              2867: (156, 85, 17227964, 3950), 2868: (156, 84, 17231916, 15660), 2869: (156, 84, 17247576, 3480),
+              2874: (156, 86, 17254944, 15749), 2875: (156, 86, 17270696, 3494), 2876: (156, 85, 17274192, 15876),
+              2877: (156, 85, 17290068, 3864)}
 
 
 # ---------------------------------------------------------------- art (drawn here; style follows the car's buttons)
 def draw_button(kind, pressed):
     """Minimal style: flat dark tile, white line icon, bold label (the owner's mockup)."""
     from PIL import Image, ImageDraw, ImageFont
+    if kind.startswith('tab'):
+        return draw_tab(int(kind[3]), pressed)
     big = kind in ('connect', 'disconnect')
     W, H = (BIG_W, BIG_H) if big else (SMALL_W, SMALL_H)
     S = 4
@@ -174,6 +227,23 @@ def draw_button(kind, pressed):
     return img.resize((W, H), Image.LANCZOS)
 
 
+def draw_tab(k, selected):
+    """Tab: flat tile with its name; the selected tab lighter with white text (the mockup's left column)."""
+    from PIL import Image, ImageDraw, ImageFont
+    import os
+    W, H = TAB_RECTS[k][2], TAB_RECTS[k][3]
+    S = 4
+    img = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = 36 if selected else 27
+    d.rounded_rectangle([0, 0, W * S - 1, H * S - 1], radius=9 * S, fill=(c, c, c, 255))
+    font = ImageFont.truetype(FONT, 16 * S) if os.path.exists(FONT) else ImageFont.load_default(16 * S)
+    tb = d.textbbox((0, 0), TAB_NAMES[k], font=font)
+    d.text(((W * S - (tb[2] - tb[0])) / 2 - tb[0], (H * S - (tb[3] - tb[1])) / 2 - tb[1]), TAB_NAMES[k], font=font,
+           fill=(255, 255, 255, 255) if selected else (140, 140, 140, 255))
+    return img.resize((W, H), Image.LANCZOS)
+
+
 def pack_image(img):
     """TgaOsd.bin type 0xB4: zlib of w*h pixels B,G,R,A."""
     r, g, b, a = img.split()
@@ -193,8 +263,8 @@ def write_header(path):
     o = ['/* Generated by tools/btmod.py with Pillow %s - do not edit. The "one BT page" mod (docs/device.md section 12). */' % PIL.__version__,
          '#define BTMOD_NPATCH %d' % len(PATCHES),
          'static const struct { DWORD off, orig, mod; } g_btpatch[BTMOD_NPATCH] = {']
-    for va, a, b, what in PATCHES:
-        o.append('    { 0x%06xu, 0x%08xu, 0x%08xu },   /* VA 0x%x: %s */' % (file_off(va), a, b, va, what))
+    for off, a, b, what in PATCHES:
+        o.append('    { 0x%06xu, 0x%08xu, 0x%08xu },   /* %s */' % (off, a, b, what.replace('*/', '* /')))
     o.append('};')
     o.append('#define BTMOD_TEXT_VSIZE_OLD 0x%xu' % TEXT_VSIZE_OLD)
     o.append('#define BTMOD_TEXT_VSIZE_NEW 0x%xu' % TEXT_VSIZE_NEW)
@@ -226,18 +296,23 @@ def preview(path):
     from PIL import Image, ImageDraw
     scr = Image.new('RGBA', (800, 480), (0, 0, 0, 255))
     d = ImageDraw.Draw(scr)
-    d.text((330, 25), 'title bar (car, unchanged)', fill=(110, 110, 110, 255))
-    d.text((30, 260), 'tabs (car,', fill=(110, 110, 110, 255)); d.text((30, 274), 'unchanged)', fill=(110, 110, 110, 255))
+    from PIL import ImageFont
+    f = ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf', 19)
+    for x, s in zip(TITLE_X, ('BLUETOOTH   |   BT0045', '   |   PIN: 0000')):   # what the car draws (its font, white)
+        d.text((TITLE_BOX[0] + x, TITLE_Y + 4), s, font=f, fill=(255, 255, 255, 255))
+    d.text((12, 20), '(home, BT)', fill=(110, 110, 110, 255)); d.text((720, 20), '(back)', fill=(110, 110, 110, 255))
     imgs = {(kind, pressed): img for _, kind, pressed, img in all_images()}
     sheet = Image.new('RGBA', (800, 2 * 480 + 10), (60, 60, 66, 255))
     for row, pressed in enumerate((0, 1)):
         s = scr.copy()
+        for k, r in enumerate(TAB_RECTS):
+            s.alpha_composite(imgs[('tab%d' % k, int(k == 4))], r[:2])
         for x, kind in zip(BIG_X, ('connect', 'disconnect')):
             s.alpha_composite(imgs[(kind, pressed)], (x, BIG_Y))
         for x, kind in zip(SMALL_X, ('prev', 'play', 'next')):
             s.alpha_composite(imgs[(kind, pressed)], (x, SMALL_Y))
         if pressed:
-            ImageDraw.Draw(s).text((20, 440), 'all buttons\npressed', fill=(160, 160, 160, 255))
+            ImageDraw.Draw(s).text((600, 20), 'all buttons pressed', fill=(160, 160, 160, 255))
         sheet.alpha_composite(s, (0, row * 490))
     sheet.convert('RGB').save(path)
     print('wrote', path)
@@ -250,12 +325,12 @@ def apply_exe(d, force=False):
     sect = pe + 24 + struct.unpack_from('<H', d, pe + 20)[0]
     if struct.unpack_from('<I', d, sect + 8)[0] != TEXT_VSIZE_OLD:
         raise SystemExit('unexpected .text size; refusing')
-    for va, a, b, what in PATCHES:
-        cur = struct.unpack_from('<I', d, file_off(va))[0]
+    for off, a, b, what in PATCHES:
+        cur = struct.unpack_from('<I', d, off)[0]
         if cur != a:
-            raise SystemExit('unexpected word %08x at VA 0x%x (%s); refusing' % (cur, va, what))
-    for va, a, b, what in PATCHES:
-        struct.pack_into('<I', d, file_off(va), b)
+            raise SystemExit('unexpected word %08x at file 0x%x (%s); refusing' % (cur, off, what))
+    for off, a, b, what in PATCHES:
+        struct.pack_into('<I', d, off, b)
     struct.pack_into('<I', d, sect + 8, TEXT_VSIZE_NEW)
     return d
 

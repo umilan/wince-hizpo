@@ -12,12 +12,23 @@ def check(ok, what):
 
 # encodings (cross-checked once with llvm-mc; kept here as literals)
 check(m.mov(8, 264) == 0xE3A08F42 and m.mov(1, 480) == 0xE3A01E1E and m.orr(1, 2, 118) == 0xE3821076, 'mov/orr encodings')
-check(m.CAVE[0] == 0xE59F3014 and m.CAVE[3] == 0xE59F300C and m.CAVE[2] == 0xE5C32000, 'routine encodings')
-b = [w for va, a, w, _ in m.PATCHES if va == 0x35324][0]
-check(0x35324 + 8 + ((b & 0xFFFFFF) << 2) == m.CAVE_VA, 'bl lands on the routine')
-check(m.CAVE_VA + 4 * len(m.CAVE) - 0x10000 - 0x1000 <= m.TEXT_VSIZE_NEW, 'routine inside the new .text size')
+check(m.CAVE[0] == 0xE59F303C and m.CAVE[5] == 0xE59F102C and m.CAVE[6] == 0xE5C12000, 'routine encodings')
+b = [w for off, a, w, _ in m.PATCHES if off == m.file_off(0x35480)][0]
+check(0x35480 + 8 + ((b & 0xFFFFFF) << 2) == m.CAVE_VA, 'bl lands on the routine')
+br = m.CAVE[16]
+off = br & 0xFFFFFF
+off -= 1 << 24 if off & 0x800000 else 0
+check(br >> 24 == 0xEA and m.CAVE_VA + 64 + 8 + off * 4 == 0x39F50, 'routine ends in b 0x39f50')
+for k, w in enumerate(m.CAVE[:17]):                      # every ldr pc-relative reaches a literal of the routine
+    if w & 0xFFFF0000 in (0xE59F0000, 0xE59F1000 & 0xFFFF0000, 0xE59F3000 & 0xFFFF0000) and (w >> 16) == 0xE59F:
+        check(m.CAVE_VA + 68 <= m.CAVE_VA + 4 * k + 8 + (w & 0xFFF) < m.CAVE_VA + 88, 'ldr %d literal' % k)
+check(m.CAVE_END - 0x10000 - 0x1000 == m.TEXT_VSIZE_NEW, 'routine + strings inside the new .text size')
+strs = [o for o, a, w, what in m.PATCHES if 'string pointer' in what]
+check(len(strs) == 3, 'three string pointers')
+check(all(t[1] + t[3] < u[1] for t, u in zip(m.TAB_RECTS, m.TAB_RECTS[1:])) and m.TAB_RECTS[-1][1] + m.TAB_RECTS[-1][3] <= 480
+      and m.TAB_RECTS[0][1] >= 72 and all(r[0] + r[2] < m.BIG_X[0] for r in m.TAB_RECTS), 'tabs fit')
 check(m.TEXT_VSIZE_NEW <= 0x1A0A00, 'new .text size within its raw data')
-check(len({va for va, *_ in m.PATCHES}) == len(m.PATCHES), 'no spot patched twice')
+check(len({o for o, *_ in m.PATCHES}) == len(m.PATCHES), 'no spot patched twice')
 # both layouts fit the screen, below the tap-dead top strip, and don't overlap
 check(m.BIG_Y >= 72 and m.BIG_Y + m.BIG_H <= m.SMALL_Y and m.SMALL_Y + m.SMALL_H <= 480, 'rows fit vertically')
 check(m.BIG_X[0] + m.BIG_W <= m.BIG_X[1] and m.BIG_X[1] + m.BIG_W <= 800, 'big buttons fit')
@@ -39,10 +50,12 @@ pe = 0x80
 d = bytearray(0x1A0E00)
 struct.pack_into('<I', d, 0x3C, pe); struct.pack_into('<H', d, pe + 20, 0xE0)
 struct.pack_into('<I', d, pe + 24 + 0xE0 + 8, m.TEXT_VSIZE_OLD)
-for va, a, w, _ in m.PATCHES: struct.pack_into('<I', d, m.file_off(va), a)
+d = bytearray(0x2B6000); struct.pack_into('<I', d, 0x3C, pe); struct.pack_into('<H', d, pe + 20, 0xE0)
+struct.pack_into('<I', d, pe + 24 + 0xE0 + 8, m.TEXT_VSIZE_OLD)
+for o, a, w, _ in m.PATCHES: struct.pack_into('<I', d, o, a)
 orig = bytes(d)
 out = m.apply_exe(bytearray(d), force=True)
-check(all(struct.unpack_from('<I', out, m.file_off(va))[0] == w for va, a, w, _ in m.PATCHES), 'all words written')
+check(all(struct.unpack_from('<I', out, o)[0] == w for o, a, w, _ in m.PATCHES), 'all words written')
 check(sum(x != y for x, y in zip(orig, out)) <= 4 * (len(m.PATCHES) + 1), 'only the patch spots change')
 bad = bytearray(orig); bad[m.file_off(0x38264)] ^= 1
 try: m.apply_exe(bad, force=True); check(False, 'changed exe refused')
