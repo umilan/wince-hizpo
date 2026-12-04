@@ -33,7 +33,7 @@ static const Theme g_themes[] = {
 };
 #define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
 static int g_theme, g_clock24 = 1, g_vport, g_mvol = 8, g_shuffle;  /* g_mvol: music volume 0..10 */     /* g_vport: video input (CVBS port 0..4) last used */
-static HANDLE b_bg, b_panel, b_tile, b_tile2, b_accent, b_text, b_dim, b_on;
+static HANDLE b_bg, b_panel, b_tile, b_tile2, b_accent, b_text, b_dim, b_on, b_grid;
 static HANDLE f_small, f_text, f_bold, f_title, f_clock, f_huge;
 #define T (&g_themes[g_theme])
 
@@ -41,7 +41,10 @@ static void make_brushes(void) {
     HANDLE *b[] = { &b_bg, &b_panel, &b_tile, &b_tile2, &b_accent, &b_text, &b_dim, &b_on };
     DWORD c[] = { T->bg, T->panel, T->tile, T->tile2, T->accent, T->text, T->dim, T->on_accent };
     for (int i = 0; i < 8; i++) { if (*b[i]) __imp_DeleteObject(*b[i]); *b[i] = __imp_CreateSolidBrush(c[i]); }
+    if (!b_grid) b_grid = __imp_CreateSolidBrush(RGBc(85, 85, 85));
 }
+/* themes whose tiles have no fill (High contrast) separate cells with thin grey lines, like a table */
+#define LINES (T->tile == T->bg)
 
 /* ---------------- settings (\SDMMC\Home\settings.txt, key=value) ---------------- */
 static int ini_int(const char *buf, const char *key, int def) {
@@ -193,10 +196,15 @@ static void ring(HANDLE dc, int cx, int cy, int rad, int w, HANDLE br, HANDLE in
 static void trap(HANDLE dc, int cx, int y0, int h, int w0, int w1, HANDLE br) {  /* rows from half-width w0 to w1 */
     for (int k = 0; k < h; k++) { int w = w0 + (w1 - w0) * k / (h > 1 ? h - 1 : 1); fill(dc, cx - w, y0 + k, cx + w + 1, y0 + k + 1, br); }
 }
+static void grid_cell(HANDLE dc, int l, int t, int r, int b) {   /* line above the cell and right of it, in the gaps */
+    fill(dc, l - 6, t - 7, r + 7, t - 5, b_grid);
+    if (r < g_sw - 20) fill(dc, r + 5, t - 6, r + 7, b + 6, b_grid);
+}
 static void button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, int id, int arg, int primary) {
     int pressed = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
     add_btn(l, t, r, b, id, arg);
-    rrect(dc, l, t, r, b, pressed ? b_accent : primary ? b_accent : b_tile2, 14);
+    if (LINES) grid_cell(dc, l, t, r, b);
+    if (!LINES || pressed || primary) rrect(dc, l, t, r, b, pressed ? b_accent : primary ? b_accent : b_tile2, 14);
     text(dc, label, l, t, r, b, f_bold, (pressed || primary) ? T->on_accent : T->text, DT_C);
 }
 
@@ -493,7 +501,8 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     int pressed = g_press >= 0 && g_btn[g_press].id == id;
     HANDLE bg = pressed ? b_accent : b_tile, ic = pressed ? b_on : b_accent;
     add_btn(l, t, r, b, id, 0);
-    rrect(dc, l, t, r, b, bg, 22);
+    if (LINES) grid_cell(dc, l, t, r, b);
+    if (!LINES || pressed) rrect(dc, l, t, r, b, bg, 22);
     icon(dc, id, (l + r) / 2, t + (b - t - 66) / 2, ic, bg);
     text(dc, label, l + 6, b - 72, r - 6, b - 40, f_bold, pressed ? T->on_accent : T->text, DT_C);
     if (sub && sub[0]) text(dc, sub, l + 6, b - 42, r - 6, b - 14, f_small, pressed ? T->on_accent : T->dim, DT_C);
@@ -545,7 +554,8 @@ static void paint_apps(HANDLE dc) {
         App *a = &g_apps[g_scroll + i];
         int y = top + i * ROW_H, pressed = g_press >= 0 && g_btn[g_press].id == A_APP && g_btn[g_press].arg == g_scroll + i;
         add_btn(12, y, g_sw - 12, y + ROW_H - 8, A_APP, g_scroll + i);
-        rrect(dc, 12, y, g_sw - 12, y + ROW_H - 8, pressed ? b_accent : b_tile, 14);
+        if (LINES) grid_cell(dc, 12, y, g_sw - 12, y + ROW_H - 8);
+        if (!LINES || pressed) rrect(dc, 12, y, g_sw - 12, y + ROW_H - 8, pressed ? b_accent : b_tile, 14);
         rrect(dc, 24, y + 10, 60, y + ROW_H - 18, b_accent, 8);
         text(dc, a->name, 76, y, 420, y + ROW_H - 8, f_bold, pressed ? T->on_accent : T->text, DT_ONE);
         wcpy(t, a->path, MAXP);
@@ -709,7 +719,8 @@ static void paint_music(HANDLE dc) {
     for (i = 0; i < rows && g_mscroll + i < g_nsong; i++) {
         int k = g_mscroll + i, y = top + i * MROW, pressed = g_press >= 0 && g_btn[g_press].id == A_SONG && g_btn[g_press].arg == k, cur = k == g_cur;
         add_btn(12, y, x0 - 12, y + MROW - 6, A_SONG, k);
-        rrect(dc, 12, y, x0 - 12, y + MROW - 6, pressed || cur ? b_accent : b_tile, 12);
+        if (LINES) grid_cell(dc, 12, y + 3, x0 - 12, y + MROW - 6);
+        if (!LINES || pressed || cur) rrect(dc, 12, y, x0 - 12, y + MROW - 6, pressed || cur ? b_accent : b_tile, 12);
         song_name(t, k, 80);
         text(dc, t, 26, y, x0 - 24, y + 30, f_bold, pressed || cur ? T->on_accent : T->text, DT_ONE);
         song_folder(t, k, 80);
@@ -727,7 +738,7 @@ static void paint_music(HANDLE dc) {
     __imp_wsprintfW(t, L"%s / %s", a, b);
     text(dc, g_gb ? t : L"", x0 + 14, top + 64, g_sw - 26, top + 90, f_small, T->dim, DT_ONE);
     add_btn(x0 + 14, top + 88, g_sw - 26, top + 112, A_MSEEK, 0);             /* tap the bar to jump */
-    rrect(dc, x0 + 14, top + 96, g_sw - 26, top + 104, b_tile2, 6);
+    rrect(dc, x0 + 14, top + 96, g_sw - 26, top + 104, LINES ? b_grid : b_tile2, 6);
     if (dur) rrect(dc, x0 + 14, top + 96, x0 + 14 + (int)((g_sw - 40 - x0) * (pos > dur ? dur : pos) / dur), top + 104, b_accent, 6);
     cy = top + 150;
     round_btn(dc, x0 + 62, cy, 30, A_MPREV, 0);
