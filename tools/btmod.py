@@ -5,15 +5,16 @@
     python3 tools/btmod.py --preview out.png                 # picture of the new page layout (no car art)
     python3 tools/btmod.py --apply MTK_v1.exe TgaOsd.bin OUTDIR   # same result on a computer (copies, never the originals)
 
-What it does (docs/device.md section 12, "Bluetooth pages"):
-- BT music tab (page 4) becomes the one page: two big buttons, connect and disconnect, over a big prev / play / next row.
-  The pairing buttons are shown there by a 9-word routine placed in the 228 unused bytes after .text (VirtualSize grows
-  to cover it), called from the page-4 branch of the page switcher (VA 0x35324).
-- The pairing tab (page 0) keeps the phone picture and the Dev / PIN box, without the two buttons.
+What it does (docs/device.md section 12, "One BT page mod"), the owner's Frame 23 / 24 design:
+- BT music tab (page 4) becomes the one page: "BLUETOOTH", name | PIN, a connection pill (green + link when a phone
+  is connected, red + broken link when not; tap the right half to connect, the left half to disconnect) over a
+  prev / play / next row of dark pills.
+- A routine in the unused bytes after .text (VirtualSize grows to cover it) runs after every page switch and sets
+  which objects are visible.
 - BT always opens on page 4 (also with no phone), and a tab is no longer forced to pairing when no phone is connected.
-- No music picture (the guitar).
-- The ten button pictures are replaced in the TgaOsd.bin copy (same image numbers, new size, data appended at the end),
-  so the exe keeps its image ids. The pictures are drawn here, not taken from the car.
+- No music picture (the guitar). Tabs are plain tiles in a left column.
+- The pictures are replaced in the TgaOsd.bin copy (same image numbers, new size, data appended at the end), so the
+  exe keeps its image ids. They are drawn here, not taken from the car.
 """
 import argparse
 import hashlib
@@ -25,20 +26,6 @@ TEXT_VA, TEXT_FILE = 0x11000, 0x400          # .text: VA 0x11000 = file 0x400 (i
 SECT0_VSIZE_OFF = None                       # found from the PE header at run time (see apply_exe)
 KNOWN_EXE_SHA = '1db33fbb4db792b9d98cb16f798b251c771eda7afc20f6ddbed70ba55b5c5748'
 PACK_SIZE, PACK_COUNT = 31120225, 5104
-
-CAVE_VA = 0x1B1920                           # unused bytes after .text's VirtualSize (0x1a091c) inside its raw data
-TEXT_VSIZE_OLD = 0x1A091C                    # .text VirtualSize; the new one covers the routine
-CONNECT_OBJ, DISCONNECT_OBJ = 0x5AFC30, 0x5AFB88
-
-# layout (screen pixels)
-# (owner's minimal mockup: tabs end at ~165, gaps 7 px; every value fits one ARM instruction)
-BIG_W, BIG_H, BIG_Y = 308, 206, 74
-BIG_X = (170, 484)                           # connect, disconnect
-SMALL_W, SMALL_H, SMALL_Y = 202, 186, 288
-SMALL_X = (170, 379, 588)                    # prev, play/pause, next
-FONT = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'   # Inter (SIL OFL); labels only
-LABEL = {'connect': 'PAIR', 'disconnect': 'UNPAIR', 'prev': 'PREV', 'play': 'PLAY', 'next': 'NEXT'}
-
 
 def arm_imm(v):
     for rot in range(16):
@@ -58,16 +45,33 @@ def strb(rd, rn): return 0xE5C00000 | rn << 16 | rd << 12
 def file_off(va): return va - TEXT_VA + TEXT_FILE
 
 
-# title line: the pairing info box (Dev / PIN), moved into the title bar, frame dropped, both texts on one line
-TITLE_BOX = (160, 0, 480, 53)                # x, y, w, h (screen); its texts are drawn relative to it
-TITLE_SIZE, TITLE_Y = 24, 13                 # the car's text size (its 32 = "Dev: BT0045" 148 px wide) and top
-TITLE_X = (70, 288)                          # "BLUETOOTH   |   <name>", "   |   PIN: <pin>" (estimated widths 219 + 121)
+
+CAVE_VA = 0x1B1920                           # unused bytes after .text's VirtualSize (0x1a091c) inside its raw data
+TEXT_VSIZE_OLD = 0x1A091C                    # .text VirtualSize; the new one covers the routine
+CONNECT_OBJ, DISCONNECT_OBJ = 0x5AFC30, 0x5AFB88
+STATUS_OBJ, INFO_OBJ, PHONE_OBJ, PAGE_VAR = 0x5AFE70, 0x5AFCD8, 0x5AFDE8, 0x5B0450
+
+# layout (screen pixels), the owner's Frame 23 / 24 design (936 x 563 scaled to 800 x 480); every value fits one ARM
+# instruction (281 does not: 280)
+TOGGLE = (340, 146, 280, 112)                # the phone picture becomes the pill: green + link (connected), red + unlink
+BIG_W, BIG_H, BIG_Y = 140, 112, 146          # connect / disconnect: tap areas over the right / left half of the pill
+BIG_X = (480, 340)                           # connect (right half), disconnect (left half)
+SMALL_W, SMALL_H, SMALL_Y = 178, 112, 332
+SMALL_X = (199, 391, 584)                    # prev, play/pause, next
+FONT = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'   # Inter (SIL OFL); pictures only
+GREEN, RED, TILE, TILE_SEL, TILE_PRESSED = (52, 199, 89), (255, 59, 48), 27, 74, 48
+# header: the pairing info box moved above the pill; its frame picture (#2838) becomes "BLUETOOTH" and the "|"
+INFO_BOX = (160, 30, 640, 90)                # x, y, w, h (screen); its texts and frame are drawn relative to it
+HEAD_CX = 481 - INFO_BOX[0]                  # content centre (x 160..800 minus the margin), in the box
+TEXT_SIZE, TEXT_Y = 24, 54                   # car text size (its 32 = "Dev: BT0045" 148 px wide), top of the texts
+NAME_W = 64                                  # estimated width of "BT0045" at size 24 (the car can't right-align)
+TEXT_X = (HEAD_CX - 16 - NAME_W, HEAD_CX + 15)   # name left of the bar, PIN right of it (337 is not an ARM immediate)
+TEXT_GREY = 0x8C8C8C
 # tabs: rectangle table (x, y, w, h per tab, in screen order pairing, keypad, contacts, call log, music)
 TAB_RECTS_FILE = 0x2B51D8                    # VA 0x2c63d8 in .data (r9 + 588 in the screen builder 0x371d0)
 TAB_RECTS_OLD = [(0, 53, 156, 85), (0, 138, 156, 84), (0, 222, 156, 87), (0, 309, 156, 85), (0, 394, 156, 86)]
-TAB_RECTS = [(8, 74, 154, 75), (8, 156, 154, 74), (8, 237, 154, 75), (8, 319, 154, 74), (8, 400, 154, 74)]
+TAB_RECTS = [(0, 80, 157, 77), (0, 161, 157, 77), (0, 241, 157, 77), (0, 322, 157, 77), (0, 402, 157, 77)]
 TAB_NAMES = ('PAIRING', 'KEYPAD', 'CONTACTS', 'CALLS', 'MUSIC')
-STATUS_OBJ, INFO_OBJ, PAGE_VAR = 0x5AFE70, 0x5AFCD8, 0x5B0450
 
 # (file offset, original word, new word, what)
 PATCHES = [(file_off(va), a, b, 'VA 0x%x: %s' % (va, w)) for va, a, b, w in [
@@ -75,7 +79,7 @@ PATCHES = [(file_off(va), a, b, 'VA 0x%x: %s' % (va, w)) for va, a, b, w in [
     (0x393BC, 0xE3A00000, mov(0, 4), 'BT opens on page 4 (music) instead of 0 (pairing)'),
     (0x35200, 0x03A04000, 0x01A04004, 'page switch: no phone no longer forces page 0 (moveq r4,#0 -> moveq r4,r4)'),
     (0x35480, 0xEB0012B2, bl(0x35480, CAVE_VA), 'after every page switch: the visibility routine (it ends in b 0x39f50)'),
-    # pairing buttons -> big buttons (r8 = shared height, set once)
+    # pairing buttons -> tap areas over the pill halves (r8 = shared height, set once)
     (0x37358, 0xE3A08048, mov(8, BIG_H), 'connect/disconnect height 72 -> %d' % BIG_H),
     (0x37360, 0xE3A03090, mov(3, BIG_W), 'connect width'),
     (0x37364, 0xE38A2041, mov(2, BIG_Y), 'connect y'),
@@ -83,6 +87,11 @@ PATCHES = [(file_off(va), a, b, 'VA 0x%x: %s' % (va, w)) for va, a, b, w in [
     (0x373A4, 0xE3A03090, mov(3, BIG_W), 'disconnect width'),
     (0x373A8, 0xE38A2041, mov(2, BIG_Y), 'disconnect y'),
     (0x373AC, 0xE38B1059, mov(1, BIG_X[1]), 'disconnect x'),
+    # phone picture (0x5afde8; its callback 0x36708 draws #2832 connected / #2833 not) -> the pill
+    (0x37424, 0xE3A010FD, mov(1, TOGGLE[0]), 'phone picture x 253'),
+    (0x37420, 0xE3A0205B, mov(2, TOGGLE[1]), 'phone picture y 91'),
+    (0x3741C, 0xE3A030A2, mov(3, TOGGLE[2]), 'phone picture width 162'),
+    (0x37410, 0xE38A5062, mov(5, TOGGLE[3]), 'phone picture height 354 (also the hidden overlay 0x5afd60)'),
     # music buttons (r7 = shared height; r2 = 256 / 512 before the play / next x)
     (0x38298, 0xE3A07045, mov(7, SMALL_H), 'prev/play/next height 69 -> %d' % SMALL_H),
     (0x3829C, 0xE3A030A0, mov(3, SMALL_W), 'prev width'),
@@ -94,44 +103,49 @@ PATCHES = [(file_off(va), a, b, 'VA 0x%x: %s' % (va, w)) for va, a, b, w in [
     (0x38304, 0xE3821037, orr(1, 2, SMALL_X[2] - 512), 'next x (r2 = 512)'),
     (0x38314, 0xE3A030A0, mov(3, SMALL_W), 'next width'),
     (0x38318, 0xE3A02F5E, mov(2, SMALL_Y), 'next y'),
-    # info box -> title line
-    (0x373E8, 0xE3A01F72, mov(1, TITLE_BOX[0]), 'info box x 456'),
-    (0x373E4, 0xE3A0207E, mov(2, TITLE_BOX[1]), 'info box y 126'),
-    (0x373E0, 0xE38A3011, mov(3, TITLE_BOX[2]), 'info box width 273'),
-    (0x373D0, 0xE3A040AC, mov(4, TITLE_BOX[3]), 'info box height 172'),
-    (0x3663C, 0xE3830017, mov(0, 0), 'info box: no frame picture (id 2839 -> 0)'),
-    (0x36680, 0xE3A09020, mov(9, TITLE_SIZE), 'info texts: size 32'),
-    (0x3668C, 0xE3A01028, mov(1, TITLE_X[0] - 0), 'text 1 x'),
-    (0x36688, 0xE3A0202D, mov(2, TITLE_Y), 'text 1 y'),
-    (0x366C8, 0xE3A01028, mov(1, TITLE_X[1]), 'text 2 x'),
-    (0x366C4, 0xE3A0205F, mov(2, TITLE_Y), 'text 2 y'),
+    # info box -> header (its frame picture #2838 is replaced by "BLUETOOTH" + "|")
+    (0x373E8, 0xE3A01F72, mov(1, INFO_BOX[0]), 'info box x 456'),
+    (0x373E4, 0xE3A0207E, mov(2, INFO_BOX[1]), 'info box y 126'),
+    (0x373E0, 0xE38A3011, mov(3, INFO_BOX[2]), 'info box width 273'),
+    (0x373D0, 0xE3A040AC, mov(4, INFO_BOX[3]), 'info box height 172'),
+    (0x36660, 0xE59F2090, 0xE1A02002, 'info text 1: no "Dev" (ldr r2 -> nop)'),
+    (0x3666C, 0xE0853003, 0xE0852003, 'info text 1: the name goes in r2 (first %s)'),
+    (0x366F8, 0x001E0398, TEXT_GREY, 'literal "Dev" -> grey colour for both texts'),
+    (0x36684, 0xE3E034FF, ldr_pc(3, 0x36684, 0x366F8), 'text 1 colour white -> grey'),
+    (0x366C0, 0xE3E034FF, ldr_pc(3, 0x366C0, 0x366F8), 'text 2 colour white -> grey'),
+    (0x36680, 0xE3A09020, mov(9, TEXT_SIZE), 'info texts: size 32'),
+    (0x3668C, 0xE3A01028, mov(1, TEXT_X[0]), 'text 1 (name) x'),
+    (0x36688, 0xE3A0202D, mov(2, TEXT_Y), 'text 1 y'),
+    (0x366C8, 0xE3A01028, mov(1, TEXT_X[1]), 'text 2 (PIN) x'),
+    (0x366C4, 0xE3A0205F, mov(2, TEXT_Y), 'text 2 y'),
 ]]
-# the routine and its strings, in the unused bytes after .text (zero in the original)
+# the routine and its string, in the unused bytes after .text (zero in the original)
 C = CAVE_VA
-LIT = C + 68
+LIT = C + 76
 CAVE = [ldr_pc(3, C, LIT),                   # r3 = &page variable
         0xE5933004,                          # ldr r3, [r3, #4]     current page
         0xE3530004,                          # cmp r3, #4
         0x03A02001, 0x13A02000,              # r2 = (page == 4)
-        ldr_pc(1, C + 20, LIT + 4), strb(2, 1),   # connect visible on the music page only
+        ldr_pc(1, C + 20, LIT + 4), strb(2, 1),   # connect tap area on the music page only
         ldr_pc(1, C + 28, LIT + 8), strb(2, 1),   # disconnect too
         0xE3530000, 0x03A02001,              # cmp r3, #0; moveq r2, #1   -> r2 = (page == 0 || page == 4)
-        ldr_pc(1, C + 44, LIT + 12), strb(2, 1),  # title line (info box) on pairing + music
+        ldr_pc(1, C + 44, LIT + 12), strb(2, 1),  # header (info box) on pairing + music
+        ldr_pc(1, C + 52, LIT + 16), strb(2, 1),  # the pill (phone picture) too
         0xE2222001,                          # eor r2, r2, #1
-        ldr_pc(1, C + 56, LIT + 16), strb(2, 1),  # the car's status title everywhere else
-        0xEA000000 | (((0x39F50 - (C + 64) - 8) >> 2) & 0xFFFFFF),   # b 0x39f50 (the call the bl replaced; r0 kept)
-        PAGE_VAR, CONNECT_OBJ, DISCONNECT_OBJ, INFO_OBJ, STATUS_OBJ]
-assert len(CAVE) * 4 == LIT + 20 - C
-STRINGS = [('BLUETOOTH', 0x366F8, 0x1E0398), ('%s   |   %s', 0x366F4, 0x1E03A0), ('   |   PIN: %s', 0x366EC, 0x1E03B0)]
+        ldr_pc(1, C + 64, LIT + 20), strb(2, 1),  # the car's status title everywhere else
+        0xEA000000 | (((0x39F50 - (C + 72) - 8) >> 2) & 0xFFFFFF),   # b 0x39f50 (the call the bl replaced; r0 kept)
+        PAGE_VAR, CONNECT_OBJ, DISCONNECT_OBJ, INFO_OBJ, PHONE_OBJ, STATUS_OBJ]
+assert len(CAVE) * 4 == LIT + 24 - C
+STRINGS = [('%s', 0x366F4, 0x1E03A0), ('%s', 0x366EC, 0x1E03B0)]   # name alone, PIN alone (one copy of "%s")
 blob = struct.pack('<%dI' % len(CAVE), *CAVE)
+str_va = C + len(blob)
+blob += '%s\0'.encode('utf-16-le')
+blob += b'\0' * (-len(blob) % 4)
 for s, lit_va, old in STRINGS:
-    va = C + len(blob)
-    PATCHES.append((file_off(lit_va), old, va, 'VA 0x%x: string pointer -> "%s"' % (lit_va, s)))
-    blob += (s + '\0').encode('utf-16-le')
-    blob += b'\0' * (-len(blob) % 4)
+    PATCHES.append((file_off(lit_va), old, str_va, 'VA 0x%x: format pointer -> "%s"' % (lit_va, s)))
 CAVE_END = C + len(blob)
 for k in range(0, len(blob), 4):
-    PATCHES.append((file_off(C + k), 0, struct.unpack_from('<I', blob, k)[0], 'VA 0x%x: routine / strings' % (C + k)))
+    PATCHES.append((file_off(C + k), 0, struct.unpack_from('<I', blob, k)[0], 'VA 0x%x: routine / string' % (C + k)))
 TEXT_VSIZE_NEW = CAVE_END - 0x10000 - 0x1000
 assert TEXT_VSIZE_NEW <= 0x1A0A00
 for k, (old, new) in enumerate(zip(TAB_RECTS_OLD, TAB_RECTS)):
@@ -139,12 +153,14 @@ for k, (old, new) in enumerate(zip(TAB_RECTS_OLD, TAB_RECTS)):
     PATCHES.append((o, old[0] | old[1] << 16, new[0] | new[1] << 16, 'tab %d x, y' % k))
     PATCHES.append((o + 4, old[2] | old[3] << 16, new[2] | new[3] << 16, 'tab %d w, h' % k))
 
-# image number in TgaOsd.bin -> picture kind, pressed / selected
-IMAGES = [(2834, 'connect', 1), (2835, 'connect', 0), (2836, 'disconnect', 1), (2837, 'disconnect', 0),
+# image number in TgaOsd.bin -> picture kind, pressed / selected / connected
+IMAGES = [(2832, 'toggle', 1), (2833, 'toggle', 0), (2838, 'header', 0),
+          (2834, 'connect', 1), (2835, 'connect', 0), (2836, 'disconnect', 1), (2837, 'disconnect', 0),
           (2881, 'play', 1), (2882, 'play', 0), (2883, 'next', 1), (2884, 'next', 0), (2885, 'prev', 1), (2886, 'prev', 0),
           (2866, 'tab0', 1), (2867, 'tab0', 0), (2868, 'tab1', 1), (2869, 'tab1', 0), (2862, 'tab2', 1), (2863, 'tab2', 0),
           (2876, 'tab3', 1), (2877, 'tab3', 0), (2874, 'tab4', 1), (2875, 'tab4', 0)]
-IMAGE_ORIG = {2834: (144, 72, 16822384, 8180), 2835: (144, 72, 16830564, 7512), 2836: (144, 72, 16838076, 8482),
+IMAGE_ORIG = {2832: (162, 354, 16740428, 41469), 2833: (162, 354, 16781900, 40482), 2838: (273, 172, 16853704, 40589),
+              2834: (144, 72, 16822384, 8180), 2835: (144, 72, 16830564, 7512), 2836: (144, 72, 16838076, 8482),
               2837: (144, 72, 16846560, 7143), 2881: (160, 69, 17298492, 7909), 2882: (160, 69, 17306404, 7354),
               2883: (160, 69, 17313760, 8716), 2884: (160, 69, 17322476, 8051), 2885: (160, 69, 17330528, 9027),
               2886: (160, 69, 17339556, 8126),
@@ -154,94 +170,125 @@ IMAGE_ORIG = {2834: (144, 72, 16822384, 8180), 2835: (144, 72, 16830564, 7512), 
               2877: (156, 85, 17290068, 3864)}
 
 
-# ---------------------------------------------------------------- art (drawn here; style follows the car's buttons)
-def draw_button(kind, pressed):
-    """Minimal style: flat dark tile, white line icon, bold label (the owner's mockup)."""
-    from PIL import Image, ImageDraw, ImageFont
-    if kind.startswith('tab'):
-        return draw_tab(int(kind[3]), pressed)
-    big = kind in ('connect', 'disconnect')
-    W, H = (BIG_W, BIG_H) if big else (SMALL_W, SMALL_H)
-    S = 4
-    w, h = W * S, H * S
-    tile = Image.new('RGBA', (w, h))
-    td = ImageDraw.Draw(tile)
-    top = bot = 44 if pressed else 27                      # flat #1b1b1b; pressed lighter, like the selected tab
-    for y in range(h):
-        c = int(top + (bot - top) * y / h)
-        td.line([(0, y), (w, y)], fill=(c, c, c, 255))
-    mask = Image.new('L', (w, h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=9 * S, fill=255)
-    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    img.paste(tile, (0, 0), mask)
-    d = ImageDraw.Draw(img)
-    white = (255, 255, 255, 255)
-    lw = 4 * S                                               # stroke width
-    cx, cy = w // 2, int(h * (0.42 if big else 0.41))
+# ---------------------------------------------------------------- art (drawn here, the owner's Frame 23 / 24 style)
+S = 4                                                        # supersampling
 
-    def seg(p, q):                                           # line with round caps
-        d.line([p, q], fill=white, width=lw)
-        for x, y in (p, q):
-            d.ellipse([x - lw / 2, y - lw / 2, x + lw / 2, y + lw / 2], fill=white)
 
-    def poly(pts):                                           # closed outline with round joins
-        for k in range(len(pts)):
-            seg(pts[k], pts[(k + 1) % len(pts)])
-
-    def link(broken):
-        r, half = 9 * S, 22 * S                              # two half-pills facing each other + middle bar
-        for sgn in (-1, 1):
-            x0 = cx + sgn * (half - r)
-            box = [x0 - r, cy - r, x0 + r, cy + r]
-            d.arc(box, 90 if sgn < 0 else 270, 270 if sgn < 0 else 90, fill=white, width=lw)
-            inner = cx + sgn * 5 * S
-            seg((x0, cy - r + lw / 2 - S / 2), (inner, cy - r + lw / 2 - S / 2))
-            seg((x0, cy + r - lw / 2 + S / 2), (inner, cy + r - lw / 2 + S / 2))
-        seg((cx - 9 * S, cy), (cx + 9 * S, cy))
-        if broken:                                           # slash with a dark gap around it
-            a, b = (cx - 17 * S, cy - 17 * S), (cx + 17 * S, cy + 17 * S)
-            g = Image.new('L', (w, h), 0)
-            ImageDraw.Draw(g).line([a, b], fill=255, width=lw * 3)
-            img.paste(tile, (0, 0), Image.composite(g, Image.new('L', (w, h), 0), mask))
-            seg(a, b)
-
-    s = 14 * S                                               # media icons: half height
-    if kind == 'connect':
-        link(False)
-    elif kind == 'disconnect':
-        link(True)
-    elif kind == 'play':
-        poly([(cx - 11 * S, cy - s), (cx + 14 * S, cy), (cx - 11 * S, cy + s)])
-    elif kind == 'next':
-        poly([(cx - 12 * S, cy - s), (cx + 8 * S, cy), (cx - 12 * S, cy + s)])
-        seg((cx + 12 * S, cy - s), (cx + 12 * S, cy + s))
-    else:
-        poly([(cx + 12 * S, cy - s), (cx - 8 * S, cy), (cx + 12 * S, cy + s)])
-        seg((cx - 12 * S, cy - s), (cx - 12 * S, cy + s))
+def _font(px):
     import os
-    font = ImageFont.truetype(FONT, 20 * S) if os.path.exists(FONT) else ImageFont.load_default(20 * S)
-    text = LABEL[kind]
-    tb = d.textbbox((0, 0), text, font=font)
-    ty = cy + (30 if big else 28) * S
-    d.text((cx - (tb[2] - tb[0]) / 2 - tb[0], ty), text, font=font, fill=white)
+    from PIL import ImageFont
+    return ImageFont.truetype(FONT, px) if os.path.exists(FONT) else ImageFont.load_default(px)
+
+
+def _link(d, cx, cy, col, gap, broken):
+    """Chain-link icon (two half-pills + bar); broken: a slash with a gap of colour gap around it."""
+    lw = 4 * S
+
+    def seg(p, q, c=col, w=lw):
+        d.line([p, q], fill=c, width=w)
+        for x, y in (p, q):
+            d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=c)
+    r, half = 9 * S, 22 * S
+    for sgn in (-1, 1):
+        x0 = cx + sgn * (half - r)
+        d.arc([x0 - r, cy - r, x0 + r, cy + r], 90 if sgn < 0 else 270, 270 if sgn < 0 else 90, fill=col, width=lw)
+        inner = cx + sgn * 5 * S
+        seg((x0, cy - r + lw / 2 - S / 2), (inner, cy - r + lw / 2 - S / 2))
+        seg((x0, cy + r - lw / 2 + S / 2), (inner, cy + r - lw / 2 + S / 2))
+    seg((cx - 9 * S, cy), (cx + 9 * S, cy))
+    if broken:
+        a, b = (cx - 17 * S, cy - 17 * S), (cx + 17 * S, cy + 17 * S)
+        seg(a, b, gap, lw * 3)
+        seg(a, b)
+
+
+def draw_toggle(connected):
+    """The pill: green with the knob right over a link (connected), red with the knob left over a broken link."""
+    from PIL import Image, ImageDraw
+    W, H = TOGGLE[2], TOGGLE[3]
+    img = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    col = GREEN if connected else RED
+    d.rounded_rectangle([0, 0, W * S - 1, H * S - 1], radius=H * S // 2, fill=col + (255,))
+    m = 8 * S
+    k = H * S - 2 * m                                        # knob diameter
+    x0 = W * S - m - k if connected else m
+    d.ellipse([x0, m, x0 + k, m + k], fill=(255, 255, 255, 255))
+    _link(d, x0 + k // 2, H * S // 2, col + (255,), (255, 255, 255, 255), not connected)
+    return img.resize((W, H), Image.LANCZOS)
+
+
+def draw_header():
+    """Info box frame -> "BLUETOOTH" (bold, white) and the grey bar between the car-drawn name and PIN."""
+    from PIL import Image, ImageDraw
+    W, H = INFO_BOX[2], INFO_BOX[3]
+    img = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    f = _font(30 * S)
+    tb = d.textbbox((0, 0), 'BLUETOOTH', font=f)
+    d.text((HEAD_CX * S - (tb[2] - tb[0]) / 2 - tb[0], 22 * S - (tb[3] - tb[1]) / 2 - tb[1]), 'BLUETOOTH', font=f,
+           fill=(255, 255, 255, 255))
+    d.rectangle([HEAD_CX * S - S, (TEXT_Y + 2) * S, HEAD_CX * S + S, (TEXT_Y + 22) * S], fill=(140, 140, 140, 255))
+    return img.resize((W, H), Image.LANCZOS)
+
+
+def draw_half(kind, pressed):
+    """connect / disconnect: invisible tap areas over the pill (1 x 1 clear); pressed: a light veil over that half."""
+    from PIL import Image, ImageDraw
+    if not pressed:
+        return Image.new('RGBA', (1, 1), (0, 0, 0, 0))
+    W, H = BIG_W, BIG_H
+    img = Image.new('RGBA', (W * 2 * S, H * S), (0, 0, 0, 0))
+    ImageDraw.Draw(img).rounded_rectangle([0, 0, W * 2 * S - 1, H * S - 1], radius=H * S // 2, fill=(255, 255, 255, 60))
+    img = img.crop((W * S, 0, 2 * W * S, H * S)) if kind == 'connect' else img.crop((0, 0, W * S, H * S))
+    return img.resize((W, H), Image.LANCZOS)
+
+
+def draw_media(kind, pressed):
+    """prev / play / next: dark pill, filled white icon, no label."""
+    from PIL import Image, ImageDraw
+    W, H = SMALL_W, SMALL_H
+    img = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = TILE_PRESSED if pressed else TILE
+    d.rounded_rectangle([0, 0, W * S - 1, H * S - 1], radius=H * S // 2, fill=(c, c, c, 255))
+    white = (255, 255, 255, 255)
+    cx, cy, s = W * S // 2, H * S // 2, 15 * S
+    if kind == 'play':
+        d.polygon([(cx - 11 * S, cy - s), (cx + 15 * S, cy), (cx - 11 * S, cy + s)], fill=white)
+    else:
+        sg = 1 if kind == 'next' else -1
+        d.polygon([(cx - sg * 13 * S, cy - s), (cx + sg * 9 * S, cy), (cx - sg * 13 * S, cy + s)], fill=white)
+        x = cx + sg * 11 * S
+        d.rounded_rectangle([x - 2 * S, cy - s, x + 2 * S, cy + s], radius=2 * S, fill=white)
     return img.resize((W, H), Image.LANCZOS)
 
 
 def draw_tab(k, selected):
-    """Tab: flat tile with its name; the selected tab lighter with white text (the mockup's left column)."""
-    from PIL import Image, ImageDraw, ImageFont
-    import os
+    """Tab: square-ish tile with its name; the selected tab lighter with white text."""
+    from PIL import Image, ImageDraw
     W, H = TAB_RECTS[k][2], TAB_RECTS[k][3]
-    S = 4
     img = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    c = 36 if selected else 27
-    d.rounded_rectangle([0, 0, W * S - 1, H * S - 1], radius=9 * S, fill=(c, c, c, 255))
-    font = ImageFont.truetype(FONT, 16 * S) if os.path.exists(FONT) else ImageFont.load_default(16 * S)
+    c = TILE_SEL if selected else TILE
+    d.rounded_rectangle([0, 0, W * S - 1, H * S - 1], radius=6 * S, fill=(c, c, c, 255))
+    font = _font(16 * S)
     tb = d.textbbox((0, 0), TAB_NAMES[k], font=font)
     d.text(((W * S - (tb[2] - tb[0])) / 2 - tb[0], (H * S - (tb[3] - tb[1])) / 2 - tb[1]), TAB_NAMES[k], font=font,
            fill=(255, 255, 255, 255) if selected else (140, 140, 140, 255))
     return img.resize((W, H), Image.LANCZOS)
+
+
+def draw_button(kind, pressed):
+    if kind.startswith('tab'):
+        return draw_tab(int(kind[3]), pressed)
+    if kind == 'toggle':
+        return draw_toggle(pressed)
+    if kind == 'header':
+        return draw_header()
+    if kind in ('connect', 'disconnect'):
+        return draw_half(kind, pressed)
+    return draw_media(kind, pressed)
 
 
 def pack_image(img):
@@ -292,28 +339,35 @@ def write_header(path):
     print('wrote %s: %d patches, %d images, %d bytes of art' % (path, len(PATCHES), len(blobs), total))
 
 
+def screen(connected, pressed=False):
+    """One 800 x 480 screen as the patched car app should draw it (car-drawn texts approximated in Liberation Sans)."""
+    from PIL import Image, ImageDraw, ImageFont
+    imgs = {(kind, p): img for _, kind, p, img in all_images()}
+    s = Image.new('RGBA', (800, 480), (0, 0, 0, 255))
+    d = ImageDraw.Draw(s)
+    d.text((12, 20), '(car: home, BT)', fill=(110, 110, 110, 255))
+    d.text((700, 20), '(car: back)', fill=(110, 110, 110, 255))
+    for k, r in enumerate(TAB_RECTS):
+        s.alpha_composite(imgs[('tab%d' % k, int(k == 4))], r[:2])
+    s.alpha_composite(imgs[('header', 0)], INFO_BOX[:2])
+    f = ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf', 19)
+    g = ((TEXT_GREY >> 16) & 255, (TEXT_GREY >> 8) & 255, TEXT_GREY & 255, 255)
+    for x, t in zip(TEXT_X, ('BT0045', '0000')):
+        d.text((INFO_BOX[0] + x, INFO_BOX[1] + TEXT_Y + 2), t, font=f, fill=g)
+    s.alpha_composite(imgs[('toggle', int(connected))], TOGGLE[:2])
+    if pressed:
+        kind = 'disconnect' if connected else 'connect'
+        s.alpha_composite(imgs[(kind, 1)], (BIG_X[0 if kind == 'connect' else 1], BIG_Y))
+    for x, kind in zip(SMALL_X, ('prev', 'play', 'next')):
+        s.alpha_composite(imgs[(kind, int(pressed and kind == 'play'))], (x, SMALL_Y))
+    return s
+
+
 def preview(path):
     from PIL import Image, ImageDraw
-    scr = Image.new('RGBA', (800, 480), (0, 0, 0, 255))
-    d = ImageDraw.Draw(scr)
-    from PIL import ImageFont
-    f = ImageFont.truetype('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf', 19)
-    for x, s in zip(TITLE_X, ('BLUETOOTH   |   BT0045', '   |   PIN: 0000')):   # what the car draws (its font, white)
-        d.text((TITLE_BOX[0] + x, TITLE_Y + 4), s, font=f, fill=(255, 255, 255, 255))
-    d.text((12, 20), '(home, BT)', fill=(110, 110, 110, 255)); d.text((720, 20), '(back)', fill=(110, 110, 110, 255))
-    imgs = {(kind, pressed): img for _, kind, pressed, img in all_images()}
-    sheet = Image.new('RGBA', (800, 2 * 480 + 10), (60, 60, 66, 255))
-    for row, pressed in enumerate((0, 1)):
-        s = scr.copy()
-        for k, r in enumerate(TAB_RECTS):
-            s.alpha_composite(imgs[('tab%d' % k, int(k == 4))], r[:2])
-        for x, kind in zip(BIG_X, ('connect', 'disconnect')):
-            s.alpha_composite(imgs[(kind, pressed)], (x, BIG_Y))
-        for x, kind in zip(SMALL_X, ('prev', 'play', 'next')):
-            s.alpha_composite(imgs[(kind, pressed)], (x, SMALL_Y))
-        if pressed:
-            ImageDraw.Draw(s).text((600, 20), 'all buttons pressed', fill=(160, 160, 160, 255))
-        sheet.alpha_composite(s, (0, row * 490))
+    sheet = Image.new('RGBA', (2 * 800 + 10, 480), (60, 60, 66, 255))
+    sheet.alpha_composite(screen(True), (0, 0))
+    sheet.alpha_composite(screen(False), (810, 0))
     sheet.convert('RGB').save(path)
     print('wrote', path)
 

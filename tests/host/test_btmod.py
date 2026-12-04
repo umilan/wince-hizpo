@@ -12,26 +12,29 @@ def check(ok, what):
 
 # encodings (cross-checked once with llvm-mc; kept here as literals)
 check(m.mov(8, 264) == 0xE3A08F42 and m.mov(1, 480) == 0xE3A01E1E and m.orr(1, 2, 118) == 0xE3821076, 'mov/orr encodings')
-check(m.CAVE[0] == 0xE59F303C and m.CAVE[5] == 0xE59F102C and m.CAVE[6] == 0xE5C12000, 'routine encodings')
+check(m.CAVE[0] == 0xE59F3044 and m.CAVE[5] == 0xE59F1034 and m.CAVE[6] == 0xE5C12000, 'routine encodings')
+check(m.ldr_pc(3, 0x36684, 0x366F8) == 0xE59F306C and m.ldr_pc(3, 0x366C0, 0x366F8) == 0xE59F3030, 'colour loads')
 b = [w for off, a, w, _ in m.PATCHES if off == m.file_off(0x35480)][0]
 check(0x35480 + 8 + ((b & 0xFFFFFF) << 2) == m.CAVE_VA, 'bl lands on the routine')
-br = m.CAVE[16]
+br = m.CAVE[18]
 off = br & 0xFFFFFF
 off -= 1 << 24 if off & 0x800000 else 0
-check(br >> 24 == 0xEA and m.CAVE_VA + 64 + 8 + off * 4 == 0x39F50, 'routine ends in b 0x39f50')
-for k, w in enumerate(m.CAVE[:17]):                      # every ldr pc-relative reaches a literal of the routine
+check(br >> 24 == 0xEA and m.CAVE_VA + 72 + 8 + off * 4 == 0x39F50, 'routine ends in b 0x39f50')
+for k, w in enumerate(m.CAVE[:19]):                      # every ldr pc-relative reaches a literal of the routine
     if w & 0xFFFF0000 in (0xE59F0000, 0xE59F1000 & 0xFFFF0000, 0xE59F3000 & 0xFFFF0000) and (w >> 16) == 0xE59F:
-        check(m.CAVE_VA + 68 <= m.CAVE_VA + 4 * k + 8 + (w & 0xFFF) < m.CAVE_VA + 88, 'ldr %d literal' % k)
+        check(m.CAVE_VA + 76 <= m.CAVE_VA + 4 * k + 8 + (w & 0xFFF) < m.CAVE_VA + 100, 'ldr %d literal' % k)
 check(m.CAVE_END - 0x10000 - 0x1000 == m.TEXT_VSIZE_NEW, 'routine + strings inside the new .text size')
-strs = [o for o, a, w, what in m.PATCHES if 'string pointer' in what]
-check(len(strs) == 3, 'three string pointers')
+strs = [w for o, a, w, what in m.PATCHES if 'format pointer' in what]
+check(len(strs) == 2 and strs[0] == strs[1] == m.CAVE_VA + 100, 'two format pointers to the one "%s"')
 check(all(t[1] + t[3] < u[1] for t, u in zip(m.TAB_RECTS, m.TAB_RECTS[1:])) and m.TAB_RECTS[-1][1] + m.TAB_RECTS[-1][3] <= 480
-      and m.TAB_RECTS[0][1] >= 72 and all(r[0] + r[2] < m.BIG_X[0] for r in m.TAB_RECTS), 'tabs fit')
+      and m.TAB_RECTS[0][1] >= 72 and all(r[0] + r[2] < min(m.SMALL_X[0], m.TOGGLE[0], m.INFO_BOX[0]) for r in m.TAB_RECTS), 'tabs fit')
 check(m.TEXT_VSIZE_NEW <= 0x1A0A00, 'new .text size within its raw data')
 check(len({o for o, *_ in m.PATCHES}) == len(m.PATCHES), 'no spot patched twice')
 # both layouts fit the screen, below the tap-dead top strip, and don't overlap
 check(m.BIG_Y >= 72 and m.BIG_Y + m.BIG_H <= m.SMALL_Y and m.SMALL_Y + m.SMALL_H <= 480, 'rows fit vertically')
-check(m.BIG_X[0] + m.BIG_W <= m.BIG_X[1] and m.BIG_X[1] + m.BIG_W <= 800, 'big buttons fit')
+check(m.BIG_X[1] == m.TOGGLE[0] and m.BIG_X[0] == m.BIG_X[1] + m.BIG_W and m.BIG_X[0] + m.BIG_W == m.TOGGLE[0] + m.TOGGLE[2]
+      and m.BIG_Y == m.TOGGLE[1] and m.BIG_H == m.TOGGLE[3], 'tap areas cover the pill halves')
+check(m.INFO_BOX[0] + m.INFO_BOX[2] <= 800 and m.INFO_BOX[1] + m.INFO_BOX[3] <= m.TOGGLE[1], 'header above the pill')
 check(all(m.SMALL_X[k] + m.SMALL_W <= m.SMALL_X[k + 1] for k in range(2)) and m.SMALL_X[2] + m.SMALL_W <= 800, 'small buttons fit')
 
 # the committed header matches the tool (the art bytes depend on the Pillow version and the font: skip elsewhere)

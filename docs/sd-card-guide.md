@@ -121,12 +121,12 @@ Home's **CE Probe** tile (it comes back on the same step).
 5. **Save the car's own files** (Start): copies `\APP Disk\BackPic`, `APP Data`, `Media` and every
    car screenshot to `CEProbe\carfiles\`. Read-only for the unit.
 6. **Bluetooth memory** (Start, phone connected): as described above.
-7. **One BT page with big buttons** (your request; test until the next power-off):
+7. **One BT page (new design)** (your request; test until the next power-off):
    - **Make copy** checks the car app is the known version, copies it with its image pack to
      `CEProbe\mod\` (≈ 35 MB, 1–2 minutes) and changes the copies: the BT music tab becomes one page with
-     big **PAIR** and **UNPAIR** buttons over big **PREV / PLAY / NEXT** (plain dark tiles, white icons); the tabs
-     become plain text tiles; the title shows **BLUETOOTH | name | PIN** on one line; BT always opens on music;
-     the guitar is gone. Nothing in
+     **BLUETOOTH**, the unit's name and PIN, a **pill** (green with a link = phone connected, red with a broken
+     link = not; tap its right half to connect, its left half to disconnect) and **PREV / PLAY / NEXT** pills;
+     the tabs become plain text tiles; BT always opens on music; the guitar is gone. Nothing in
      `\Windows` or the registry changes.
    - **Switch**, then **Tap again** within 5 s: CE Probe stops the car app and starts the copy. The car
      screen goes away for a few seconds and comes back.
