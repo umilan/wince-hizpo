@@ -455,7 +455,7 @@ static void snap_capture(void) {                        /* called from the UI ti
 static void gen_procs_mod(void) { gen_procs(1, K_TEXT); }
 static const WCHAR *const sys_procs[] = { L"nk.exe", L"filesys.exe", L"device.exe", L"gwes.exe", L"services.exe",
     L"servicesd.exe", L"udevice.exe", L"shell32.exe", L"explorer.exe", L"connmgr.exe", L"cprog.exe", L"repllog.exe",
-    L"rapiclnt.exe", L"srvtrust.exe", L"gotdllhost.exe", L"goce.exe", L"servicesstart.exe", NULL };
+    L"rapiclnt.exe", L"srvtrust.exe", L"gotdllhost.exe", L"goce.exe", L"ceprobe.exe", L"servicesstart.exe", NULL };
 #define MAXEXE 200
 #define MAXAPPS 6
 static WCHAR g_exes[MAXEXE][MAXP];                     /* every .exe on the unit (the car app is in ROM: \Windows) */

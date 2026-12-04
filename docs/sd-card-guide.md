@@ -1,13 +1,17 @@
-# CE Probe v1.0 — SD card guide
+# Home + CE Probe — SD card guide
 
 For the HIZPO / Saiyeeka 7" Windows CE 6.0 head unit in the Toyota RAV4 (2006–2012).
-CE Probe explores the unit (hardware, drivers, files, UI images) and saves everything it finds
-to the SD card. It runs from the SD card only and does not flash or change the firmware.
+Two programs run from the SD card; neither flashes or changes the firmware:
+
+- **Home** (`GOCE.exe`): our own start screen, opened by the **NAVI** button. Tiles for
+  Navigation (Navit), Apps on the SD card, Stopwatch, Timer, CE Probe, Settings (themes) and Car UI.
+- **CE Probe** (`CEProbe.exe`): explores the unit (hardware, drivers, files, UI images) and saves
+  everything it finds to the SD card. Start it from Home's **CE Probe** tile.
 
 ## What you need
 
 - The unit's **GPS/nav SD card** (the slot the unit mounts as `\SDMMC`) and a computer with a card reader.
-- **`GOCE.exe`** from the repository's `release/` folder (about 95 KB).
+- **`GOCE.exe`** and **`CEProbe.exe`** from the repository's `release/` folder (or the SD zip).
 - Some free space on the card: 50 MB is enough for reports; image exports and app exports
   can need a few hundred MB.
 
@@ -15,27 +19,43 @@ to the SD card. It runs from the SD card only and does not flash or change the f
 
 1. Put the SD card in the computer. **Don't delete or move anything already on it**: the
    map and navigation files may live there.
-2. If the card already has a `GOCE.exe` in its root (for example the earlier Hello test app),
+2. If the card already has a `GOCE.exe` in its root (CE Probe or the Hello test app),
    rename it to `GOCE_old.exe` so you can go back to it.
-3. Copy the new **`GOCE.exe`** to the **root** of the card (not into a folder).
-   The name must be exactly `GOCE.exe`.
-4. Eject the card safely and put it back in the unit's GPS/nav slot.
+3. Copy **`GOCE.exe`** and **`CEProbe.exe`** to the **root** of the card (not into a folder).
+   The names must be exactly these.
+4. Optional: other Windows CE programs for ARM (Navit, games, ...) can go anywhere on the card;
+   Home's **Apps** tile finds them. Navit is found by its name (`navit.exe`).
+5. Eject the card safely and put it back in the unit's GPS/nav slot.
 
 ## 2. Start it in the car
 
 1. Turn the ignition on and wait until the car UI is fully started (about 30 s).
-2. Press **NAVI**. The unit starts `\SDMMC\GOCE.exe`, and CE Probe opens full-screen.
+2. Press **NAVI**. The unit starts `\SDMMC\GOCE.exe`, and **Home** opens full-screen.
 3. If NAVI opens something else, go to the unit's **Setup → Navigation (GPS) path** and select
    `\SDMMC\GOCE.exe`, then press NAVI again.
 
-At every start CE Probe writes a full system report to `\SDMMC\CEProbe\`, so even just
-starting it once and pressing **Exit** gives us useful data.
+## 2b. Home
+
+| Tile | What it does |
+|---|---|
+| **Navigation** | Starts Navit if it is on the card (any folder). Home steps aside; **NAVI** brings Home back. |
+| **Apps** | Every program (`.exe`) on the card; tap one to start it. **Search again** after copying new ones. |
+| **Stopwatch** | Start / Stop, Lap (last 6 laps shown), Reset. Keeps running in the background. |
+| **Timer** | 1–30 min presets, −1 / +1 min, Start / Pause. When it ends Home comes to the front, flashes and beeps; tap anywhere to stop it. |
+| **CE Probe** | Starts `CEProbe.exe` (section 3). |
+| **Settings** | Four colour themes, 24 / 12 hour clock, **Close Home**. Saved in `\SDMMC\Home\settings.txt`. |
+| **Car UI** | Steps aside for the car's own screens. The car app usually shows its NAVI screen again after ~2 s, so press the car's **HOME / MENU** key to reach radio, phone and setup. |
+
+Nothing along the top strip of the screen reacts to touch (the unit ignores the top 70 px), so
+every button is below it. Home writes a log to `\SDMMC\Home\log.txt`.
+
+Starting CE Probe: tap the **CE Probe** tile. At every start CE Probe writes a full system report to
+`\SDMMC\CEProbe\`, so even just starting it once and pressing **Exit** gives us useful data.
 
 ## 3. The screen
 
 The menu on the left switches pages; buttons along the bottom act on the current page.
-Tap a list row to open it. **Exit** (bottom of the menu) closes CE Probe and returns to the car UI.
-Pressing NAVI again while CE Probe is open (or hidden) brings its window back.
+Tap a list row to open it. **Exit** (bottom of the menu) closes CE Probe. Pressing NAVI brings **Home** back.
 
 | Page | What to do there |
 |---|---|
@@ -110,7 +130,8 @@ Don't turn the ignition off while the pack is running. The rest of RE tools (sin
 | Problem | Fix |
 |---|---|
 | NAVI shows the map program or nothing | Check the file is named `GOCE.exe`, is in the card root, and the nav path in Setup points to `\SDMMC\GOCE.exe`. |
-| CE Probe closes straight away / car UI comes back | Look at `\SDMMC\CEProbe\log.txt` on the computer and send it. |
+| CE Probe closes straight away / car UI comes back | Look at `\SDMMC\CEProbe\log.txt` (and `\SDMMC\Home\log.txt`) on the computer and send it. |
+| Home's CE Probe tile says CEProbe.exe is missing | Copy `CEProbe.exe` to the card root next to `GOCE.exe`. |
 | Log says output folder is NOT writable | The card is full or write-protected: check the lock switch, free some space. |
 | Screen looks frozen during Export | Big exports take minutes. Wait; the log line updates when it's done. |
 | Want the old app back | Delete `GOCE.exe`, rename `GOCE_old.exe` to `GOCE.exe`. |

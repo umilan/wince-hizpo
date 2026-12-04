@@ -12,10 +12,14 @@
 
 /* the device build puts entry() in .text.entry; wasm has no such section */
 #define section(x) annotate(x)
+#ifdef APP_HOME                                         /* the Home launcher instead of CE Probe */
+#include "../home/home.c"
+#else
 #include "base.h"
 #include "info.c"
 #include "jobs.c"
 #include "ui.c"
+#endif
 #undef section
 
 #define EXPORT(name) __attribute__((export_name(#name)))

@@ -333,7 +333,7 @@ const CEPreview = (() => {
   function topWins() {
     const l = carWins();
     if (app.exists) {
-      const me = { h: APP_HWND, cls: "CEProbeWnd", title: "CE Probe", pid: GOCE_PROC.pid, rc: [0, 0, W, H], vis: app.visible, style: 0x90000000, ex: 0x8 };
+      const me = { h: APP_HWND, cls: app.cls, title: app.title, pid: GOCE_PROC.pid, rc: [0, 0, W, H], vis: app.visible, style: 0x90000000, ex: 0x8 };
       if (app.visible) l.unshift(me); else l.push(me);
     }
     return l;
@@ -627,16 +627,17 @@ const CEPreview = (() => {
     CreateProcessW(papp, pcmd) {
       const p = wstr(papp) || wstr(pcmd);
       if (!lookup(p)) return fail(2);
-      if (shell.toast) shell.toast("Simulator: the unit would now start " + p + " (programs can't run in the preview)");
-      return fail(50);
+      if (shell.toast) shell.toast("Simulator: the unit would now start " + p + " (other programs can't run in the preview). Press NAVI to come back.");
+      return 1;
     },
     CreateWindowExW(ex, cls, title, style) {
       appCanvas = surface(W, H, S);
       windowDC = newDC(appCanvas, "window");
       app.exists = true; app.visible = (style & 0x10000000) !== 0;
+      app.cls = wstr(cls); app.title = wstr(title);
       return APP_HWND;
     },
-    FindWindowW(pcls) { return app.exists && wstr(pcls) === "CEProbeWnd" ? APP_HWND : 0; },
+    FindWindowW(pcls) { return app.exists && wstr(pcls) === app.cls ? APP_HWND : 0; },
     DestroyWindow(h) {
       if (h !== APP_HWND || !app.exists) return 0;
       post(0x0002, 0, 0);                                    // WM_DESTROY -> PostQuitMessage
@@ -736,7 +737,9 @@ const CEPreview = (() => {
 
   /* ================= app lifecycle & input ================= */
   async function launch() {
-    if (app.exists) { WIN.ShowWindow(APP_HWND, 5); return; }        // NAVI again: bring the window back
+    if (app.exists) {                                               // NAVI again: a second GOCE.exe asks the running one to come back
+      M.exports.sim_msg(0x8001, 0, 0); schedulePaint(); present(); return;
+    }
     const exe = lookup("\\SDMMC\\GOCE.exe");
     if (!exe) { car.say("NAVI: \\SDMMC\\GOCE.exe not found"); return; }
     handles.clear(); resetGdi(); screenDCh = 0;
@@ -889,6 +892,10 @@ const CEPreview = (() => {
     mkdirs("\\NandFlash\\Music");
     putFile("\\StaticStore\\boot.hv", junk(32768, "registry hive"));
     putFile("\\SDMMC\\GOCE.exe", goceBytes);
+    putFile("\\SDMMC\\CEProbe.exe", goceBytes);              // the SD card ships Home as GOCE.exe and CE Probe next to it
+    putFile("\\SDMMC\\ARCHIVE\\navit-wince-v0.5.8\\navit.exe", junk(2400000, "Navit for Windows CE (sample)"));
+    putFile("\\SDMMC\\Games\\Doom\\WinDoom.exe", junk(600000, "Doom port (sample)"));
+    putFile("\\SDMMC\\Games\\Solitaire.exe", junk(120000, "Solitaire (sample)"));
     putFile("\\SDMMC\\Navi\\readme.txt", "SAMPLE: the real nav SD card may have map files here. Never delete them.\r\n");
 
     const pngs = [

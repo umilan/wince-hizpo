@@ -1,0 +1,704 @@
+/*
+ * Home - our own start screen for the RAV4 head unit (Windows CE 6.0, MTK, 800x480).
+ * Shipped as \SDMMC\GOCE.exe, so the car's NAVI button opens it. Tiles: Navigation (Navit),
+ * Apps (every program on the SD card), Stopwatch, Timer, CE Probe, Settings (themes), Car UI.
+ *
+ * Built like CE Probe: freestanding C, clang armv4t + ld.lld + tools/build.py; it shares
+ * apps/ceprobe/base.h (runtime, strings, files, log) and the same static imports.
+ */
+#include "../ceprobe/base.h"
+
+#define VERSION L"v0.1"
+#define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
+#define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
+#define DT_C   0x8825      /* ... centred */
+#define DT_R   0x8826      /* ... right */
+#define HDR_H 72           /* the unit ignores touches above y = 70: header shows, never takes taps */
+#define BAR_H 72
+#define WM_COMEBACK 0x8001 /* WM_APP + 1: a second GOCE.exe (NAVI pressed again) asks us to show */
+
+static HANDLE g_hwnd;
+static volatile int g_job_running;                     /* the browser preview asks for it */
+static WCHAR g_exe[MAXP], g_root[MAXP], g_dir[MAXP];   /* our exe, its volume (\SDMMC), \SDMMC\Home */
+static int g_sw = 800, g_sh = 480;
+
+/* ---------------- themes ---------------- */
+typedef struct { const WCHAR *name; DWORD bg, panel, tile, tile2, accent, text, dim, on_accent; } Theme;
+static const Theme g_themes[] = {
+    { L"Midnight blue", RGBc(10, 16, 30),  RGBc(18, 28, 50),  RGBc(24, 40, 72),  RGBc(34, 56, 98),  RGBc(40, 150, 255), RGBc(235, 242, 255), RGBc(130, 150, 185), RGBc(255, 255, 255) },
+    { L"Graphite",      RGBc(18, 20, 24),  RGBc(28, 31, 38),  RGBc(40, 44, 54),  RGBc(56, 62, 76),  RGBc(255, 145, 30), RGBc(238, 240, 245), RGBc(145, 150, 162), RGBc(20, 20, 20) },
+    { L"Forest",        RGBc(10, 22, 18),  RGBc(16, 34, 28),  RGBc(22, 50, 40),  RGBc(32, 70, 56),  RGBc(80, 220, 140), RGBc(230, 245, 238), RGBc(130, 170, 150), RGBc(10, 30, 20) },
+    { L"Toyota red",    RGBc(22, 12, 14),  RGBc(36, 20, 24),  RGBc(54, 28, 34),  RGBc(76, 40, 48),  RGBc(235, 40, 50),  RGBc(248, 238, 240), RGBc(180, 140, 148), RGBc(255, 255, 255) },
+};
+#define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
+static int g_theme, g_clock24 = 1;
+static HANDLE b_bg, b_panel, b_tile, b_tile2, b_accent, b_text, b_dim, b_on;
+static HANDLE f_small, f_text, f_bold, f_title, f_clock, f_huge;
+#define T (&g_themes[g_theme])
+
+static void make_brushes(void) {
+    HANDLE *b[] = { &b_bg, &b_panel, &b_tile, &b_tile2, &b_accent, &b_text, &b_dim, &b_on };
+    DWORD c[] = { T->bg, T->panel, T->tile, T->tile2, T->accent, T->text, T->dim, T->on_accent };
+    for (int i = 0; i < 8; i++) { if (*b[i]) __imp_DeleteObject(*b[i]); *b[i] = __imp_CreateSolidBrush(c[i]); }
+}
+
+/* ---------------- settings (\SDMMC\Home\settings.txt, key=value) ---------------- */
+static int ini_int(const char *buf, const char *key, int def) {
+    for (const char *p = buf; *p; p++) {
+        if (p != buf && p[-1] != '\n') continue;
+        int i = 0;
+        while (key[i] && p[i] == key[i]) i++;
+        if (key[i] || p[i] != '=') continue;
+        int v = 0, any = 0;
+        for (p += i + 1; *p >= '0' && *p <= '9'; p++) { v = v * 10 + (*p - '0'); any = 1; }
+        return any ? v : def;
+    }
+    return def;
+}
+static void load_settings(void) {
+    WCHAR p[MAXP];
+    char buf[512];
+    DWORD got = 0;
+    HANDLE h;
+    path_join(p, g_dir, L"settings.txt");
+    h = fopen_r(p);
+    if (h == INVALID_HANDLE) return;
+    __imp_ReadFile(h, buf, sizeof buf - 1, &got, NULL);
+    __imp_CloseHandle(h);
+    buf[got] = 0;
+    g_theme = ini_int(buf, "theme", 0);
+    if (g_theme < 0 || g_theme >= NTHEME) g_theme = 0;
+    g_clock24 = ini_int(buf, "clock24", 1) != 0;
+}
+static void save_settings(void) {
+    WCHAR p[MAXP], t[80];
+    HANDLE h;
+    path_join(p, g_dir, L"settings.txt");
+    h = fopen_w(p, 0);
+    if (h == INVALID_HANDLE) { LOGERR(L"Saving settings"); return; }
+    __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\n", g_theme, g_clock24);
+    fput(h, t);
+    __imp_CloseHandle(h);
+}
+
+/* ---------------- programs on the SD card ---------------- */
+#define MAXAPP 120
+typedef struct { WCHAR path[MAXP]; WCHAR name[48]; } App;
+static App g_apps[MAXAPP];
+static int g_napp, g_scanned, g_navit = -1, g_ceprobe = -1, g_visits;
+static void scan_dir(const WCHAR *dir, int depth) {
+    WIN32_FIND_DATAW fd;
+    WCHAR pat[MAXP], p[MAXP];
+    HANDLE h;
+    path_join(pat, dir, L"*");
+    h = __imp_FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE) return;
+    do {
+        if (++g_visits > 6000 || g_napp >= MAXAPP) break;
+        if (fd.name[0] == '.') continue;
+        path_join(p, dir, fd.name);
+        if (fd.attr & 0x10) {
+            /* CE Probe's exports hold copies of the car's own programs: never offer those */
+            if (depth < 4 && !wieq(fd.name, L"CEProbe") && !wieq(fd.name, L"Home") && !wieq(fd.name, L"System Volume Information"))
+                scan_dir(p, depth + 1);
+        } else if (wieq(wext(fd.name), L"exe") && !wieq(p, g_exe)) {
+            App *a = &g_apps[g_napp++];
+            int n;
+            wcpy(a->path, p, MAXP);
+            wcpy(a->name, fd.name, 48);
+            n = wlen(a->name);
+            if (n > 4) a->name[n - 4] = 0;                 /* drop ".exe" */
+        }
+    } while (__imp_FindNextFileW(h, &fd));
+    __imp_FindClose(h);
+}
+static void scan_apps(void) {
+    int i, j;
+    g_napp = 0; g_visits = 0; g_navit = g_ceprobe = -1;
+    scan_dir(g_root[1] ? g_root : L"\\", 0);
+    for (i = 1; i < g_napp; i++)                          /* sort by name */
+        for (j = i; j > 0 && wicmp(g_apps[j - 1].name, g_apps[j].name) > 0; j--) { App t = g_apps[j]; g_apps[j] = g_apps[j - 1]; g_apps[j - 1] = t; }
+    for (i = 0; i < g_napp; i++) {
+        if (g_navit < 0 && whas_i(g_apps[i].name, L"navit")) g_navit = i;
+        if (g_ceprobe < 0 && wieq(g_apps[i].name, L"CEProbe")) g_ceprobe = i;
+    }
+    g_scanned = 1;
+    LOG(LV_INFO, L"Programs found on %s: %d (Navit: %s)", g_root, g_napp, g_navit >= 0 ? g_apps[g_navit].path : L"no");
+}
+
+/* ---------------- pages, buttons ---------------- */
+enum { PG_HOME, PG_APPS, PG_STOPWATCH, PG_TIMER, PG_SETTINGS };
+enum { A_NONE, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
+       A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
+       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP };
+typedef struct { RECT r; int id, arg; } Btn;
+static Btn g_btn[48];
+static int g_nbtn, g_page = PG_HOME, g_press = -1, g_scroll;
+static WCHAR g_banner[200];                            /* message line above the bar / on the home screen */
+static DWORD g_banner_until;
+static HANDLE g_backdc, g_backbmp;
+
+static void add_btn(int l, int t, int r, int b, int id, int arg) {
+    if (g_nbtn >= 48) return;
+    g_btn[g_nbtn].r.left = l; g_btn[g_nbtn].r.top = t; g_btn[g_nbtn].r.right = r; g_btn[g_nbtn].r.bottom = b;
+    g_btn[g_nbtn].id = id; g_btn[g_nbtn].arg = arg;
+    g_nbtn++;
+}
+static void say(const WCHAR *msg) { wcpy(g_banner, msg, 200); g_banner_until = __imp_GetTickCount() + 6000; LOG(LV_INFO, L"%s", msg); }
+static void redraw(void) { if (g_hwnd) __imp_InvalidateRect(g_hwnd, NULL, 0); }
+
+/* ---------------- drawing helpers ---------------- */
+static HANDLE mkfont(int h, int weight) {
+    LOGFONTW lf;
+    memset(&lf, 0, sizeof lf);
+    lf.height = -h; lf.weight = weight; lf.quality = 5;
+    wcpy(lf.face, L"Tahoma", 32);
+    return __imp_CreateFontIndirectW(&lf);
+}
+static void text(HANDLE dc, const WCHAR *s, int l, int t, int r, int b, HANDLE font, DWORD col, UINT fmt) {
+    RECT rc;
+    rc.left = l; rc.top = t; rc.right = r; rc.bottom = b;
+    __imp_SelectObject(dc, font);
+    __imp_SetTextColor(dc, col);
+    __imp_DrawTextW(dc, s, -1, &rc, fmt);
+}
+static void fill(HANDLE dc, int l, int t, int r, int b, HANDLE br) {
+    RECT rc;
+    rc.left = l; rc.top = t; rc.right = r; rc.bottom = b;
+    __imp_FillRect(dc, &rc, br);
+}
+static void rrect(HANDLE dc, int l, int t, int r, int b, HANDLE br, int rad) {
+    __imp_SelectObject(dc, br);
+    __imp_RoundRect(dc, l, t, r + 1, b + 1, rad, rad);
+}
+static void disc(HANDLE dc, int cx, int cy, int rad, HANDLE br) { rrect(dc, cx - rad, cy - rad, cx + rad, cy + rad, br, rad * 2); }
+static void ring(HANDLE dc, int cx, int cy, int rad, int w, HANDLE br, HANDLE inner) { disc(dc, cx, cy, rad, br); disc(dc, cx, cy, rad - w, inner); }
+static void trap(HANDLE dc, int cx, int y0, int h, int w0, int w1, HANDLE br) {  /* rows from half-width w0 to w1 */
+    for (int k = 0; k < h; k++) { int w = w0 + (w1 - w0) * k / (h > 1 ? h - 1 : 1); fill(dc, cx - w, y0 + k, cx + w + 1, y0 + k + 1, br); }
+}
+static void button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, int id, int arg, int primary) {
+    int pressed = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
+    add_btn(l, t, r, b, id, arg);
+    rrect(dc, l, t, r, b, pressed ? b_accent : primary ? b_accent : b_tile2, 14);
+    text(dc, label, l, t, r, b, f_bold, (pressed || primary) ? T->on_accent : T->text, DT_C);
+}
+
+/* icons: simple shapes (Tahoma has no symbol glyphs on the unit); ic = icon colour, bg = tile colour */
+static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
+    int i;
+    switch (id) {
+    case A_NAV:                                            /* map pin */
+        disc(dc, cx, cy - 10, 24, ic);
+        trap(dc, cx, cy + 4, 26, 17, 0, ic);
+        disc(dc, cx, cy - 10, 9, bg);
+        break;
+    case A_APPS:                                           /* 3x3 squares */
+        for (i = 0; i < 9; i++) rrect(dc, cx - 32 + (i % 3) * 23, cy - 32 + (i / 3) * 23, cx - 15 + (i % 3) * 23, cy - 15 + (i / 3) * 23, ic, 6);
+        break;
+    case A_STOPWATCH:
+        fill(dc, cx - 6, cy - 38, cx + 7, cy - 30, ic);
+        ring(dc, cx, cy + 4, 31, 6, ic, bg);
+        fill(dc, cx - 2, cy - 16, cx + 3, cy + 6, ic);
+        disc(dc, cx, cy + 4, 5, ic);
+        break;
+    case A_TIMER:                                          /* hourglass */
+        fill(dc, cx - 26, cy - 36, cx + 27, cy - 30, ic);
+        fill(dc, cx - 26, cy + 31, cx + 27, cy + 37, ic);
+        trap(dc, cx, cy - 30, 30, 21, 2, ic);
+        trap(dc, cx, cy + 1, 30, 2, 21, ic);
+        trap(dc, cx, cy - 25, 12, 14, 7, bg);
+        break;
+    case A_CEPROBE:                                        /* magnifier */
+        ring(dc, cx - 8, cy - 8, 24, 6, ic, bg);
+        for (i = 0; i < 18; i++) fill(dc, cx + 8 + i, cy + 8 + i, cx + 18 + i, cy + 18 + i, ic);
+        break;
+    case A_SETTINGS:                                       /* gear */
+        fill(dc, cx - 7, cy - 34, cx + 8, cy + 35, ic);
+        fill(dc, cx - 34, cy - 7, cx + 35, cy + 8, ic);
+        for (i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) disc(dc, cx + i * 20, cy + j * 20, 8, ic);
+        ring(dc, cx, cy, 26, 26, ic, ic);
+        disc(dc, cx, cy, 10, bg);
+        break;
+    case A_CAR:
+        rrect(dc, cx - 40, cy - 6, cx + 40, cy + 18, ic, 12);
+        trap(dc, cx, cy - 26, 21, 16, 28, ic);
+        fill(dc, cx - 13, cy - 21, cx - 2, cy - 7, bg);
+        fill(dc, cx + 3, cy - 21, cx + 14, cy - 7, bg);
+        disc(dc, cx - 22, cy + 19, 10, bg); disc(dc, cx - 22, cy + 19, 7, ic);
+        disc(dc, cx + 22, cy + 19, 10, bg); disc(dc, cx + 22, cy + 19, 7, ic);
+        break;
+    }
+}
+
+/* ---------------- stopwatch & timer state ---------------- */
+static int g_sw_run;
+static DWORD g_sw_t0, g_sw_acc, g_laps[60];
+static int g_nlap;
+static DWORD sw_ms(void) { return g_sw_acc + (g_sw_run ? __imp_GetTickCount() - g_sw_t0 : 0); }
+static void fmt_ms(WCHAR *o, DWORD ms, int tenths) {
+    DWORD s = ms / 1000, h = s / 3600;
+    if (h) __imp_wsprintfW(o, L"%u:%02u:%02u", h, (s / 60) % 60, s % 60);
+    else if (tenths) __imp_wsprintfW(o, L"%02u:%02u.%u", s / 60, s % 60, (ms / 100) % 10);
+    else __imp_wsprintfW(o, L"%02u:%02u", s / 60, s % 60);
+}
+static int g_tm_run, g_tm_alarm;
+static DWORD g_tm_set = 5 * 60, g_tm_end, g_tm_left = 5 * 60 * 1000, g_tm_alarm_t;
+static DWORD tm_left(void) {
+    DWORD now = __imp_GetTickCount();
+    if (!g_tm_run) return g_tm_left;
+    return (int)(g_tm_end - now) > 0 ? g_tm_end - now : 0;
+}
+
+/* alarm sound: three short beeps (waveOut, optional) */
+static short g_beep[22050];
+static DWORD beep_thread(void *arg) {
+    static const short q[8] = { 0, 8485, 12000, 8485, 0, -8485, -12000, -8485 };   /* 1378 Hz at 11025 Hz */
+    DWORD wfw[5], hdr[8];
+    BYTE *wf = (BYTE *)wfw;
+    HANDLE wo = NULL;
+    int i, t;
+    (void)arg;
+    if (!p_waveOutOpen) return 0;
+    for (i = 0; i < 22050; i++) g_beep[i] = ((i / 2205) & 1) || i >= 6 * 2205 ? 0 : q[i & 7];
+    memset(wf, 0, 20);
+    *(WORD *)wf = 1; *(WORD *)(wf + 2) = 1; *(DWORD *)(wf + 4) = 11025; *(DWORD *)(wf + 8) = 22050;
+    *(WORD *)(wf + 12) = 2; *(WORD *)(wf + 14) = 16;
+    if (p_waveOutOpen(&wo, 0xFFFFFFFFu, wf, 0, 0, 0)) return 0;
+    memset(hdr, 0, sizeof hdr);
+    hdr[0] = (DWORD)g_beep; hdr[1] = sizeof g_beep;
+    if (!p_waveOutPrepareHeader(wo, hdr, 32) && !p_waveOutWrite(wo, hdr, 32))
+        for (t = 0; !(hdr[4] & 1) && t < 60; t++) __imp_Sleep(50);
+    p_waveOutReset(wo);
+    p_waveOutUnprepareHeader(wo, hdr, 32);
+    p_waveOutClose(wo);
+    return 0;
+}
+
+/* ---------------- painting ---------------- */
+static void clock_text(WCHAR *o) {
+    SYSTEMTIME t;
+    __imp_GetLocalTime(&t);
+    if (g_clock24) __imp_wsprintfW(o, L"%d:%02d", t.hour, t.minute);
+    else __imp_wsprintfW(o, L"%d:%02d %s", t.hour % 12 ? t.hour % 12 : 12, t.minute, t.hour < 12 ? L"AM" : L"PM");
+}
+static void date_text(WCHAR *o) {
+    static const WCHAR *const dn[7] = { L"Sunday", L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday" };
+    static const WCHAR *const mn[12] = { L"January", L"February", L"March", L"April", L"May", L"June", L"July", L"August", L"September", L"October", L"November", L"December" };
+    SYSTEMTIME t;
+    __imp_GetLocalTime(&t);
+    if (t.year < 2020) { o[0] = 0; return; }            /* clock not set yet (starts at 2013-08-08 after power-on) */
+    __imp_wsprintfW(o, L"%s, %d %s", dn[t.dow % 7], t.day, mn[(t.month + 11) % 12]);
+}
+static void header(HANDLE dc, const WCHAR *title) {
+    WCHAR t[40], d[60];
+    fill(dc, 0, 0, g_sw, HDR_H, b_panel);
+    fill(dc, 0, HDR_H - 2, g_sw, HDR_H, b_tile);
+    clock_text(t);
+    if (title) {
+        text(dc, title, 24, 0, 520, HDR_H, f_title, T->text, DT_ONE);
+        text(dc, t, 520, 0, g_sw - 24, HDR_H, f_title, T->text, DT_R);
+    } else {                                           /* home: big clock left, date right */
+        date_text(d);
+        text(dc, t, 24, 0, 400, HDR_H, f_clock, T->text, DT_ONE);
+        text(dc, d, 400, 0, g_sw - 24, HDR_H, f_bold, T->dim, DT_R);
+    }
+}
+static int bar_y(void) { return g_sh - BAR_H + 8; }
+static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, int primary) {
+    int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, y = bar_y(), i;
+    for (i = 0; i < n; i++) button(dc, 12 + i * (w + gap), y, 12 + i * (w + gap) + w, g_sh - 8, labels[i], ids[i], 0, i == primary);
+}
+static void banner(HANDLE dc, int y) {
+    if (!g_banner[0] || (int)(__imp_GetTickCount() - g_banner_until) > 0) { g_banner[0] = 0; return; }
+    rrect(dc, 12, y, g_sw - 12, y + 44, b_tile2, 12);
+    text(dc, g_banner, 28, y, g_sw - 28, y + 44, f_text, T->text, DT_ONE);
+}
+
+static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *label, const WCHAR *sub) {
+    int pressed = g_press >= 0 && g_btn[g_press].id == id;
+    HANDLE bg = pressed ? b_accent : b_tile, ic = pressed ? b_on : b_accent;
+    add_btn(l, t, r, b, id, 0);
+    rrect(dc, l, t, r, b, bg, 22);
+    icon(dc, id, (l + r) / 2, t + (b - t) / 2 - 24, ic, bg);
+    text(dc, label, l + 6, b - 72, r - 6, b - 40, f_bold, pressed ? T->on_accent : T->text, DT_C);
+    if (sub && sub[0]) text(dc, sub, l + 6, b - 42, r - 6, b - 14, f_small, pressed ? T->on_accent : T->dim, DT_C);
+}
+static void paint_home(HANDLE dc) {
+    WCHAR s1[40], s2[40], s3[40];
+    int g = 12, top = HDR_H + 12, h = (g_sh - top - g - 12) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, w3 = (g_sw - 2 * g - 2 * g) / 3, i;
+    header(dc, NULL);
+    if (!g_scanned) wcpy(s1, L"looking...", 40);
+    else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
+    else wcpy(s1, L"not on SD card", 40);
+    __imp_wsprintfW(s2, L"%d on SD card", g_napp);
+    s3[0] = 0;
+    if (g_sw_run || g_sw_acc) fmt_ms(s3, sw_ms(), 0);
+    tile(dc, g, top, g + w4, top + h, A_NAV, L"Navigation", s1);
+    tile(dc, g + (w4 + g), top, g + (w4 + g) + w4, top + h, A_APPS, L"Apps", g_scanned ? s2 : L"");
+    tile(dc, g + 2 * (w4 + g), top, g + 2 * (w4 + g) + w4, top + h, A_STOPWATCH, L"Stopwatch", s3);
+    if (g_tm_run || g_tm_alarm) fmt_ms(s3, tm_left() + 999, 0); else s3[0] = 0;
+    tile(dc, g + 3 * (w4 + g), top, g_sw - g, top + h, A_TIMER, L"Timer", g_tm_alarm ? L"done!" : s3);
+    i = top + h + g;
+    tile(dc, g, i, g + w3, g_sh - 12, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
+    tile(dc, g + w3 + g, i, g + 2 * w3 + g, g_sh - 12, A_SETTINGS, L"Settings", T->name);
+    tile(dc, g + 2 * (w3 + g), i, g_sw - g, g_sh - 12, A_CAR, L"Car UI", L"radio, phone, setup");
+    banner(dc, g_sh - 60);
+}
+#define ROW_H 64
+static int apps_top(void) { return HDR_H + 8; }
+static int apps_rows(void) { return (bar_y() - 8 - apps_top()) / ROW_H; }
+static void paint_apps(HANDLE dc) {
+    static const WCHAR *const L3[] = { L"Home", L"Up", L"Down", L"Search again" };
+    static const int I3[] = { A_HOME, A_UP, A_DOWN, A_RESCAN };
+    int top = apps_top(), rows = apps_rows(), i;
+    WCHAR t[MAXP];
+    header(dc, L"Apps on the SD card");
+    if (!g_napp) text(dc, L"No programs (.exe) found on the SD card. Copy Windows CE programs for ARM onto it.", 24, top, g_sw - 24, top + ROW_H, f_text, T->dim, DT_ONE);
+    for (i = 0; i < rows && g_scroll + i < g_napp; i++) {
+        App *a = &g_apps[g_scroll + i];
+        int y = top + i * ROW_H, pressed = g_press >= 0 && g_btn[g_press].id == A_APP && g_btn[g_press].arg == g_scroll + i;
+        add_btn(12, y, g_sw - 12, y + ROW_H - 8, A_APP, g_scroll + i);
+        rrect(dc, 12, y, g_sw - 12, y + ROW_H - 8, pressed ? b_accent : b_tile, 14);
+        rrect(dc, 24, y + 10, 60, y + ROW_H - 18, b_accent, 8);
+        text(dc, a->name, 76, y, 420, y + ROW_H - 8, f_bold, pressed ? T->on_accent : T->text, DT_ONE);
+        wcpy(t, a->path, MAXP);
+        path_parent(t);
+        text(dc, t, 420, y, g_sw - 30, y + ROW_H - 8, f_small, pressed ? T->on_accent : T->dim, DT_R);
+    }
+    if (g_napp > rows) {
+        __imp_wsprintfW(t, L"%d-%d of %d", g_scroll + 1, g_scroll + i, g_napp);
+        text(dc, t, 520, 0, g_sw - 140, HDR_H, f_small, T->dim, DT_R);
+    }
+    bar(dc, 4, L3, I3, -1);
+}
+static void paint_stopwatch(HANDLE dc) {
+    static const WCHAR *const Lrun[] = { L"Home", L"Lap", L"Stop" }, *const Lstop[] = { L"Home", L"Reset", L"Start" };
+    static const int Irun[] = { A_HOME, A_SW_LAP, A_SW_GO }, Istop[] = { A_HOME, A_SW_RESET, A_SW_GO };
+    WCHAR t[40], l[60];
+    int i, n, y;
+    header(dc, L"Stopwatch");
+    fmt_ms(t, sw_ms(), 1);
+    text(dc, t, 0, HDR_H + 10, g_nlap ? 520 : g_sw, HDR_H + 230, f_huge, g_sw_run ? T->text : T->dim, DT_C);
+    if (g_nlap) {                                       /* last laps, newest first */
+        rrect(dc, 530, HDR_H + 16, g_sw - 16, bar_y() - 16, b_panel, 16);
+        n = g_nlap < 6 ? g_nlap : 6;
+        for (i = 0, y = HDR_H + 26; i < n; i++, y += 50) {
+            int k = g_nlap - 1 - i;
+            DWORD prev = k ? g_laps[k - 1] : 0;
+            fmt_ms(t, g_laps[k] - prev, 1);
+            __imp_wsprintfW(l, L"Lap %d", k + 1);
+            text(dc, l, 548, y, 640, y + 44, f_text, T->dim, DT_ONE);
+            text(dc, t, 640, y, g_sw - 32, y + 44, f_bold, T->text, DT_R);
+        }
+    }
+    bar(dc, 3, g_sw_run ? Lrun : Lstop, g_sw_run ? Irun : Istop, 2);
+}
+static void paint_timer(HANDLE dc) {
+    static const WCHAR *const Lgo[] = { L"Home", L"Reset", L"Start" }, *const Lrun[] = { L"Home", L"Reset", L"Pause" }, *const Lok[] = { L"Home", L"Reset", L"OK" };
+    static const int I[] = { A_HOME, A_TM_RESET, A_TM_GO };
+    static const int pre[6] = { 1, 3, 5, 10, 15, 30 };
+    WCHAR t[40];
+    int i, w = (g_sw - 24 - 5 * 12) / 6, y = HDR_H + 228;
+    DWORD left = tm_left();
+    int flash = g_tm_alarm && ((__imp_GetTickCount() - g_tm_alarm_t) / 500) % 2 == 0;
+    header(dc, L"Timer");
+    if (flash) fill(dc, 0, HDR_H, g_sw, bar_y() - 8, b_accent);
+    fmt_ms(t, (left + 999) / 1000 * 1000, 0);
+    if (!g_tm_run && !g_tm_alarm) {
+        button(dc, 40, HDR_H + 70, 130, HDR_H + 160, L"-1", A_TM_MINUS, 0, 0);
+        button(dc, g_sw - 130, HDR_H + 70, g_sw - 40, HDR_H + 160, L"+1", A_TM_PLUS, 0, 0);
+    }
+    text(dc, g_tm_alarm ? L"Time is up" : t, 140, HDR_H + 10, g_sw - 140, HDR_H + 220, g_tm_alarm ? f_title : f_huge, flash ? T->on_accent : T->text, DT_C);
+    if (!g_tm_run && !g_tm_alarm)
+        for (i = 0; i < 6; i++) {
+            __imp_wsprintfW(t, L"%d min", pre[i]);
+            button(dc, 12 + i * (w + 12), y, 12 + i * (w + 12) + w, y + 60, t, A_TM_PRESET, pre[i], g_tm_set == (DWORD)pre[i] * 60);
+        }
+    bar(dc, 3, g_tm_alarm ? Lok : g_tm_run ? Lrun : Lgo, I, 2);
+}
+static void paint_settings(HANDLE dc) {
+    static const WCHAR *const L2[] = { L"Home", L"Close Home" };
+    static const int I2[] = { A_HOME, A_CLOSE };
+    WCHAR t[300];
+    int i, y = HDR_H + 16, w = (g_sw - 24 - 3 * 12) / 4;
+    header(dc, L"Settings");
+    text(dc, L"Theme", 24, y, 300, y + 34, f_bold, T->text, DT_ONE);
+    y += 40;
+    for (i = 0; i < NTHEME; i++) {
+        const Theme *th = &g_themes[i];
+        HANDLE b1 = __imp_CreateSolidBrush(th->tile), b2 = __imp_CreateSolidBrush(th->accent), b3 = __imp_CreateSolidBrush(th->bg);
+        int l = 12 + i * (w + 12);
+        add_btn(l, y, l + w, y + 96, A_THEME, i);
+        rrect(dc, l, y, l + w, y + 96, i == g_theme ? b_accent : b_tile2, 16);
+        rrect(dc, l + 5, y + 5, l + w - 5, y + 91, b3, 12);
+        rrect(dc, l + 14, y + 14, l + 54, y + 50, b1, 8);
+        disc(dc, l + 34, y + 32, 9, b2);
+        text(dc, th->name, l + 60, y + 6, l + w - 8, y + 58, f_small, th->text, DT_ONE);
+        fill(dc, l + 14, y + 62, l + w - 14, y + 70, b2);
+        __imp_DeleteObject(b1); __imp_DeleteObject(b2); __imp_DeleteObject(b3);
+    }
+    y += 112;
+    text(dc, L"Clock", 24, y, 300, y + 54, f_bold, T->text, DT_ONE);
+    button(dc, 300, y, 470, y + 54, L"24 hours", A_CLOCK, 1, g_clock24);
+    button(dc, 482, y, 652, y + 54, L"12 hours", A_CLOCK, 0, !g_clock24);
+    y += 70;
+    __imp_wsprintfW(t, L"Home %s  -  settings and log in %s", VERSION, g_dir);
+    text(dc, t, 24, y, g_sw - 24, y + 30, f_small, T->dim, DT_ONE);
+    banner(dc, bar_y() - 56);
+    bar(dc, 2, L2, I2, -1);
+}
+static void paint(HANDLE dc) {
+    g_nbtn = 0;
+    __imp_SelectObject(dc, __imp_GetStockObject(8));    /* NULL_PEN: shapes without outlines */
+    fill(dc, 0, 0, g_sw, g_sh, b_bg);
+    switch (g_page) {
+    case PG_APPS: paint_apps(dc); break;
+    case PG_STOPWATCH: paint_stopwatch(dc); break;
+    case PG_TIMER: paint_timer(dc); break;
+    case PG_SETTINGS: paint_settings(dc); break;
+    default: paint_home(dc); break;
+    }
+    if (g_page != PG_TIMER && g_page != PG_SETTINGS && g_page != PG_HOME) banner(dc, bar_y() - 56);
+}
+static void on_paint(HANDLE hwnd) {
+    PAINTSTRUCT ps;
+    HANDLE dc = __imp_BeginPaint(hwnd, &ps);
+    if (!g_backdc) {
+        g_backdc = __imp_CreateCompatibleDC(dc);
+        g_backbmp = __imp_CreateCompatibleBitmap(dc, g_sw, g_sh);
+        if (g_backdc && g_backbmp) __imp_SelectObject(g_backdc, g_backbmp);
+        else { if (g_backdc) __imp_DeleteDC(g_backdc); g_backdc = NULL; }
+    }
+    if (g_backdc) {
+        __imp_SetBkMode(g_backdc, 1);
+        paint(g_backdc);
+        __imp_BitBlt(dc, 0, 0, g_sw, g_sh, g_backdc, 0, 0, 0x00CC0020);
+    } else { __imp_SetBkMode(dc, 1); paint(dc); }
+    __imp_EndPaint(hwnd, &ps);
+}
+
+/* ---------------- showing / hiding ---------------- */
+static DWORD g_hidden_at, g_away_until;                 /* when we hid; ignore NAVI re-launches until (programs) */
+static int g_away_for_car;
+static void show_again(void) {
+    __imp_ShowWindow(g_hwnd, 5);
+    if (p_SetWindowPos) p_SetWindowPos(g_hwnd, (HANDLE)-1, 0, 0, 0, 0, 0x43 /* NOMOVE|NOSIZE|SHOWWINDOW */);
+    __imp_SetForegroundWindow(g_hwnd);
+    redraw();
+}
+static void hide(int for_car, DWORD keep_hidden_ms) {
+    g_hidden_at = __imp_GetTickCount();
+    g_away_until = g_hidden_at + keep_hidden_ms;
+    g_away_for_car = for_car;
+    __imp_ShowWindow(g_hwnd, 0);
+}
+static void launch(int i) {
+    PROCESS_INFORMATION pi;
+    if (i < 0 || i >= g_napp) return;
+    memset(&pi, 0, sizeof pi);
+    if (!__imp_CreateProcessW(g_apps[i].path, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
+        WCHAR t[200];
+        __imp_wsprintfW(t, L"Could not start %s (error %u)", g_apps[i].name, __imp_GetLastError());
+        say(t);
+        return;
+    }
+    if (pi.hThread) __imp_CloseHandle(pi.hThread);
+    if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
+    LOG(LV_OK, L"Started %s", g_apps[i].path);
+    hide(0, 8000);                                     /* the car app may re-launch us right away: stay away for 8 s */
+}
+
+/* ---------------- actions ---------------- */
+static void action(int id, int arg) {
+    DWORD now = __imp_GetTickCount();
+    switch (id) {
+    case A_HOME: g_page = PG_HOME; break;
+    case A_NAV:
+        if (g_navit >= 0) launch(g_navit);
+        else say(L"No Navit found on the SD card. Unpack navit for Windows CE onto the card (any folder).");
+        break;
+    case A_APPS: g_page = PG_APPS; g_scroll = 0; break;
+    case A_STOPWATCH: g_page = PG_STOPWATCH; break;
+    case A_TIMER: g_page = PG_TIMER; break;
+    case A_SETTINGS: g_page = PG_SETTINGS; break;
+    case A_CEPROBE:
+        if (g_ceprobe >= 0) launch(g_ceprobe);
+        else say(L"CEProbe.exe is not on the SD card: copy it next to GOCE.exe.");
+        break;
+    case A_CAR:
+        LOG(LV_INFO, L"Car UI: hiding");
+        hide(1, 0);
+        return;
+    case A_APP: launch(arg); break;
+    case A_UP: g_scroll -= apps_rows(); if (g_scroll < 0) g_scroll = 0; break;
+    case A_DOWN: if (g_scroll + apps_rows() < g_napp) g_scroll += apps_rows(); break;
+    case A_RESCAN: scan_apps(); g_scroll = 0; break;
+    case A_SW_GO:
+        if (g_sw_run) { g_sw_acc += now - g_sw_t0; g_sw_run = 0; }
+        else { g_sw_t0 = now; g_sw_run = 1; }
+        break;
+    case A_SW_LAP: if (g_sw_run && g_nlap < 60) g_laps[g_nlap++] = sw_ms(); break;
+    case A_SW_RESET: g_sw_run = 0; g_sw_acc = 0; g_nlap = 0; break;
+    case A_TM_PRESET: g_tm_set = (DWORD)arg * 60; g_tm_left = g_tm_set * 1000; break;
+    case A_TM_MINUS: if (g_tm_set > 60) g_tm_set -= 60; g_tm_left = g_tm_set * 1000; break;
+    case A_TM_PLUS: if (g_tm_set < 180 * 60) g_tm_set += 60; g_tm_left = g_tm_set * 1000; break;
+    case A_TM_GO:
+        if (g_tm_alarm) { g_tm_alarm = 0; g_tm_left = g_tm_set * 1000; }
+        else if (g_tm_run) { g_tm_left = tm_left(); g_tm_run = 0; }
+        else { if (!g_tm_left) g_tm_left = g_tm_set * 1000; g_tm_end = now + g_tm_left; g_tm_run = 1; }
+        break;
+    case A_TM_RESET: g_tm_run = g_tm_alarm = 0; g_tm_left = g_tm_set * 1000; break;
+    case A_THEME: g_theme = arg; make_brushes(); save_settings(); LOG(LV_INFO, L"Theme: %s", T->name); break;
+    case A_CLOCK: g_clock24 = arg; save_settings(); break;
+    case A_CLOSE: LOG(LV_INFO, L"Home closed"); __imp_DestroyWindow(g_hwnd); return;
+    }
+    redraw();
+}
+static int hit(int x, int y) {
+    for (int i = g_nbtn - 1; i >= 0; i--)
+        if (x >= g_btn[i].r.left && x < g_btn[i].r.right && y >= g_btn[i].r.top && y < g_btn[i].r.bottom) return i;
+    return -1;
+}
+
+/* ---------------- window procedure ---------------- */
+static int g_down_y, g_down_scroll, g_dragged;
+static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    int x = (short)(lp & 0xFFFF), y = (short)((unsigned)lp >> 16);
+    switch (msg) {
+    case 0x0014: return 1;                                 /* WM_ERASEBKGND */
+    case 0x000F: on_paint(hwnd); return 0;                 /* WM_PAINT */
+    case 0x0201:                                           /* WM_LBUTTONDOWN */
+        __imp_SetCapture(hwnd);
+        g_down_y = y; g_down_scroll = g_scroll; g_dragged = 0;
+        if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
+        g_press = y >= HDR_H ? hit(x, y) : -1;
+        redraw();
+        return 0;
+    case 0x0200:                                           /* WM_MOUSEMOVE: drag the app list */
+        if ((wp & 1) && g_page == PG_APPS && g_down_y < bar_y()) {
+            int dy = y - g_down_y, s;
+            if (dy > 20 || dy < -20) { g_dragged = 1; g_press = -1; }
+            if (g_dragged) {
+                s = g_down_scroll - dy / ROW_H;
+                if (s > g_napp - apps_rows()) s = g_napp - apps_rows();
+                if (s < 0) s = 0;
+                if (s != g_scroll) { g_scroll = s; redraw(); }
+            }
+        }
+        return 0;
+    case 0x0202: {                                         /* WM_LBUTTONUP */
+        int i = g_press;
+        __imp_ReleaseCapture();
+        g_press = -1;
+        if (i >= 0 && !g_dragged && hit(x, y) == i && y >= HDR_H) action(g_btn[i].id, g_btn[i].arg);
+        else redraw();
+        return 0;
+    }
+    case WM_COMEBACK: {                                    /* NAVI pressed again, or the car app re-launched us */
+        DWORD now = __imp_GetTickCount();
+        if ((int)(g_away_until - now) > 0) return 0;     /* just started a program: let it have the screen */
+        if (g_away_for_car && now - g_hidden_at < 5000)
+            say(L"To reach the car screens, press the car's HOME or MENU key.");
+        g_away_for_car = 0;
+        show_again();
+        return 0;
+    }
+    case 0x0113:                                           /* WM_TIMER */
+        if (wp == 1) {
+            DWORD now = __imp_GetTickCount();
+            static DWORD last_min = 99;
+            SYSTEMTIME st;
+            if ((int)(g_away_until - now) > 0 && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) __imp_ShowWindow(g_hwnd, 0);
+            if (g_tm_run && !tm_left()) {                  /* timer done: come to the front, flash, beep */
+                g_tm_run = 0; g_tm_alarm = 1; g_tm_left = 0; g_tm_alarm_t = now;
+                g_page = PG_TIMER;
+                LOG(LV_OK, L"Timer: %u min done", g_tm_set / 60);
+                show_again();
+                __imp_CreateThread(NULL, 0, beep_thread, NULL, 0, NULL);
+            }
+            if (g_tm_alarm && now - g_tm_alarm_t > 60000) g_tm_alarm = 0;
+            __imp_GetLocalTime(&st);
+            if (g_sw_run || g_tm_run || g_tm_alarm || g_banner[0] || st.minute != last_min) redraw();
+            last_min = st.minute;
+        } else if (wp == 2) {                               /* startup work after the first paint */
+            __imp_KillTimer(hwnd, 2);
+            scan_apps();
+            redraw();
+        }
+        return 0;
+    case 0x0002:                                           /* WM_DESTROY */
+        g_hwnd = NULL;
+        __imp_PostQuitMessage(0);
+        return 0;
+    }
+    return __imp_DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+/* ---------------- startup ---------------- */
+__attribute__((section(".text.entry")))
+int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
+    WNDCLASSW wc;
+    MSG m;
+    HANDLE inst, other;
+    WCHAR p[MAXP];
+    int i;
+    (void)hPrev; (void)show; (void)cmdline;
+
+    __imp_InitializeCriticalSection(g_cs);
+    __imp_InitializeCriticalSection(g_gencs);
+    resolve_apis();
+    other = __imp_FindWindowW(L"CarHomeWnd", NULL);
+    if (other) {                                           /* already running (maybe hidden): ask it to come back */
+        if (p_PostMessageW && p_PostMessageW(other, WM_COMEBACK, 0, 0)) return 0;
+        __imp_ShowWindow(other, 5);
+        __imp_SetForegroundWindow(other);
+        return 0;
+    }
+    inst = __imp_GetModuleHandleW(NULL);
+    if (!inst) inst = hInst;
+    __imp_GetModuleFileNameW(inst, g_exe, MAXP);
+    g_root[0] = '\\';                                      /* the volume we run from, e.g. \SDMMC */
+    for (i = 1; g_exe[i] && g_exe[i] != '\\' && i < MAXP - 1; i++) g_root[i] = g_exe[i];
+    g_root[i] = 0;
+    if (!g_exe[i]) wcpy(g_root, L"\\", MAXP);
+    path_join(g_dir, g_root, L"Home");
+    wcpy(g_outdir, g_dir, MAXP);
+    make_dirs(g_dir);
+    path_join(p, g_dir, L"log.txt");
+    g_logf = fopen_w(p, 1);
+    LOG(LV_INFO, L"===== Home %s started from %s", VERSION, g_exe);
+    load_settings();
+
+    g_sw = __imp_GetSystemMetrics(0);
+    g_sh = __imp_GetSystemMetrics(1);
+    if (g_sw < 320) g_sw = 800;
+    if (g_sh < 240) g_sh = 480;
+    f_small = mkfont(17, 400);
+    f_text = mkfont(21, 400);
+    f_bold = mkfont(22, 700);
+    f_title = mkfont(28, 700);
+    f_clock = mkfont(46, 700);
+    f_huge = mkfont(118, 700);
+    make_brushes();
+
+    memset(&wc, 0, sizeof wc);
+    wc.lpfnWndProc = wndproc;
+    wc.hInstance = inst;
+    wc.lpszClassName = L"CarHomeWnd";
+    __imp_RegisterClassW(&wc);
+    g_hwnd = __imp_CreateWindowExW(0x8 /*TOPMOST*/, L"CarHomeWnd", L"Home", 0x90000000u /*POPUP|VISIBLE*/,
+                                   0, 0, g_sw, g_sh, NULL, NULL, inst, NULL);
+    if (!g_hwnd) { LOGERR(L"CreateWindow"); return 1; }
+    __imp_ShowWindow(g_hwnd, 5);
+    __imp_UpdateWindow(g_hwnd);
+    __imp_SetForegroundWindow(g_hwnd);
+    __imp_SetTimer(g_hwnd, 1, 100, NULL);
+    __imp_SetTimer(g_hwnd, 2, 50, NULL);
+
+    while (__imp_GetMessageW(&m, NULL, 0, 0) > 0) {
+        __imp_TranslateMessage(&m);
+        __imp_DispatchMessageW(&m);
+    }
+    if (g_logf != INVALID_HANDLE) __imp_CloseHandle(g_logf);
+    return 0;
+}

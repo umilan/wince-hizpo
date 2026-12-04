@@ -25,24 +25,24 @@ its interfaces.
 | Music player: BT media + now-playing | **needs RE** | A2DP/AVRCP run in `BtServer.exe` / BlueCastle stack; we'd need its interface |
 | Music player: switch radio / BT / CD / SD in one app | **needs RE** | radio tuner is not a CE driver (switched through the MCU, YC801) |
 | Video input preview (keep music playing) | **needs RE** | `TVD1:` (`tvd_drv.dll`) answers; source switching likely via the MCU. Needs the owner's OK before sending anything |
-| Navigation on OpenStreetMap, "take me home" | **doable** | GPS NMEA on COM1/COM2 @ 4800 confirmed. Navit for WinCE already on the SD (`\SDMMC\ARCHIVE\navit-wince-v0.5.8`); launcher button can start it with a home destination |
+| Navigation on OpenStreetMap, "take me home" | **doable** | GPS NMEA on COM1/COM2 @ 4800 confirmed. Navit for WinCE already on the SD (`\SDMMC\ARCHIVE\navit-wince-v0.5.8`); Home's Navigation tile starts it ("take me home" destination: next) |
 | Navigation: data from BT / phone | **unknown** | needs a BT data link (SPP/PAN) from the phone |
 | OBD2 data | **doable if** a BT ELM327 adapter pairs as a serial port | depends on the BlueCastle stack exposing SPP as a COM port |
 | Tyre pressure | **unknown** | depends on which TPMS receiver (USB / serial / BT) |
 | HW buttons (knob, next/prev) for own functions | **unknown** | Guide step 4 (keys test) answers it: keys that reach our window can be mapped; MCU-only keys need RE. Drivers: `adckey.dll`, `knob.dll` |
 | Updater: new app from the repo link | **doable, with a catch** | needs a network (BT tethering or Wi-Fi). CE 6 `wininet` can't do modern TLS (GitHub needs TLS 1.2): download via a plain-HTTP mirror or our own small server |
 | Web browser + own bookmarks (FTP sync) | **doable, limited** | Opera is registered (`HKLM\Software\Opera`), IE components (`shdocvw`) present; old TLS limits modern sites |
-| Launcher of other apps | **doable** | runs any CE 6 ARM exe from the SD (full paths; `CreateProcess`) |
+| Launcher of other apps | **ready** (Home v0.1, needs a device run) | Home's Apps tile lists every `.exe` on the SD card and starts it; Home steps aside for 8 s so the car app's NAVI re-launch doesn't cover it |
 | Which apps can go on the SD | — | Windows CE 5/6 programs for ARM (ARMV4/ARMV4I), GUI subsystem 9; not Windows Mobile-only or x86/MIPS builds; .NET CF apps only if the runtime is installed (not seen yet) |
 | Solitaire, Doom | **doable** | existing CE ARM ports run from the launcher |
-| Own small apps: stopwatch, timer | **doable** | same toolchain as CE Probe |
+| Own small apps: stopwatch, timer | **ready** (Home v0.1) | Stopwatch with laps; timer with presets, comes to the front + flashes + beeps when done |
 | Settings: HW button mapping (panel + steering wheel) | depends on the keys test | see HW buttons |
-| Settings: own themes, button placement, navigation, backgrounds | **doable** for our own apps | themes for our launcher/pages; the original car UI stays as it is (ROM) |
+| Settings: own themes, button placement, navigation, backgrounds | **started**: 4 colour themes + 12/24 h clock in Home | themes for our launcher/pages; the original car UI stays as it is (ROM) |
 
 ## Suggested order
 
-1. Next car run (Guide page): Full RE pack with `MTK_v1.exe` + file list, touch edge, keys test.
-2. Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.
+1. ~~Next car run (Guide page): Full RE pack with `MTK_v1.exe` + file list, touch edge, keys test.~~ done (2nd run)
+2. ~~Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.~~ **Home v0.1** (`apps/home`), waiting for its first device run.
 3. Mic level meter, SD music player, two-pane file manager.
 4. Button mapping (if keys reach us), then network: BT tethering → updater, browser.
 5. RE track: `BtServer.exe` (now playing), MCU protocol (radio / sources / video), only with the owner's OK.

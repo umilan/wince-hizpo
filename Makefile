@@ -12,13 +12,19 @@ BUILD := CLANG="$(CLANG)" LLD="$(LLD)" $(PY) tools/build.py
 
 CEPROBE_SRC := $(wildcard apps/ceprobe/*.c apps/ceprobe/*.h)
 HELLO_SRC   := $(wildcard apps/hello/*.c apps/hello/*.h)
+HOME_SRC    := $(wildcard apps/home/*.c) apps/ceprobe/base.h apps/ceprobe/imports.h
 
 .PHONY: all test package preview release clean
 
-all: dist/GOCE.exe dist/Hello.exe
+all: dist/GOCE.exe dist/CEProbe.exe dist/Hello.exe
 
-# CE Probe is shipped as GOCE.exe: the head unit's NAVI button starts \SDMMC\GOCE.exe
-dist/GOCE.exe: $(CEPROBE_SRC) tools/build.py
+# The head unit's NAVI button starts \SDMMC\GOCE.exe: that is Home (our launcher);
+# CE Probe sits next to it as CEProbe.exe and is started from Home's CE Probe tile.
+dist/GOCE.exe: $(HOME_SRC) tools/build.py
+	@mkdir -p dist
+	$(BUILD) apps/home/home.c $@
+
+dist/CEProbe.exe: $(CEPROBE_SRC) tools/build.py
 	@mkdir -p dist
 	$(BUILD) apps/ceprobe/ceprobe.c $@
 
@@ -26,36 +32,41 @@ dist/Hello.exe: $(HELLO_SRC) tools/build.py
 	@mkdir -p dist
 	$(BUILD) apps/hello/hello.c $@
 
-test: dist/GOCE.exe
+test: dist/CEProbe.exe
 	@mkdir -p build/host build/fixtures
 	$(PY) tests/host/gen_stubs.py apps/ceprobe/imports.h build/host/stubs.inc
 	$(PY) tests/host/make_fixtures.py build/fixtures
-	cp dist/GOCE.exe build/fixtures/GOCE.exe
+	cp dist/CEProbe.exe build/fixtures/GOCE.exe
 	$(CC_HOST) -O1 -fshort-wchar -w -Iapps/ceprobe -Ibuild/host tests/host/harness.c -o build/host/harness
 	CEROOT=$(CURDIR)/build/fixtures build/host/harness
 	$(PY) tests/host/test_osdpack.py
 
-package: dist/GOCE.exe
+package: dist/GOCE.exe dist/CEProbe.exe
 	@rm -rf build/pkg && mkdir -p build/pkg
 	cp dist/GOCE.exe build/pkg/GOCE.exe
+	cp dist/CEProbe.exe build/pkg/CEProbe.exe
 	cp docs/sd-card-guide.md build/pkg/README.md
 	cd build/pkg && zip -qr ../../dist/CEProbe-sdcard.zip .
-	@echo "dist/CEProbe-sdcard.zip: copy GOCE.exe to the SD card root"
+	@echo "dist/CEProbe-sdcard.zip: copy GOCE.exe and CEProbe.exe to the SD card root"
 
 # Browser preview: CE Probe compiled to WebAssembly + simulated head unit, one self-contained HTML file
 WASMLD ?= wasm-ld
-preview: dist/preview.html
-dist/preview.html: dist/GOCE.exe $(CEPROBE_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
-	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/GOCE.exe
+preview: dist/preview.html dist/home-preview.html
+dist/preview.html: dist/CEProbe.exe $(CEPROBE_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
+	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/CEProbe.exe
+dist/home-preview.html: dist/GOCE.exe $(HOME_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
+	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/GOCE.exe home
 
 # release/ is committed: the SD-card exe, the zip and the instructions PDF (needs: pip3 install markdown, Chrome)
-release: dist/GOCE.exe package dist/preview.html
+release: dist/GOCE.exe dist/CEProbe.exe package dist/preview.html dist/home-preview.html
 	@mkdir -p release
 	cp dist/preview.html release/preview.html
+	cp dist/home-preview.html release/home-preview.html
 	cp dist/GOCE.exe release/GOCE.exe
+	cp dist/CEProbe.exe release/CEProbe.exe
 	cp dist/CEProbe-sdcard.zip release/CEProbe-sdcard.zip
 	$(PY) tools/make_pdf.py docs/sd-card-guide.md release/CEProbe-instructions.pdf
-	cd release && sha256sum GOCE.exe CEProbe-sdcard.zip > SHA256SUMS 2>/dev/null || shasum -a 256 GOCE.exe CEProbe-sdcard.zip > SHA256SUMS
+	cd release && sha256sum GOCE.exe CEProbe.exe CEProbe-sdcard.zip > SHA256SUMS 2>/dev/null || shasum -a 256 GOCE.exe CEProbe.exe CEProbe-sdcard.zip > SHA256SUMS
 
 clean:
 	rm -rf build dist

@@ -16,9 +16,11 @@ Ready-made files are in [`release/`](release/):
 
 | File | What |
 |---|---|
-| [`GOCE.exe`](release/GOCE.exe) | CE Probe: copy to the **root** of the SD card, press **NAVI** |
+| [`GOCE.exe`](release/GOCE.exe) | **Home** (our launcher): copy to the **root** of the SD card, press **NAVI** |
+| [`CEProbe.exe`](release/CEProbe.exe) | CE Probe: copy next to `GOCE.exe`; started from Home's CE Probe tile |
 | [`CEProbe-instructions.pdf`](release/CEProbe-instructions.pdf) | step-by-step guide (source: [docs/sd-card-guide.md](docs/sd-card-guide.md)) |
-| [`CEProbe-sdcard.zip`](release/CEProbe-sdcard.zip) | `GOCE.exe` + guide as one download |
+| [`CEProbe-sdcard.zip`](release/CEProbe-sdcard.zip) | `GOCE.exe` + `CEProbe.exe` + guide as one download |
+| [`home-preview.html`](release/home-preview.html) | **browser preview** of Home on a simulated unit |
 | [`preview.html`](release/preview.html) | **browser preview**: CE Probe running on a simulated unit, see [docs/preview.md](docs/preview.md) |
 | [`SHA256SUMS`](release/SHA256SUMS) | checksums |
 
@@ -26,7 +28,8 @@ Ready-made files are in [`release/`](release/):
 
 | Path | What it is |
 |---|---|
-| `apps/ceprobe/` | **CE Probe**: touch app for exploring the unit (system report, I/O detection, tests, file browser with preview/copy/replace, UI image crawler, RE tools, event log). Ships as `GOCE.exe`. |
+| `apps/home/` | **Home**: our start screen (Navigation, Apps, Stopwatch, Timer, CE Probe, themes). Ships as `GOCE.exe`, so NAVI opens it. |
+| `apps/ceprobe/` | **CE Probe**: touch app for exploring the unit (system report, I/O detection, tests, file browser with preview/copy/replace, UI image crawler, RE tools, event log). Ships as `CEProbe.exe`. |
 | `apps/hello/` | Minimal template app (the first program that ran on the unit). Copy it to start a new app. |
 | `tools/build.py` | Builds Windows CE ARM `.exe` files with plain clang + lld, with no CE SDK or Visual Studio. |
 | `preview/` | Browser preview: CE Probe compiled to WebAssembly + a simulated head unit (`make preview`). |
@@ -45,13 +48,13 @@ make test CLANG=$(brew --prefix llvm)/bin/clang LLD=$(brew --prefix lld)/bin/ld.
 ```
 
 On Linux with `clang` and `lld` installed, `make` and `make test` work as is.
-Output: `dist/GOCE.exe` (CE Probe) and `dist/Hello.exe`.
+Output: `dist/GOCE.exe` (Home), `dist/CEProbe.exe` (CE Probe) and `dist/Hello.exe`.
 `make release` refreshes `release/` (also needs `pip3 install markdown` and Chrome/Chromium).
 
 ## Run on the head unit
 
-1. Copy `dist/GOCE.exe` to the root of the SD card.
-2. Insert the card and press **NAVI**: the unit starts `\SDMMC\GOCE.exe`.
+1. Copy `dist/GOCE.exe` and `dist/CEProbe.exe` to the root of the SD card.
+2. Insert the card and press **NAVI**: the unit starts `\SDMMC\GOCE.exe` (Home); its CE Probe tile starts CE Probe.
 3. CE Probe writes everything to `\SDMMC\CEProbe\` (report, log, exports, screenshots).
    Bring that folder back to the Mac for analysis; keep dumps in `device-dumps/` (git-ignored).
 
