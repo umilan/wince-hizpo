@@ -46,6 +46,7 @@ package: dist/GOCE.exe dist/CEProbe.exe
 	cp dist/GOCE.exe build/pkg/GOCE.exe
 	cp dist/CEProbe.exe build/pkg/CEProbe.exe
 	cp docs/sd-card-guide.md build/pkg/README.md
+	cp -r sdcard/. build/pkg/
 	cd build/pkg && zip -qr ../../dist/CEProbe-sdcard.zip .
 	@echo "dist/CEProbe-sdcard.zip: copy GOCE.exe and CEProbe.exe to the SD card root"
 

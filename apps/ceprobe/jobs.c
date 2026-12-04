@@ -313,6 +313,7 @@ static void job_configs(int arg) {
    copies shows where each field lives. The copies hold personal data (phone numbers, names): SD card only. */
 #define BTMAP_NAME L"BT_MAP_2EB00746-AE23-431b-A241-B6BA8151BD38"
 #define BTMAP_SIZE 0xB66B0u
+static int g_btmap_ok;                                 /* all Bluetooth snapshots saved this session (Guide) */
 static void job_btmap(int arg) {
     static const WCHAR *const step[] = {
         L"start", L"Play music on the phone (Bluetooth audio)", L"Pause the music", L"Play, then skip to the next track",
@@ -353,15 +354,56 @@ static void job_btmap(int arg) {
             }
             if (g_cancel) break;
         }
-        __imp_wsprintfW(p, L"%s\btmap\btmap_%s_%s.bin", g_outdir, st, tag[i]);
+        __imp_wsprintfW(p, L"%s\\btmap\\btmap_%s_%s.bin", g_outdir, st, tag[i]);
         f = fopen_w(p, 0);
         if (f == INVALID_HANDLE) { LOGERR(L"BT memory: create file"); break; }
         __imp_WriteFile(f, v, size, &w, NULL);
         __imp_CloseHandle(f);
         LOG(w == size ? LV_OK : LV_WARN, L"BT memory: saved %s (%u bytes)", tag[i], w);
     }
+    if (i == n) g_btmap_ok = 1;
     if (p_UnmapViewOfFile) p_UnmapViewOfFile(v);
     __imp_CloseHandle(m);
+}
+
+/* ---------------- the car app's own writable files (Guide: next steps for modding the car UI) ---------------- */
+#define BACKPIC L"\\APP Disk\\BackPic\\TgaJpg.bin"   /* wallpaper the car UI saves from a picture */
+static int g_carfiles_ok, g_nnap;
+static void nap_found(const WCHAR *path, const WIN32_FIND_DATAW *fd) {   /* the car's own screenshots: ScreenNap%08d.bmp */
+    WCHAR d[MAXP];
+    if (!wstarts_i(fd->name, L"ScreenNap")) return;
+    path_join(d, g_outdir, L"carfiles\\ScreenNap");
+    path_join(d, d, fd->name);
+    if (copy_one(path, d)) g_nnap++;
+}
+static void job_carfiles(int arg) {
+    static const WCHAR *const dirs[] = { L"\\APP Disk\\BackPic", L"\\APP Disk\\APP Data", L"\\APP Disk\\Media" };
+    WIN32_FIND_DATAW fd;
+    WCHAR d[MAXP], p[MAXP];
+    HANDLE h;
+    int i;
+    (void)arg;
+    g_copied = g_copyfail = 0; g_nnap = 0;
+    for (i = 0; i < 3 && !g_cancel; i++) {             /* read-only: copied to the SD, nothing on the unit changes */
+        if (!exists(dirs[i])) { LOG(LV_INFO, L"Car files: %s does not exist", dirs[i]); continue; }
+        export_dst(d, L"carfiles", dirs[i]);
+        copy_tree(dirs[i], d, 0);
+    }
+    LOG(exists(BACKPIC) ? LV_OK : LV_WARN, exists(BACKPIC) ? L"Car files: wallpaper file TgaJpg.bin found and copied"
+                                                           : L"Car files: no TgaJpg.bin - no picture wallpaper set in the car's Setup");
+    STATUS(L"Looking for the car's screenshots (ScreenNap*.bmp)...");
+    h = __imp_FindFirstFileW(L"\\*", &fd);               /* every volume except ROM \Windows */
+    if (h != INVALID_HANDLE) {
+        do {
+            if (!(fd.attr & 0x10) || wieq(fd.name, L"Windows") || skip_name(fd.name)) continue;
+            path_join(p, L"\\", fd.name);
+            walk(p, 1, nap_found);
+        } while (!g_cancel && __imp_FindNextFileW(h, &fd));
+        __imp_FindClose(h);
+    }
+    LOG(g_nnap ? LV_OK : LV_INFO, L"Car files: %d of the car's own screenshots found", g_nnap);
+    LOG(g_copyfail ? LV_WARN : LV_OK, L"Car files: %d copied, %d failed, in %s\\carfiles", g_copied, g_copyfail, g_outdir);
+    if (!g_cancel) g_carfiles_ok = 1;
 }
 
 /* ---------------- registry dump ---------------- */

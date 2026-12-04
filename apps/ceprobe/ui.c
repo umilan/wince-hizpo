@@ -171,13 +171,17 @@ static void build_re(void) {
     if (g_re_view == 2) { HEAD(L"Running processes"); gen_procs(0, K_PROC); }
 }
 /* ---------------- Guide: what to do next, step by step ---------------- */
-enum { G_CHECK, G_PACK, G_TOUCH, G_KEYS, G_SEND, G_COUNT };
+/* next run: what the car app reads from writable storage (wallpaper, its own screenshots, menus) + BT memory */
+enum { G_CHECK, G_WALL, G_SNAP, G_MENUS, G_FILES, G_BT, G_SEND, G_COUNT };
 static int g_gstep;
 static void build_guide(void) {
     WCHAR t[160];
     int i, sdfree = -1, done = 0;
-    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Full RE pack (about 3 minutes)",
-        L"Touch: find the dead top edge", L"Keys: panel and steering wheel", L"Bring the results back" };
+    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Car wallpaper from a picture",
+        L"The car's own screenshot", L"Logo and factory menus (look only)", L"Save the car's own files",
+        L"Bluetooth memory (phone needed)", L"Finish: check Home, bring results back" };
+    HANDLE f;
+    DWORD sz;
     __imp_wsprintfW(t, L"Step %d of %d:  %s", g_gstep + 1, G_COUNT, title[g_gstep]);
     add_line(K_HEAD, t, NULL, 0);
     switch (g_gstep) {
@@ -187,51 +191,76 @@ static void build_guide(void) {
         if (sdfree >= 0) { __imp_wsprintfW(t, L"Free space on the SD card: %d MB (need about 50 MB)", sdfree); add_line(sdfree >= 50 ? K_OK : K_WARN, t, NULL, 0); }
         add_line(K_TEXT, L"1. Keep the engine running so the unit stays on.", NULL, 0);
         add_line(K_TEXT, L"2. Don't turn the ignition off while a step is running.", NULL, 0);
-        add_line(K_TEXT, L"3. Tap Next. Each step says what to do; Start runs it.", NULL, 0);
+        add_line(K_TEXT, L"3. Phone ready: photograph every car menu you open.", NULL, 0);
+        add_line(K_TEXT, L"4. Tap Next. Each step says what to do; Start runs it.", NULL, 0);
         done = g_logf != INVALID_HANDLE;
         break;
-    case G_PACK:
-        add_line(K_TEXT, L"1. Tap Start. CE Probe hides for 1 minute.", NULL, 0);
-        add_line(K_TEXT, L"2. Black navi screen: press the car's HOME or MENU key.", NULL, 0);
-        add_line(K_TEXT, L"3. Show ~5 s each: home, BT, radio, media, settings.", NULL, 0);
-        add_line(K_TEXT, L"4. CE Probe returns by itself and exports (1/5 to 5/5).", NULL, 0);
-        add_line(K_TEXT, L"5. Wait for Done below. Pressing NAVI meanwhile is ignored.", NULL, 0);
-        done = g_pack_ok;
+    case G_WALL:
+        add_line(K_TEXT, L"1. Car: HOME/MENU key, Setup - Wallpaper.", NULL, 0);
+        add_line(K_TEXT, L"2. Photograph the options. If one takes a picture", NULL, 0);
+        add_line(K_TEXT, L"   from SD, pick SDMMC\\Wallpaper\\test.jpg.", NULL, 0);
+        add_line(K_TEXT, L"3. Back here: NAVI, then the CE Probe tile.", NULL, 0);
+        f = fopen_r(BACKPIC);
+        if (f != INVALID_HANDLE) {
+            sz = __imp_GetFileSize(f, NULL); __imp_CloseHandle(f);
+            __imp_wsprintfW(t, L"Car saved a picture wallpaper: TgaJpg.bin, %u KB", sz / 1024);
+            add_line(K_OK, t, NULL, 0);
+            done = 1;
+        } else add_line(K_DIM, L"No picture wallpaper on the unit yet (TgaJpg.bin)", NULL, 0);
         break;
-    case G_TOUCH:
-        add_line(K_TEXT, L"1. Tap Start: colour bars open.", NULL, 0);
-        add_line(K_TEXT, L"2. Tap slowly down from the very top edge, 1 cm at a time.", NULL, 0);
-        add_line(K_TEXT, L"3. Then tap all 4 corners. The title shows the last position.", NULL, 0);
-        add_line(K_TEXT, L"4. Tap Exit (bottom right): the result is saved.", NULL, 0);
-        if (g_touch_ok) { __imp_wsprintfW(t, L"Topmost touch that arrived: y = %d", g_tminy); add_line(K_OK, t, NULL, 0); }
-        done = g_touch_ok;
+    case G_SNAP:
+        add_line(K_TEXT, L"The car app can save its own screenshots.", NULL, 0);
+        add_line(K_TEXT, L"1. Look in Setup for snap / capture / screenshot.", NULL, 0);
+        add_line(K_TEXT, L"2. Try a long press on HOME, MENU and MUTE.", NULL, 0);
+        add_line(K_TEXT, L"3. If one works, capture home, BT and radio.", NULL, 0);
+        add_line(K_TEXT, L"4. Not found? Fine. Step 5 looks for the files.", NULL, 0);
+        done = g_nnap > 0 ? 1 : 2;
         break;
-    case G_KEYS:
-        add_line(K_TEXT, L"1. Tap Start: the key test opens.", NULL, 0);
-        add_line(K_TEXT, L"2. Press every panel button and steering-wheel key once.", NULL, 0);
-        add_line(K_TEXT, L"3. A key that shows nothing goes only to the MCU (fine).", NULL, 0);
-        add_line(K_TEXT, L"4. Tap Exit (bottom right).", NULL, 0);
-        done = g_keys_ok;
+    case G_MENUS:
+        add_line(K_TEXT, L"Look and photograph only: don't change or save.", NULL, 0);
+        add_line(K_TEXT, L"1. Setup - Logo option: any logo from SD / USB?", NULL, 0);
+        add_line(K_TEXT, L"   If it asks a password, try 9981.", NULL, 0);
+        add_line(K_TEXT, L"2. Factory settings: photograph the password screen.", NULL, 0);
+        add_line(K_TEXT, L"3. Any menu with update, SD or USB: photograph it.", NULL, 0);
+        add_line(K_TEXT, L"4. Back here: NAVI, then the CE Probe tile.", NULL, 0);
+        done = 2;
+        break;
+    case G_FILES:
+        add_line(K_TEXT, L"Copies to the SD (nothing on the unit changes):", NULL, 0);
+        add_line(K_TEXT, L"   APP Disk BackPic (wallpaper), APP Data, Media", NULL, 0);
+        add_line(K_TEXT, L"   and the car's screenshots (ScreenNap*.bmp).", NULL, 0);
+        add_line(K_TEXT, L"1. Tap Start and wait for Done (about 1 minute).", NULL, 0);
+        if (g_carfiles_ok) { __imp_wsprintfW(t, L"Copied %d files, %d car screenshots", g_copied, g_nnap); add_line(K_OK, t, NULL, 0); }
+        done = g_carfiles_ok;
+        break;
+    case G_BT:
+        add_line(K_TEXT, L"1. Connect the phone to the car (music + calls).", NULL, 0);
+        add_line(K_TEXT, L"2. Tap Start. Every 20 s the header says what to do:", NULL, 0);
+        add_line(K_TEXT, L"   play, pause, next, call out, hang up, call in.", NULL, 0);
+        add_line(K_TEXT, L"3. Stay on this screen (about 3 minutes).", NULL, 0);
+        add_line(K_TEXT, L"Read-only; the files hold phone numbers (private).", NULL, 0);
+        done = g_btmap_ok;
         break;
     case G_SEND:
-        add_line(K_TEXT, L"1. Tap Exit in the menu (left, bottom), or Start here.", NULL, 0);
-        add_line(K_TEXT, L"2. Take the SD card out and put it in the computer.", NULL, 0);
-        add_line(K_TEXT, L"3. Zip the whole CEProbe folder and send the zip.", NULL, 0);
-        add_line(K_TEXT, L"   RE_SUMMARY_<date>.txt lists what was saved.", NULL, 0);
-        __imp_wsprintfW(t, L"This session: RE pack %s, touch %s, keys %s", g_pack_ok ? L"done" : L"NOT done",
-                        g_touch_ok ? L"done" : L"NOT done", g_keys_ok ? L"done" : L"NOT done");
-        add_line(g_pack_ok && g_touch_ok && g_keys_ok ? K_OK : K_WARN, t, NULL, 0);
+        add_line(K_TEXT, L"1. Tap Exit below; NAVI then opens Home.", NULL, 0);
+        add_line(K_TEXT, L"2. Video in: try each input. BT music still playing?", NULL, 0);
+        add_line(K_TEXT, L"3. Music - SD card: do you hear it (radio / BT on)?", NULL, 0);
+        add_line(K_TEXT, L"4. Copy the SD card's CEProbe folder to the computer;", NULL, 0);
+        add_line(K_TEXT, L"   send it with the photos and your notes.", NULL, 0);
+        __imp_wsprintfW(t, L"Car files %s, BT memory %s, wallpaper %s", g_carfiles_ok ? L"done" : L"NOT done",
+                        g_btmap_ok ? L"done" : L"NOT done", exists(BACKPIC) ? L"set" : L"not set");
+        add_line(g_carfiles_ok && g_btmap_ok ? K_OK : K_WARN, t, NULL, 0);
         return;
     }
-    add_line(done ? K_OK : K_DIM, done ? L"Done - tap Next" : L"Not done yet", NULL, 0);
+    if (done == 2) add_line(K_DIM, L"Nothing to run here - tap Next when you're done", NULL, 0);   /* look-only steps */
+    else add_line(done ? K_OK : K_DIM, done ? L"Done - tap Next" : L"Not done yet", NULL, 0);
 }
 static void re_action(int a);
 static void run_test(int t);
 static void guide_run(void) {
     switch (g_gstep) {
-        case G_PACK: re_action(R_PACK); break;
-        case G_TOUCH: run_test(T_TOUCH); break;
-        case G_KEYS: run_test(T_KEYS); break;
+        case G_FILES: start_job(L"Car files", job_carfiles, 0); break;
+        case G_BT: re_action(R_BT); break;
         case G_SEND: LOG(LV_INFO, L"CE Probe closed"); __imp_DestroyWindow(g_hwnd); break;
     }
 }
@@ -323,7 +352,7 @@ static void build_bar(void) {
             break;
         case P_GUIDE:
             bar_add(B_GPREV, L"Back", g_gstep > 0);
-            bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : L"Start", g_gstep != G_CHECK);
+            bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : L"Start", g_gstep == G_FILES || g_gstep == G_BT || g_gstep == G_SEND);
             bar_add(B_GNEXT, L"Next", g_gstep < G_COUNT - 1);
             return;                                        /* one screen per step: no scroll buttons */
         case P_RE: bar_add(B_EXPAPP, L"Export app", g_re_view == 2 && g_re_sel != 0); break;

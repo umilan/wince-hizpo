@@ -48,6 +48,9 @@ its interfaces.
 ## Suggested order
 
 1. ~~Next car run (Guide page): Full RE pack with `MTK_v1.exe` + file list, touch edge, keys test.~~ done (2nd run)
+1. Next car run (Guide page, 7 steps, sd-card-guide §4b): picture wallpaper (`TgaJpg.bin`), the car's own
+   screenshot function, photos of the logo / factory / update menus, copy of the car's writable files,
+   Bluetooth memory snapshots, Video in + SD music checks in Home.
 2. ~~Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.~~ **Home v0.1** (`apps/home`), waiting for its first device run.
 3. Mic level meter, SD music player, two-pane file manager.
 4. Button mapping (if keys reach us), then network: BT tethering → updater, browser.

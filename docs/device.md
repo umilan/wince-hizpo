@@ -190,6 +190,17 @@ settings import), `CarBelongData.bin`, `ResidentFlash\Fiesta.bin` / `Prado.bin` 
 this unit), and the `\APP Disk\APP Data\*.bin` settings. `\Windows\easyconnected.zip` holds the phone-mirroring app
 with its own PNG skins (`skin.zip`, `skin480.zip`).
 
+Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
+- **Picture wallpaper**: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`
+  (`CreateTgaJpgFile`, `IsJpgFileOk`); without it the default image is drawn. Not set on this unit yet.
+- **Own screenshots**: `CopyScreen2mem` writes `%s\ScreenNap%08d.bmp`: captures the OSD layer that GDI can't.
+  How it is triggered is unknown.
+- **Car app from SD / USB**: the strings `No find SD/MTK_v1.exe!` and `HCD1 USB Hard Disk\MTK_v1.exe` sit next to a
+  `Password` string: probably a factory path that runs a copy of the car app from external storage. Not analysed;
+  nothing to be tried on the unit without the owner's go-ahead.
+- `\SDMMC\AutoBox.zip` → `\App Disk\AutoBox\AutoPlayBox.exe` (an add-on app the car app installs and starts), and
+  `touch.upd` on SD / USB (touch-panel update: leave alone).
+
 ## 13. Video input and Bluetooth (from the ROM programs, Dec 2026) [likely: not yet run on the unit]
 
 **Video input.** ROM has MTK's CVBS-in demo `\Windows\tvd_service.exe` (built from `cvbsin_test\cvbsin_tvd.cpp`) and
