@@ -4,7 +4,8 @@ For the HIZPO / Saiyeeka 7" Windows CE 6.0 head unit in the Toyota RAV4 (2006–
 Two programs run from the SD card; neither flashes or changes the firmware:
 
 - **Home** (`GOCE.exe`): our own start screen, opened by the **NAVI** button. Tiles for
-  Navigation (Navit), Music, Apps on the SD card, Clock (big clock, stopwatch, timer), Video in, CE Probe, Settings (themes) and Car UI.
+  Navigation (Navit), Music, Video in, Clock (big clock, stopwatch, timer) on the top row; Apps on the SD card,
+  Settings (themes), Car UI and CE Probe below.
 - **CE Probe** (`CEProbe.exe`): explores the unit (hardware, drivers, files, UI images) and saves
   everything it finds to the SD card. Start it from Home's **CE Probe** tile.
 

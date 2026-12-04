@@ -521,13 +521,13 @@ static void paint_home(HANDLE dc) {
     if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"SD, BT, radio", 48);
     tile(dc, g, top, g + w4, top + h, A_NAV, L"Navigation", s1);
     tile(dc, g + (w4 + g), top, g + (w4 + g) + w4, top + h, A_MUSIC, L"Music", s4);
-    tile(dc, g + 2 * (w4 + g), top, g + 2 * (w4 + g) + w4, top + h, A_APPS, L"Apps", g_scanned ? s2 : L"");
+    tile(dc, g + 2 * (w4 + g), top, g + 2 * (w4 + g) + w4, top + h, A_VIDEO, L"Video in", L"camera / AV-in");
     tile(dc, g + 3 * (w4 + g), top, g_sw - g, top + h, A_CLOCKS, L"Clock", s3);
     i = top + h + g;
-    tile(dc, g, i, g + w4, fy - 10, A_VIDEO, L"Video in", L"camera / AV-in");
-    tile(dc, g + (w4 + g), i, g + (w4 + g) + w4, fy - 10, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
-    tile(dc, g + 2 * (w4 + g), i, g + 2 * (w4 + g) + w4, fy - 10, A_SETTINGS, L"Settings", T->name);
-    tile(dc, g + 3 * (w4 + g), i, g_sw - g, fy - 10, A_CAR, L"Car UI", L"radio, phone, setup");
+    tile(dc, g, i, g + w4, fy - 10, A_APPS, L"Apps", g_scanned ? s2 : L"");
+    tile(dc, g + (w4 + g), i, g + (w4 + g) + w4, fy - 10, A_SETTINGS, L"Settings", T->name);
+    tile(dc, g + 2 * (w4 + g), i, g + 2 * (w4 + g) + w4, fy - 10, A_CAR, L"Car UI", L"radio, phone, setup");
+    tile(dc, g + 3 * (w4 + g), i, g_sw - g, fy - 10, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
     banner(dc, fy - 54);
 }
 #define ROW_H 64
