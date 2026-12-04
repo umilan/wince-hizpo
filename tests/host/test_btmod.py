@@ -23,8 +23,13 @@ check(m.BIG_Y >= 72 and m.BIG_Y + m.BIG_H <= m.SMALL_Y and m.SMALL_Y + m.SMALL_H
 check(m.BIG_X[0] + m.BIG_W <= m.BIG_X[1] and m.BIG_X[1] + m.BIG_W <= 800, 'big buttons fit')
 check(all(m.SMALL_X[k] + m.SMALL_W <= m.SMALL_X[k + 1] for k in range(2)) and m.SMALL_X[2] + m.SMALL_W <= 800, 'small buttons fit')
 
-# the committed header matches the tool
-with tempfile.TemporaryDirectory() as t:
+# the committed header matches the tool (the art bytes depend on the Pillow version and the font: skip elsewhere)
+import PIL
+hdr = open(os.path.join(HERE, '..', '..', 'apps', 'ceprobe', 'btmod.h')).readline()
+if 'Pillow %s ' % PIL.__version__ not in hdr or not os.path.exists(m.FONT):
+    print('btmod: header check skipped (made with another Pillow or without the font)')
+else:
+  with tempfile.TemporaryDirectory() as t:
     h = os.path.join(t, 'btmod.h')
     subprocess.run([sys.executable, os.path.join(HERE, '..', '..', 'tools', 'btmod.py'), '--header', h], check=True, capture_output=True)
     check(open(h).read() == open(os.path.join(HERE, '..', '..', 'apps', 'ceprobe', 'btmod.h')).read(), 'apps/ceprobe/btmod.h is up to date')

@@ -31,10 +31,13 @@ TEXT_VSIZE_OLD, TEXT_VSIZE_NEW = 0x1A091C, 0x1A0944
 CONNECT_OBJ, DISCONNECT_OBJ = 0x5AFC30, 0x5AFB88
 
 # layout (screen pixels)
-BIG_W, BIG_H, BIG_Y = 308, 264, 92
-BIG_X = (164, 480)                           # connect, disconnect
-SMALL_W, SMALL_H, SMALL_Y = 202, 108, 364
-SMALL_X = (164, 374, 584)                    # prev, play/pause, next
+# (owner's minimal mockup: tabs end at ~165, gaps 7 px; every value fits one ARM instruction)
+BIG_W, BIG_H, BIG_Y = 308, 206, 74
+BIG_X = (170, 484)                           # connect, disconnect
+SMALL_W, SMALL_H, SMALL_Y = 202, 186, 288
+SMALL_X = (170, 379, 588)                    # prev, play/pause, next
+FONT = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'   # Inter (SIL OFL); labels only
+LABEL = {'connect': 'PAIR', 'disconnect': 'UNPAIR', 'prev': 'PREV', 'play': 'PLAY', 'next': 'NEXT'}
 
 
 def arm_imm(v):
@@ -102,80 +105,72 @@ IMAGE_ORIG = {2834: (144, 72, 16822384, 8180), 2835: (144, 72, 16830564, 7512), 
 
 # ---------------------------------------------------------------- art (drawn here; style follows the car's buttons)
 def draw_button(kind, pressed):
-    from PIL import Image, ImageDraw, ImageFilter
+    """Minimal style: flat dark tile, white line icon, bold label (the owner's mockup)."""
+    from PIL import Image, ImageDraw, ImageFont
     big = kind in ('connect', 'disconnect')
     W, H = (BIG_W, BIG_H) if big else (SMALL_W, SMALL_H)
     S = 4
     w, h = W * S, H * S
-    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    m = 3 * S                                                   # margin: buttons sit apart like the original cells
-    # panel: vertical gradient, darker below the upper third
-    panel = Image.new('RGBA', (w, h))
-    pd = ImageDraw.Draw(panel)
+    tile = Image.new('RGBA', (w, h))
+    td = ImageDraw.Draw(tile)
+    top, bot = (40, 30) if pressed else (24, 15)            # pressed: lighter, like the selected tab
     for y in range(h):
-        t = y / h
-        c = int(52 - 30 * t) if t < 0.38 else int(24 - 8 * (t - 0.38))
-        pd.line([(0, y), (w, y)], fill=(c, c, c + 2, 255))
+        c = int(top + (bot - top) * y / h)
+        td.line([(0, y), (w, y)], fill=(c, c, c, 255))
     mask = Image.new('L', (w, h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([m, m, w - m, h - m], radius=6 * S, fill=255)
-    img.paste(panel, (0, 0), mask)
-    d.rounded_rectangle([m, m, w - m, h - m], radius=6 * S, outline=(70, 70, 74, 255), width=S)
-    # glow along the bottom: red normally, blue when pressed
-    glow = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    gc = (40, 130, 255) if pressed else (230, 30, 30)
-    ImageDraw.Draw(glow).ellipse([w * 0.2, h - m - 14 * S, w * 0.8, h - m + 10 * S], fill=gc + (200,))
-    glow = glow.filter(ImageFilter.GaussianBlur(9 * S))
-    gm = Image.new('L', (w, h), 0)
-    ImageDraw.Draw(gm).rounded_rectangle([m, m, w - m, h - m], radius=6 * S, fill=255)
-    img.paste(Image.alpha_composite(img, glow), (0, 0), gm)
-    # icon
-    blue = (60, 160, 255, 255)
-    col = blue if pressed else {'connect': (60, 200, 70, 255), 'disconnect': (225, 40, 40, 255)}.get(kind, (225, 225, 228, 255))
-    ic = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    idr = ImageDraw.Draw(ic)
-    cx, cy = w // 2, int(h * 0.46)
-    if big:
-        L, T, r = 78 * S, 20 * S, 29 * S                       # one chain link: stadium outline
-        def link(dx, gap):
-            box = [cx - L + dx, cy - r, cx + L * 0.25 + dx, cy + r]
-            idr.rounded_rectangle(box, radius=r, outline=col, width=T)
-            if gap:                                           # cut the inner end open
-                idr.rectangle([box[2] - 30 * S, cy - 6 * S, box[2] + S, cy + 6 * S], fill=(0, 0, 0, 0))
-        if kind == 'connect':
-            link(-12 * S, False)
-            box = [cx - L * 0.25 + 12 * S, cy - r, cx + L + 12 * S, cy + r]
-            idr.rounded_rectangle(box, radius=r, outline=col, width=T)
-        else:
-            link(-30 * S, True)
-            box = [cx - L * 0.25 + 30 * S, cy - r, cx + L + 30 * S, cy + r]
-            idr.rounded_rectangle(box, radius=r, outline=col, width=T)
-            idr.rectangle([box[0] - S, cy - 6 * S, box[0] + 30 * S, cy + 6 * S], fill=(0, 0, 0, 0))
-            for a, b in (((-10, -66), (-3, -44)), ((12, -64), (5, -42)), ((-10, 66), (-3, 44)), ((12, 64), (5, 42))):
-                idr.line([(cx + a[0] * S, cy + a[1] * S), (cx + b[0] * S, cy + b[1] * S)], fill=col, width=5 * S)
-        ic = ic.rotate(35, resample=Image.BICUBIC, center=(cx, cy))
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=9 * S, fill=255)
+    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    img.paste(tile, (0, 0), mask)
+    d = ImageDraw.Draw(img)
+    white = (255, 255, 255, 255)
+    lw = 4 * S                                               # stroke width
+    cx, cy = w // 2, int(h * (0.42 if big else 0.41))
+
+    def seg(p, q):                                           # line with round caps
+        d.line([p, q], fill=white, width=lw)
+        for x, y in (p, q):
+            d.ellipse([x - lw / 2, y - lw / 2, x + lw / 2, y + lw / 2], fill=white)
+
+    def poly(pts):                                           # closed outline with round joins
+        for k in range(len(pts)):
+            seg(pts[k], pts[(k + 1) % len(pts)])
+
+    def link(broken):
+        r, half = 9 * S, 22 * S                              # two half-pills facing each other + middle bar
+        for sgn in (-1, 1):
+            x0 = cx + sgn * (half - r)
+            box = [x0 - r, cy - r, x0 + r, cy + r]
+            d.arc(box, 90 if sgn < 0 else 270, 270 if sgn < 0 else 90, fill=white, width=lw)
+            inner = cx + sgn * 5 * S
+            seg((x0, cy - r + lw / 2 - S / 2), (inner, cy - r + lw / 2 - S / 2))
+            seg((x0, cy + r - lw / 2 + S / 2), (inner, cy + r - lw / 2 + S / 2))
+        seg((cx - 9 * S, cy), (cx + 9 * S, cy))
+        if broken:                                           # slash with a dark gap around it
+            a, b = (cx - 17 * S, cy - 17 * S), (cx + 17 * S, cy + 17 * S)
+            g = Image.new('L', (w, h), 0)
+            ImageDraw.Draw(g).line([a, b], fill=255, width=lw * 3)
+            img.paste(tile, (0, 0), Image.composite(g, Image.new('L', (w, h), 0), mask))
+            seg(a, b)
+
+    s = 14 * S                                               # media icons: half height
+    if kind == 'connect':
+        link(False)
+    elif kind == 'disconnect':
+        link(True)
+    elif kind == 'play':
+        poly([(cx - 11 * S, cy - s), (cx + 14 * S, cy), (cx - 11 * S, cy + s)])
+    elif kind == 'next':
+        poly([(cx - 12 * S, cy - s), (cx + 8 * S, cy), (cx - 12 * S, cy + s)])
+        seg((cx + 12 * S, cy - s), (cx + 12 * S, cy + s))
     else:
-        s = 15 * S
-        def tri(x0, pointing):                                # right- or left-pointing triangle, height 2s
-            if pointing > 0:
-                idr.polygon([(x0, cy - s), (x0 + 1.6 * s, cy), (x0, cy + s)], fill=col)
-            else:
-                idr.polygon([(x0 + 1.6 * s, cy - s), (x0, cy), (x0 + 1.6 * s, cy + s)], fill=col)
-        bar = 5 * S
-        if kind == 'play':
-            tri(cx - 2.2 * s, 1)
-            for bx in (cx + 0.1 * s, cx + 0.9 * s):
-                idr.rectangle([bx, cy - s, bx + bar, cy + s], fill=col)
-        elif kind == 'next':
-            tri(cx - 2.2 * s, 1); tri(cx - 0.6 * s, 1)
-            idr.rectangle([cx + 1.1 * s, cy - s, cx + 1.1 * s + bar, cy + s], fill=col)
-        else:
-            idr.rectangle([cx - 2.2 * s - bar * 0.2, cy - s, cx - 2.2 * s + bar * 0.8, cy + s], fill=col)
-            tri(cx - 2.0 * s, -1); tri(cx - 0.4 * s, -1)
-    shadow = ic.filter(ImageFilter.GaussianBlur(4 * S))
-    sh = Image.new('RGBA', (w, h), (0, 0, 0, 0)); sh.putalpha(shadow.getchannel('A').point(lambda a: a // 2))
-    img = Image.alpha_composite(img, sh)
-    img = Image.alpha_composite(img, ic)
+        poly([(cx + 12 * S, cy - s), (cx - 8 * S, cy), (cx + 12 * S, cy + s)])
+        seg((cx - 12 * S, cy - s), (cx - 12 * S, cy + s))
+    import os
+    font = ImageFont.truetype(FONT, 20 * S) if os.path.exists(FONT) else ImageFont.load_default(20 * S)
+    text = LABEL[kind]
+    tb = d.textbbox((0, 0), text, font=font)
+    ty = cy + (30 if big else 28) * S
+    d.text((cx - (tb[2] - tb[0]) / 2 - tb[0], ty), text, font=font, fill=white)
     return img.resize((W, H), Image.LANCZOS)
 
 
@@ -194,7 +189,8 @@ def all_images():
 # ---------------------------------------------------------------- outputs
 def write_header(path):
     imgs = all_images()
-    o = ['/* Generated by tools/btmod.py - do not edit. The "one BT page" mod (docs/device.md section 12). */',
+    import PIL
+    o = ['/* Generated by tools/btmod.py with Pillow %s - do not edit. The "one BT page" mod (docs/device.md section 12). */' % PIL.__version__,
          '#define BTMOD_NPATCH %d' % len(PATCHES),
          'static const struct { DWORD off, orig, mod; } g_btpatch[BTMOD_NPATCH] = {']
     for va, a, b, what in PATCHES:
@@ -228,24 +224,21 @@ def write_header(path):
 
 def preview(path):
     from PIL import Image, ImageDraw
-    scr = Image.new('RGBA', (800, 480), (18, 18, 20, 255))
+    scr = Image.new('RGBA', (800, 480), (0, 0, 0, 255))
     d = ImageDraw.Draw(scr)
-    d.rectangle([0, 0, 800, 52], fill=(30, 30, 32, 255)); d.text((330, 20), 'title bar (car)', fill=(150, 150, 150, 255))
-    d.rectangle([0, 52, 148, 480], fill=(28, 28, 30, 255)); d.text((30, 250), 'tabs (car)', fill=(150, 150, 150, 255))
+    d.text((330, 25), 'title bar (car, unchanged)', fill=(110, 110, 110, 255))
+    d.text((30, 260), 'tabs (car,', fill=(110, 110, 110, 255)); d.text((30, 274), 'unchanged)', fill=(110, 110, 110, 255))
     imgs = {(kind, pressed): img for _, kind, pressed, img in all_images()}
-    for x, kind in zip(BIG_X, ('connect', 'disconnect')):
-        scr.alpha_composite(imgs[(kind, 0)], (x, BIG_Y))
-    for x, kind in zip(SMALL_X, ('prev', 'play', 'next')):
-        scr.alpha_composite(imgs[(kind, 0)], (x, SMALL_Y))
-    sheet = Image.new('RGBA', (800, 480 + 290), (40, 40, 46, 255))
-    sheet.alpha_composite(scr, (0, 0))
-    x = 8
-    for kind in ('connect', 'disconnect'):
-        im = imgs[(kind, 1)].resize((BIG_W // 2, BIG_H // 2), Image.LANCZOS); sheet.alpha_composite(im, (x, 490)); x += BIG_W // 2 + 8
-    for kind in ('prev', 'play', 'next'):
-        sheet.alpha_composite(imgs[(kind, 1)], (x if x + SMALL_W < 800 else 8, 490 if x + SMALL_W < 800 else 640))
-        x = x + SMALL_W + 8 if x + SMALL_W < 800 else 8 + SMALL_W + 8
-    ImageDraw.Draw(sheet).text((8, 752), 'pressed states', fill=(200, 200, 200, 255))
+    sheet = Image.new('RGBA', (800, 2 * 480 + 10), (60, 60, 66, 255))
+    for row, pressed in enumerate((0, 1)):
+        s = scr.copy()
+        for x, kind in zip(BIG_X, ('connect', 'disconnect')):
+            s.alpha_composite(imgs[(kind, pressed)], (x, BIG_Y))
+        for x, kind in zip(SMALL_X, ('prev', 'play', 'next')):
+            s.alpha_composite(imgs[(kind, pressed)], (x, SMALL_Y))
+        if pressed:
+            ImageDraw.Draw(s).text((20, 440), 'all buttons\npressed', fill=(160, 160, 160, 255))
+        sheet.alpha_composite(s, (0, row * 490))
     sheet.convert('RGB').save(path)
     print('wrote', path)
 
