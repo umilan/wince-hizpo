@@ -22,9 +22,9 @@ its interfaces.
 | Mic tester: level meter, record + playback | **doable** (record + playback **ready**) | `waveIn` works (peak ~9–11k); live meter is UI work. Only 1 input device: internal vs external mic switching is probably MCU-controlled (**needs RE**) |
 | Wi-Fi connect page (own UI) | **unknown** | WZC (`WZCSVC.dll`) and NDIS exist, but no Wi-Fi adapter driver was seen. BT dial-up / tethering pieces exist (`autoras`, `PPP`, `TAPI`, `APN.ini`) |
 | Music player: SD files | **doable** | DirectShow (`quartz.dll`), WMV decoder, hardware JPG/PNG decode |
-| Music player: BT media + now-playing | **needs RE** | A2DP/AVRCP run in `BtServer.exe` / BlueCastle stack; we'd need its interface |
+| Music player: BT media + now-playing | **needs RE** (half done) | `BtServer.exe` command slot and Play/Pause/Next/Prev codes found (device.md §13); now-playing layout needs a read-only dump of the `BT_MAP` shared memory |
 | Music player: switch radio / BT / CD / SD in one app | **needs RE** | radio tuner is not a CE driver (switched through the MCU, YC801) |
-| Video input preview (keep music playing) | **needs RE** | `TVD1:` (`tvd_drv.dll`) answers; source switching likely via the MCU. Needs the owner's OK before sending anything |
+| Video input preview (keep music playing) | **started** (Home v0.2 Video in, needs a device run) | starts the ROM's own video-only demo `tvd_service.exe` (device.md §13), so audio isn't switched; input port 0..4 chosen on the page |
 | Navigation on OpenStreetMap, "take me home" | **doable** | GPS NMEA on COM1/COM2 @ 4800 confirmed. Navit for WinCE already on the SD (`\SDMMC\ARCHIVE\navit-wince-v0.5.8`); Home's Navigation tile starts it ("take me home" destination: next) |
 | Navigation: data from BT / phone | **unknown** | needs a BT data link (SPP/PAN) from the phone |
 | OBD2 data | **doable if** a BT ELM327 adapter pairs as a serial port | depends on the BlueCastle stack exposing SPP as a COM port |

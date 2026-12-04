@@ -368,12 +368,12 @@ const CEPreview = (() => {
     GetClassNameW(h, p, n) { const w = win(h); return w ? putw(p, w.cls, n) : 0; },
     GetWindowTextW(h, p, n) { const w = win(h); return w ? putw(p, w.title, n) : 0; },
     GetWindowRect(h, p) { const w = win(h); if (!w) return 0; w.rc.forEach((v, i) => wr32(p + i * 4, v)); return 1; },
-    IsWindowVisible(h) { const w = win(h); return w && w.vis ? 1 : 0; },
+    IsWindowVisible(h) { if (h === TVD_HWND) return tvd.running && tvd.vis ? 1 : 0; const w = win(h); return w && w.vis ? 1 : 0; },
     GetWindowThreadProcessId(h, ppid) { const w = win(h); if (!w) return 0; wr32(ppid, w.pid); return w.pid + 4; },
     GetWindowLongW(h, i) { const w = win(h); return !w ? 0 : i === -16 ? w.style : i === -20 ? w.ex : 0; },
     GetForegroundWindow() { return app.exists && app.visible ? APP_HWND : 0x2000; },
     SetWindowPos() { return 1; },
-    PostMessageW(h, msg, wp, lp) { if (h !== APP_HWND || !app.exists) return 0; setTimeout(() => post(msg, wp, lp), 0); return 1; },
+    PostMessageW(h, msg, wp, lp) { if (h === TVD_HWND) return tvdMsg(msg, wp >>> 0, lp >>> 0); if (h !== APP_HWND || !app.exists) return 0; setTimeout(() => post(msg, wp, lp), 0); return 1; },
     GetSystemDefaultLangID() { return 0x0409; },
     FileTimeToSystemTime(pft, pst) {
       const t = (BigInt(rd32(pft + 4)) << 32n) | BigInt(rd32(pft));
@@ -593,7 +593,24 @@ const CEPreview = (() => {
   }
   let presentPending = false;
   function presentLater() { if (!presentPending) { presentPending = true; requestAnimationFrame(() => { presentPending = false; }); } }
+  /* stand-in for the unit's \Windows\tvd_service.exe (MTK CVBS-in demo): window "tvd_demo", message "tvdctrlmsg" */
+  const TVD_HWND = 0x2040, TVD_MSG = 0xC0DE, tvd = { running: false, vis: false, port: 0 };
+  function tvdMsg(msg, wp, lp) {
+    if (!tvd.running || msg !== TVD_MSG) return 0;
+    if (wp === 0xffff && lp === 0xffff) { tvd.running = tvd.vis = false; present(); return 1; }  // quit
+    tvd.port = wp >>> 16; tvd.vis = true; setTimeout(present, 0); return 1;                    // start: CHA port << 16 | CHB port
+  }
+  function drawVideo() {
+    const c = dctx, bars = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"];
+    c.setTransform(S, 0, 0, S, 0, 0);
+    bars.forEach((b, i) => { c.fillStyle = b; c.fillRect(i * W / 7, 0, W / 7 + 1, H); });
+    c.fillStyle = "rgba(0,0,0,.7)"; c.fillRect(150, 190, 500, 100);
+    c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = fontCss(22, 700);
+    c.fillText("Simulated video input " + tvd.port, W / 2, 222);
+    c.font = fontCss(16, 400); c.fillText("(tvd_service.exe on the unit) - tap to go back", W / 2, 258);
+  }
   function present() {
+    if (tvd.vis) { drawVideo(); if (shell.state) shell.state(); return; }
     if (appVisible()) { dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.drawImage(appCanvas.canvas, 0, 0); dctx.setTransform(S, 0, 0, S, 0, 0); }
     else car.draw();
     if (shell.state) shell.state();
@@ -627,6 +644,7 @@ const CEPreview = (() => {
     CreateProcessW(papp, pcmd) {
       const p = wstr(papp) || wstr(pcmd);
       if (!lookup(p)) return fail(2);
+      if (/tvd_service\.exe$/i.test(p)) { setTimeout(() => { tvd.running = true; }, 400); return 1; }
       if (shell.toast) shell.toast("Simulator: the unit would now start " + p + " (other programs can't run in the preview). Press NAVI to come back.");
       return 1;
     },
@@ -637,14 +655,15 @@ const CEPreview = (() => {
       app.cls = wstr(cls); app.title = wstr(title);
       return APP_HWND;
     },
-    FindWindowW(pcls) { return app.exists && wstr(pcls) === app.cls ? APP_HWND : 0; },
+    FindWindowW(pcls) { const c = wstr(pcls); return c === "tvd_demo" ? (tvd.running ? TVD_HWND : 0) : app.exists && c === app.cls ? APP_HWND : 0; },
+    RegisterWindowMessageW(p) { return wstr(p) === "tvdctrlmsg" ? TVD_MSG : 0xC100; },
     DestroyWindow(h) {
       if (h !== APP_HWND || !app.exists) return 0;
       post(0x0002, 0, 0);                                    // WM_DESTROY -> PostQuitMessage
       stopApp();
       return 1;
     },
-    ShowWindow(h, cmd) { if (h === APP_HWND && app.exists) { app.visible = cmd !== 0; if (app.visible) schedulePaint(); else present(); } return 1; },
+    ShowWindow(h, cmd) { if (h === TVD_HWND) { tvd.vis = tvd.running && cmd !== 0; present(); return 1; } if (h === APP_HWND && app.exists) { app.visible = cmd !== 0; if (app.visible) schedulePaint(); else present(); } return 1; },
     UpdateWindow() { schedulePaint(); return 1; },
     SetForegroundWindow() { return 1; },
     InvalidateRect() { schedulePaint(); return 1; },
@@ -673,7 +692,7 @@ const CEPreview = (() => {
     },
   };
 
-  const HAS = new Set(Object.keys(API).concat(["GetDC", "ReleaseDC", "StretchBlt", "GetObjectW", "SHLoadDIBitmap", "CreateDIBSection", "SetFileAttributesW"]));
+  const HAS = new Set(Object.keys(API).concat(["GetDC", "ReleaseDC", "StretchBlt", "GetObjectW", "SHLoadDIBitmap", "CreateDIBSection", "SetFileAttributesW", "RegisterWindowMessageW"]));
   const IMPORTS = Object.assign({}, FS, REG, API, GDI, IMG, WIN, {
     has_api(p) { return HAS.has(wstr(p)) ? 1 : 0; },
   });
@@ -758,6 +777,7 @@ const CEPreview = (() => {
   let down = false;
   function pointer(kind, x, y) {
     x = Math.max(0, Math.min(W - 1, Math.round(x))); y = Math.max(0, Math.min(H - 1, Math.round(y)));
+    if (tvd.vis) { if (kind === "up") { tvd.vis = false; present(); } return; }   // tvd_service: a tap hides the video
     if (!appVisible()) { if (kind === "down") car.tap(x, y); return; }
     if (app.busy) return;
     const lp = ((y & 0xffff) << 16) | (x & 0xffff);
@@ -868,7 +888,7 @@ const CEPreview = (() => {
     mkdirs("\\Temp"); mkdirs("\\My Documents"); mkdirs("\\Program Files");
     const ROM = { attr: 0x1 | 0x4 | 0x40 };
     for (const [n, sz] of [["coredll.dll", 520000], ["gwes.dll", 610000], ["imaging.dll", 140000], ["toolhelp.dll", 9000], ["ole32.dll", 230000],
-      ["serial.dll", 24000], ["touch.dll", 18000], ["wavedev.dll", 61000], ["tvin.dll", 33000], ["ddi.dll", 98000], ["fsdmgr.dll", 77000], ["tahoma.ttf", 260000]])
+      ["serial.dll", 24000], ["touch.dll", 18000], ["wavedev.dll", 61000], ["tvin.dll", 33000], ["ddi.dll", 98000], ["fsdmgr.dll", 77000], ["tahoma.ttf", 260000], ["tvd_service.exe", 17920]])
       putFile("\\Windows\\" + n, junk(sz, "ROM module " + n), ROM);
     putFile("\\Windows\\wince.nls", junk(4096, "locale"), ROM);
 

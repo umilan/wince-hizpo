@@ -190,6 +190,29 @@ settings import), `CarBelongData.bin`, `ResidentFlash\Fiesta.bin` / `Prado.bin` 
 this unit), and the `\APP Disk\APP Data\*.bin` settings. `\Windows\easyconnected.zip` holds the phone-mirroring app
 with its own PNG skins (`skin.zip`, `skin480.zip`).
 
+## 13. Video input and Bluetooth (from the ROM programs, Dec 2026) [likely: not yet run on the unit]
+
+**Video input.** ROM has MTK's CVBS-in demo `\Windows\tvd_service.exe` (built from `cvbsin_test\cvbsin_tvd.cpp`) and
+its test GUI `tvd_tc_vfy.exe`. `tvd_service` opens only `TVD1:` (decoder) and `WCH1:` (write channel), shows the
+picture on a DirectDraw overlay, and never touches audio. The car's own AV-IN screen instead goes through
+`AVIN.dll` (MSDK `AVIN_*`, which switches audio *and* video), which is why it stops BT music.
+- Window class `tvd_demo`, one instance only (mutex `TVD_TestInstance`; a second copy shows an error box).
+- Control: registered message `"tvdctrlmsg"`, `wParam = CHA port << 16 | CHB port`, `lParam = CHA output << 16 | CHB output`.
+  Ports 0..4 = `CVBSIN_0P`..`CVBSIN_4P`, 5 = none; output 1 = front screen, 2 = rear output, 0 = none.
+  `wParam` low word `'A'` / `'B'` stops channel A / B; `0xFFFF, 0xFFFF` quits (TvdDeinit).
+- A tap (`WM_LBUTTONUP`) on its window stops channel A and hides the window.
+- Which port is the AV-in socket and which the reversing camera is **unknown** (`MTK_v1` picks it at run time):
+  Home's Video in page lets the owner try 0..4 and remembers the choice (`video_in=` in `\SDMMC\Home\settings.txt`).
+- `fastcameraui.exe` (reversing camera, starts before the HMI) uses `FSC1:` + `TVD1:` and a resource hand-over
+  (`MTK_BACKCAR_START_EVENT`, `SYSTECH_BACKCAR_FILEMAP`). Home quits `tvd_service` when the picture closes so the
+  decoder is free again. Still to check on the unit: reversing while Home's video is on screen.
+
+**Bluetooth.** `BtServer.exe` uses `BLUEZMW.dll` (`BZ_*`). `MTK_v1` creates the shared memory
+`BT_MAP_2EB00746-AE23-431b-A241-B6BA8151BD38` (0xB66B0 bytes, `[+4] = 0xB6670`), which `BtServer` maps.
+Commands reach `BtServer` through a 60-byte slot at offset `0xB6604` (`u32 size = 60, u32 cmd, u32 seq, params`);
+it acts only while the state at `+0xB65CC` is ≥ 4 (connected). Media commands: 15 = previous, 16 = next,
+28 = play, 29 = pause. Where now-playing text lives in the block is unknown (next: a read-only dump).
+
 ## History
 
 - `hello` (shipped as `GOCE.exe`) ran on the unit: confirmed CE 6.0, 800×480, ~140 MB RAM.
@@ -202,3 +225,5 @@ with its own PNG skins (`skin.zip`, `skin480.zip`).
   resources; dead top strip is 70 px (header raised to 72 px); keys test saw no keys; video probe listed
   `TVD1:` twice (fixed). Found and decoded the UI image pack `TgaOsd.bin` and boot logos `MtkStore.bin` (§12);
   screenshots of the car UI are black (OSD layer).
+- 2026-12-04 (desk RE, ROM copies): video input via `tvd_service.exe` and the BT command slot (§13). Home v0.2
+  adds a Video in page built on it; needs a device run.

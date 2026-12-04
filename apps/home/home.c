@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.1"
+#define VERSION L"v0.2"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -31,7 +31,7 @@ static const Theme g_themes[] = {
     { L"Toyota red",    RGBc(22, 12, 14),  RGBc(36, 20, 24),  RGBc(54, 28, 34),  RGBc(76, 40, 48),  RGBc(235, 40, 50),  RGBc(248, 238, 240), RGBc(180, 140, 148), RGBc(255, 255, 255) },
 };
 #define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
-static int g_theme, g_clock24 = 1;
+static int g_theme, g_clock24 = 1, g_vport;     /* g_vport: video input (CVBS port 0..4) last used */
 static HANDLE b_bg, b_panel, b_tile, b_tile2, b_accent, b_text, b_dim, b_on;
 static HANDLE f_small, f_text, f_bold, f_title, f_clock, f_huge;
 #define T (&g_themes[g_theme])
@@ -69,6 +69,8 @@ static void load_settings(void) {
     g_theme = ini_int(buf, "theme", 0);
     if (g_theme < 0 || g_theme >= NTHEME) g_theme = 0;
     g_clock24 = ini_int(buf, "clock24", 1) != 0;
+    g_vport = ini_int(buf, "video_in", 0);
+    if (g_vport < 0 || g_vport > 4) g_vport = 0;
 }
 static void save_settings(void) {
     WCHAR p[MAXP], t[80];
@@ -76,7 +78,7 @@ static void save_settings(void) {
     path_join(p, g_dir, L"settings.txt");
     h = fopen_w(p, 0);
     if (h == INVALID_HANDLE) { LOGERR(L"Saving settings"); return; }
-    __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\n", g_theme, g_clock24);
+    __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\nvideo_in=%d\r\n", g_theme, g_clock24, g_vport);
     fput(h, t);
     __imp_CloseHandle(h);
 }
@@ -127,10 +129,10 @@ static void scan_apps(void) {
 }
 
 /* ---------------- pages, buttons ---------------- */
-enum { PG_HOME, PG_APPS, PG_STOPWATCH, PG_TIMER, PG_SETTINGS };
+enum { PG_HOME, PG_APPS, PG_STOPWATCH, PG_TIMER, PG_SETTINGS, PG_VIDEO };
 enum { A_NONE, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
-       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP };
+       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_HOME, g_press = -1, g_scroll;
@@ -218,6 +220,12 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         for (i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) disc(dc, cx + i * 20, cy + j * 20, 8, ic);
         ring(dc, cx, cy, 26, 26, ic, ic);
         disc(dc, cx, cy, 10, bg);
+        break;
+    case A_VIDEO:                                          /* screen with a play triangle */
+        rrect(dc, cx - 40, cy - 28, cx + 40, cy + 26, ic, 10);
+        rrect(dc, cx - 33, cy - 21, cx + 33, cy + 19, bg, 6);
+        for (i = 0; i < 22; i++) fill(dc, cx - 9 + i, cy - 12 + i / 2, cx - 8 + i, cy + 10 - i / 2, ic);
+        fill(dc, cx - 14, cy + 30, cx + 15, cy + 36, ic);
         break;
     case A_CAR:
         rrect(dc, cx - 40, cy - 6, cx + 40, cy + 18, ic, 12);
@@ -325,7 +333,7 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
 }
 static void paint_home(HANDLE dc) {
     WCHAR s1[40], s2[40], s3[40];
-    int g = 12, top = HDR_H + 12, h = (g_sh - top - g - 12) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, w3 = (g_sw - 2 * g - 2 * g) / 3, i;
+    int g = 12, top = HDR_H + 12, h = (g_sh - top - g - 12) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
     header(dc, NULL);
     if (!g_scanned) wcpy(s1, L"looking...", 40);
     else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
@@ -339,9 +347,10 @@ static void paint_home(HANDLE dc) {
     if (g_tm_run || g_tm_alarm) fmt_ms(s3, tm_left() + 999, 0); else s3[0] = 0;
     tile(dc, g + 3 * (w4 + g), top, g_sw - g, top + h, A_TIMER, L"Timer", g_tm_alarm ? L"done!" : s3);
     i = top + h + g;
-    tile(dc, g, i, g + w3, g_sh - 12, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
-    tile(dc, g + w3 + g, i, g + 2 * w3 + g, g_sh - 12, A_SETTINGS, L"Settings", T->name);
-    tile(dc, g + 2 * (w3 + g), i, g_sw - g, g_sh - 12, A_CAR, L"Car UI", L"radio, phone, setup");
+    tile(dc, g, i, g + w4, g_sh - 12, A_VIDEO, L"Video in", L"camera / AV-in");
+    tile(dc, g + (w4 + g), i, g + (w4 + g) + w4, g_sh - 12, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
+    tile(dc, g + 2 * (w4 + g), i, g + 2 * (w4 + g) + w4, g_sh - 12, A_SETTINGS, L"Settings", T->name);
+    tile(dc, g + 3 * (w4 + g), i, g_sw - g, g_sh - 12, A_CAR, L"Car UI", L"radio, phone, setup");
     banner(dc, g_sh - 60);
 }
 #define ROW_H 64
@@ -447,6 +456,26 @@ static void paint_settings(HANDLE dc) {
     banner(dc, bar_y() - 56);
     bar(dc, 2, L2, I2, -1);
 }
+static void paint_video(HANDLE dc) {
+    static const WCHAR *const L2[] = { L"Home", L"Show video" };
+    static const int I2[] = { A_HOME, A_VSHOW };
+    WCHAR t[40];
+    int i, y = HDR_H + 16, w = (g_sw - 24 - 4 * 12) / 5;
+    header(dc, L"Video input");
+    text(dc, L"Input", 24, y, 300, y + 34, f_bold, T->text, DT_ONE);
+    y += 40;
+    for (i = 0; i < 5; i++) {
+        __imp_wsprintfW(t, L"Input %d", i);
+        button(dc, 12 + i * (w + 12), y, 12 + i * (w + 12) + w, y + 64, t, A_VPORT, i, i == g_vport);
+    }
+    y += 84;
+    text(dc, L"Shows the camera / AV-in picture full screen.", 24, y, g_sw - 24, y + 30, f_text, T->text, DT_ONE);
+    text(dc, L"Only the picture switches: Bluetooth music keeps playing.", 24, y + 30, g_sw - 24, y + 60, f_text, T->text, DT_ONE);
+    text(dc, L"Tap the picture (or press NAVI) to come back here.", 24, y + 72, g_sw - 24, y + 102, f_text, T->dim, DT_ONE);
+    text(dc, L"Black picture? Come back and try another input.", 24, y + 102, g_sw - 24, y + 132, f_text, T->dim, DT_ONE);
+    banner(dc, bar_y() - 56);
+    bar(dc, 2, L2, I2, 1);
+}
 static void paint(HANDLE dc) {
     g_nbtn = 0;
     __imp_SelectObject(dc, __imp_GetStockObject(8));    /* NULL_PEN: shapes without outlines */
@@ -456,9 +485,10 @@ static void paint(HANDLE dc) {
     case PG_STOPWATCH: paint_stopwatch(dc); break;
     case PG_TIMER: paint_timer(dc); break;
     case PG_SETTINGS: paint_settings(dc); break;
+    case PG_VIDEO: paint_video(dc); break;
     default: paint_home(dc); break;
     }
-    if (g_page != PG_TIMER && g_page != PG_SETTINGS && g_page != PG_HOME) banner(dc, bar_y() - 56);
+    if (g_page != PG_TIMER && g_page != PG_SETTINGS && g_page != PG_VIDEO && g_page != PG_HOME) banner(dc, bar_y() - 56);
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;
@@ -508,6 +538,84 @@ static void launch(int i) {
     hide(0, 8000);                                     /* the car app may re-launch us right away: stay away for 8 s */
 }
 
+/* ---------------- video input ----------------
+   The unit's ROM has MTK's CVBS-in demo, \Windows\tvd_service.exe (window class "tvd_demo"). It drives
+   only the video decoder (TVD1:) and the display overlay, never the audio, so Bluetooth music keeps
+   playing (the car's own AV-IN screen switches the audio source too). It takes the registered message
+   "tvdctrlmsg": wParam = CHA port << 16 | CHB port, lParam = CHA output << 16 | CHB output
+   (output 1 = front screen, 0 = none; port 5 = none); 0xFFFF, 0xFFFF makes it quit. A tap on its
+   window stops the picture and hides the window. Worked out from tvd_service.exe and its test GUI
+   tvd_tc_vfy.exe (Dec 2026); see docs/device.md. */
+#define TVD_EXE L"\\Windows\\tvd_service.exe"
+enum { V_IDLE, V_STARTING, V_SHOWING };
+static int g_vstate;
+static DWORD g_vt0, g_vfound;
+static UINT g_tvdmsg;
+static HANDLE tvd_window(void) { return __imp_FindWindowW(L"tvd_demo", NULL); }
+static void video_quit(HANDLE w) {                     /* let tvd_service release the decoder (the reversing camera needs it) */
+    if (w && g_tvdmsg && p_PostMessageW) p_PostMessageW(w, g_tvdmsg, 0xFFFF, 0xFFFF);
+}
+static void video_send(HANDLE w) {
+    if (!p_PostMessageW(w, g_tvdmsg, ((DWORD)g_vport << 16) | 5, 1u << 16)) {
+        LOGERR(L"Video: sending the start message");
+        say(L"The video program did not take the command.");
+        g_vstate = V_IDLE;
+        return;
+    }
+    LOG(LV_OK, L"Video: input %d on the front screen", g_vport);
+    g_banner[0] = 0;
+    if (p_SetWindowPos) p_SetWindowPos(w, (HANDLE)-1, 0, 0, 0, 0, 0x43);    /* above the car app, so it gets the tap */
+    __imp_SetForegroundWindow(w);
+    g_vstate = V_SHOWING;
+    g_vt0 = __imp_GetTickCount();
+    hide(0, 2000);
+}
+static void video_start(void) {
+    PROCESS_INFORMATION pi;
+    HANDLE w;
+    if (!exists(TVD_EXE)) { say(L"This unit has no \\Windows\\tvd_service.exe: video input is not available."); return; }
+    if (!g_tvdmsg && p_RegisterWindowMessageW) g_tvdmsg = p_RegisterWindowMessageW(L"tvdctrlmsg");
+    if (!g_tvdmsg || !p_PostMessageW) { say(L"Video input: the system lacks RegisterWindowMessage / PostMessage."); return; }
+    save_settings();
+    w = tvd_window();
+    if (w) { video_send(w); return; }                  /* never start a second copy: it would show an error box */
+    memset(&pi, 0, sizeof pi);
+    if (!__imp_CreateProcessW(TVD_EXE, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
+        WCHAR t[120];
+        __imp_wsprintfW(t, L"Could not start tvd_service.exe (error %u)", __imp_GetLastError());
+        say(t);
+        return;
+    }
+    if (pi.hThread) __imp_CloseHandle(pi.hThread);
+    if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
+    LOG(LV_INFO, L"Video: started %s", TVD_EXE);
+    g_vstate = V_STARTING;
+    g_vt0 = __imp_GetTickCount();
+    g_vfound = 0;
+    say(L"Starting the video input...");
+}
+static void video_tick(DWORD now) {                    /* 100 ms timer */
+    HANDLE w;
+    if (g_vstate == V_IDLE) return;
+    w = tvd_window();
+    if (g_vstate == V_STARTING) {
+        if (w) {                                       /* it hides its window once while starting: wait a moment */
+            if (!g_vfound) g_vfound = now;
+            if (now - g_vfound > 800) video_send(w);
+        } else if (now - g_vt0 > 6000) { g_vstate = V_IDLE; say(L"The video program did not open a window."); }
+        return;
+    }
+    /* showing: done when the user tapped the picture (window hidden) or the program ended */
+    if (w && now - g_vt0 < 1500) return;               /* give it time to show its window */
+    if (w && p_IsWindowVisible && p_IsWindowVisible(w)) return;
+    video_quit(w);
+    g_vstate = V_IDLE;
+    LOG(LV_INFO, L"Video: closed");
+    g_page = PG_VIDEO;
+    g_away_until = 0;
+    show_again();
+}
+
 /* ---------------- actions ---------------- */
 static void action(int id, int arg) {
     DWORD now = __imp_GetTickCount();
@@ -521,6 +629,9 @@ static void action(int id, int arg) {
     case A_STOPWATCH: g_page = PG_STOPWATCH; break;
     case A_TIMER: g_page = PG_TIMER; break;
     case A_SETTINGS: g_page = PG_SETTINGS; break;
+    case A_VIDEO: g_page = PG_VIDEO; break;
+    case A_VPORT: g_vport = arg; break;
+    case A_VSHOW: video_start(); break;
     case A_CEPROBE:
         if (g_ceprobe >= 0) launch(g_ceprobe);
         else say(L"CEProbe.exe is not on the SD card: copy it next to GOCE.exe.");
@@ -597,6 +708,14 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_COMEBACK: {                                    /* NAVI pressed again, or the car app re-launched us */
         DWORD now = __imp_GetTickCount();
         if ((int)(g_away_until - now) > 0) return 0;     /* just started a program: let it have the screen */
+        if (g_vstate == V_SHOWING) {                     /* NAVI during the video: close it and come back */
+            HANDLE w = tvd_window();
+            if (w) __imp_ShowWindow(w, 0);
+            video_quit(w);
+            g_vstate = V_IDLE;
+            g_page = PG_VIDEO;
+            LOG(LV_INFO, L"Video: closed by NAVI");
+        }
         if (g_away_for_car && now - g_hidden_at < 5000)
             say(L"To reach the car screens, press the car's HOME or MENU key.");
         g_away_for_car = 0;
@@ -608,6 +727,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             DWORD now = __imp_GetTickCount();
             static DWORD last_min = 99;
             SYSTEMTIME st;
+            video_tick(now);
             if ((int)(g_away_until - now) > 0 && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) __imp_ShowWindow(g_hwnd, 0);
             if (g_tm_run && !tm_left()) {                  /* timer done: come to the front, flash, beep */
                 g_tm_run = 0; g_tm_alarm = 1; g_tm_left = 0; g_tm_alarm_t = now;
@@ -627,6 +747,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case 0x0002:                                           /* WM_DESTROY */
+        if (g_vstate != V_IDLE) video_quit(tvd_window());
         g_hwnd = NULL;
         __imp_PostQuitMessage(0);
         return 0;

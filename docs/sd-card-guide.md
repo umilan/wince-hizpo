@@ -4,7 +4,7 @@ For the HIZPO / Saiyeeka 7" Windows CE 6.0 head unit in the Toyota RAV4 (2006–
 Two programs run from the SD card; neither flashes or changes the firmware:
 
 - **Home** (`GOCE.exe`): our own start screen, opened by the **NAVI** button. Tiles for
-  Navigation (Navit), Apps on the SD card, Stopwatch, Timer, CE Probe, Settings (themes) and Car UI.
+  Navigation (Navit), Apps on the SD card, Stopwatch, Timer, Video in, CE Probe, Settings (themes) and Car UI.
 - **CE Probe** (`CEProbe.exe`): explores the unit (hardware, drivers, files, UI images) and saves
   everything it finds to the SD card. Start it from Home's **CE Probe** tile.
 
@@ -42,6 +42,7 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 | **Apps** | Every program (`.exe`) on the card; tap one to start it. **Search again** after copying new ones. |
 | **Stopwatch** | Start / Stop, Lap (last 6 laps shown), Reset. Keeps running in the background. |
 | **Timer** | 1–30 min presets, −1 / +1 min, Start / Pause. When it ends Home comes to the front, flashes and beeps; tap anywhere to stop it. |
+| **Video in** | Shows the camera / AV-in picture full screen, while Bluetooth music keeps playing. Pick **Input 0–4** (try them once to find yours; Home remembers it), then **Show video**. Tap the picture or press **NAVI** to come back. |
 | **CE Probe** | Starts `CEProbe.exe` (section 3). |
 | **Settings** | Four colour themes, 24 / 12 hour clock, **Close Home**. Saved in `\SDMMC\Home\settings.txt`. |
 | **Car UI** | Steps aside for the car's own screens. The car app usually shows its NAVI screen again after ~2 s, so press the car's **HOME / MENU** key to reach radio, phone and setup. |
@@ -131,6 +132,7 @@ Don't turn the ignition off while the pack is running. The rest of RE tools (sin
 |---|---|
 | NAVI shows the map program or nothing | Check the file is named `GOCE.exe`, is in the card root, and the nav path in Setup points to `\SDMMC\GOCE.exe`. |
 | CE Probe closes straight away / car UI comes back | Look at `\SDMMC\CEProbe\log.txt` (and `\SDMMC\Home\log.txt`) on the computer and send it. |
+| Video in shows a black picture | That input has no signal: tap the picture, choose the next input, **Show video** again. |
 | Home's CE Probe tile says CEProbe.exe is missing | Copy `CEProbe.exe` to the card root next to `GOCE.exe`. |
 | Log says output folder is NOT writable | The card is full or write-protected: check the lock switch, free some space. |
 | Screen looks frozen during Export | Big exports take minutes. Wait; the log line updates when it's done. |
