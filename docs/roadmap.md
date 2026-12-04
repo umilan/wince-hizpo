@@ -26,6 +26,12 @@ its interfaces.
 | Music player: switch radio / BT / CD / SD in one app | **needs RE** | radio tuner is not a CE driver (switched through the MCU, YC801) |
 | Video input preview (keep music playing) | **started** (Home v0.2 Video in, needs a device run) | starts the ROM's own video-only demo `tvd_service.exe` (device.md §13), so audio isn't switched; input port 0..4 chosen on the page |
 | Navigation on OpenStreetMap, "take me home" | **doable** | GPS NMEA on COM1/COM2 @ 4800 confirmed. Navit for WinCE already on the SD (`\SDMMC\ARCHIVE\navit-wince-v0.5.8`); Home's Navigation tile starts it ("take me home" destination: next) |
+| Dialer: dial a number, keypad tones during a call | **needs RE** (commands known) | `BtServer` commands 9 = dial (number in the parameters), 10 = DTMF; sent through the shared-memory command slot (device.md §13). Still open: the number format and how the slot is handed over (sequence / mutex) |
+| Dialer: incoming call with caller ID (number + name), Accept / Reject | **needs RE** | 8 = answer, 11 = reject / hang up. Call state and caller number are kept by `BtServer` (`BZ_GetCallStatus`, `BZ_GetCallTelNum`); where they land in `BT_MAP` comes from the CE Probe *Bluetooth memory* snapshots. Name = number looked up in the synced phonebook |
+| Dialer: in-call screen with call timer, End call | **doable** once call state is readable | timer is ours (from the state change); End = command 11 |
+| Dialer: keep the call on the phone's speaker | **needs RE** (command known) | command 12 toggles call audio between car and phone (`BZ_SetAudioOutput`); 13 = mic mute |
+| Dialer: recent calls, tap a row to call back | **needs RE** | phonebook / call lists come over PBAP (`BZ_PBMGR*`, paths for contacts, incoming, outgoing, missed); location in `BT_MAP` from the snapshots |
+| Dialer: search in contacts | **needs RE** | same phonebook records as above; search itself is our UI |
 | Navigation: data from BT / phone | **unknown** | needs a BT data link (SPP/PAN) from the phone |
 | OBD2 data | **doable if** a BT ELM327 adapter pairs as a serial port | depends on the BlueCastle stack exposing SPP as a COM port |
 | Tyre pressure | **unknown** | depends on which TPMS receiver (USB / serial / BT) |
@@ -45,4 +51,7 @@ its interfaces.
 2. ~~Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.~~ **Home v0.1** (`apps/home`), waiting for its first device run.
 3. Mic level meter, SD music player, two-pane file manager.
 4. Button mapping (if keys reach us), then network: BT tethering → updater, browser.
-5. RE track: `BtServer.exe` (now playing), MCU protocol (radio / sources / video), only with the owner's OK.
+5. RE track: `BtServer.exe` (now playing, **dialer**), MCU protocol (radio / sources), only with the owner's OK.
+   Dialer + BT music: next car run uses CE Probe *RE tools → Bluetooth memory* (read-only snapshots while
+   playing music and making a call); from those we build Home's Phone page: first read-only (call state,
+   caller ID, call lists), then the buttons (commands), after the owner's OK on a first test call.

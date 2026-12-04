@@ -95,6 +95,9 @@ U64 __aeabi_idivmod(int n, int d) {
  X(DLL_CORE, BOOL, IsWindowVisible, (HANDLE)) \
  X(DLL_CORE, BOOL, PostMessageW, (HANDLE, UINT, WPARAM, LPARAM)) \
  X(DLL_CORE, UINT, RegisterWindowMessageW, (const WCHAR *)) \
+ X(DLL_CORE, HANDLE, CreateFileMappingW, (HANDLE, void *, DWORD, DWORD, DWORD, const WCHAR *)) \
+ X(DLL_CORE, void *, MapViewOfFile, (HANDLE, DWORD, DWORD, DWORD, DWORD)) \
+ X(DLL_CORE, BOOL, UnmapViewOfFile, (const void *)) \
  X(DLL_CORE, BOOL, SetFileAttributesW, (const WCHAR *, DWORD)) \
  X(DLL_CORE, DWORD, GetWindowThreadProcessId, (HANDLE, DWORD *)) \
  X(DLL_CORE, LONG, GetWindowLongW, (HANDLE, int)) \

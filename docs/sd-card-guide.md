@@ -91,6 +91,11 @@ Everything here only reads from the unit and writes to the SD card.
    **Touch & display test**; tap **Exit** at the bottom right to leave a test.
 3. Press **Exit**.
 
+**Bluetooth memory (for the music and phone pages):** with the phone connected to the car, tap
+**RE tools → Bluetooth memory**. CE Probe takes a snapshot every 20 s and tells you on screen what to do
+on the phone: play music, pause, next track, call someone (voicemail is fine), hang up, and if possible
+let someone call you. It only reads; the files (`CEProbe\btmap\`) contain phone numbers, so they stay private.
+
 Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
 *Processes → Export app*, registry or config export alone) is for repeating one part later.
 

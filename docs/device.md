@@ -210,8 +210,25 @@ picture on a DirectDraw overlay, and never touches audio. The car's own AV-IN sc
 **Bluetooth.** `BtServer.exe` uses `BLUEZMW.dll` (`BZ_*`). `MTK_v1` creates the shared memory
 `BT_MAP_2EB00746-AE23-431b-A241-B6BA8151BD38` (0xB66B0 bytes, `[+4] = 0xB6670`), which `BtServer` maps.
 Commands reach `BtServer` through a 60-byte slot at offset `0xB6604` (`u32 size = 60, u32 cmd, u32 seq, params`);
-it acts only while the state at `+0xB65CC` is ≥ 4 (connected). Media commands: 15 = previous, 16 = next,
-28 = play, 29 = pause. Where now-playing text lives in the block is unknown (next: a read-only dump).
+it acts only while the state at `+0xB65CC` is ≥ 4 (connected). The command → `BLUEZMW.dll` call map:
+
+| Cmd | Action | Cmd | Action |
+|---|---|---|---|
+| 3 | `BZ_SetPinCode(params)` | 15 / 16 | previous / next track |
+| 4 | `BZ_SetLocalDevName(params)` | 17 | play/pause toggle (`BZ_GetMusicPlayStatus`) |
+| 5 | `BZ_Connect` | 18 | (internal, clears `+0xB6600` first) |
+| 6 | `BZ_MusicStop`, 500 ms, `BZ_DisConnect` | 20 / 21 | A2DP channel off / on |
+| 7 | toggle auto-connect | 22 / 23 | command-module on / off flag |
+| 8 | `BZ_AnswerCall` | 24 / 25 | start / stop device search |
+| 9 | `BZ_Dial(params, 0)`: number in the parameters | 26 / 27 | SPP connect / disconnect |
+| 10 | `BZ_SendDtmf(params)` | 28 / 29 | `BZ_MusicPlay` / `BZ_MusicPause` |
+| 11 | `BZ_RejectCall` or `BZ_TerminateCall` (by call state) | 12 | toggle call audio car ↔ phone (`BZ_SetAudioOutput`) |
+| 13 | toggle mic mute | 14 | toggle auto-answer |
+
+`BtServer` also imports `BZ_GetCallStatus`, `BZ_GetCallTelNum`, `BZ_GetID3Info`, `BZ_GetPlayStateInfo` and the
+phonebook manager `BZ_PBMGR*` (PBAP paths: contacts and call lists). It copies such status into the block in a
+periodic loop. Where each field lives is unknown: CE Probe *RE tools → Bluetooth memory* saves read-only
+snapshots while the owner plays music and makes a call (`\SDMMC\CEProbe\btmap\`, personal data: not committed).
 
 ## History
 

@@ -32,7 +32,7 @@ static const WCHAR *const nav_label[P_COUNT] = { L"Guide", L"Info", L"I/O", L"Te
 enum { M_LIST, M_PREVIEW, M_TOUCH, M_KEYS };
 enum { B_NONE, B_SUP, B_SDN, B_REFRESH, B_SAVE, B_UP, B_COPY, B_PASTE, B_TOSD, B_BACK, B_REPLACE, B_RUN,
        B_HEX, B_SCAN, B_EXPORT, B_EXPAPP, B_CLEAR, B_MON, B_PAGE, B_VIEW, B_STOP, B_GPREV, B_GRUN, B_GNEXT };
-enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK, R_RES };
+enum { R_WIN = 100, R_SNAP, R_SERIES, R_PROC, R_REG, R_CFG, R_PACK, R_RES, R_BT };
 
 static int g_sw = 800, g_sh = 480, g_page = P_GUIDE, g_mode = M_LIST;
 static HANDLE f_nav, f_title, f_text, f_bold, f_small, f_big;
@@ -166,6 +166,7 @@ static void build_re(void) {
     add_line(K_BTN, L"Dump the whole registry to SD", L"text file", R_REG);
     add_line(K_BTN, L"Export config files (ini, xml, cfg...)", L"keeps folder structure", R_CFG);
     add_line(K_BTN, L"Full RE pack: everything in one tap", L"1 min screenshots, then exports", R_PACK);
+    add_line(K_BTN, L"Bluetooth memory (music, calls)", L"phone connected, read-only", R_BT);
     if (g_re_view == 1) { HEAD(L"Windows"); gen_windows(); }
     if (g_re_view == 2) { HEAD(L"Running processes"); gen_procs(0, K_PROC); }
 }
@@ -831,6 +832,7 @@ static void re_action(int a) {
         case R_PROC: g_re_view = 2; g_re_sel = 0; rebuild(0); g_scroll = 7 * LH; clamp_scroll(); break;
         case R_REG: start_job(L"Registry dump", job_registry, 0); break;
         case R_CFG: start_job(L"Config export", job_configs, 0); break;
+        case R_BT: start_job(L"Bluetooth memory", job_btmap, 0); break;
         case R_PACK:
             if (g_job_running) { LOG(LV_WARN, L"Still busy with \"%s\" - wait or press Stop", g_job_name); break; }
             g_pack_pending = 1; g_nshot = 0; g_pack_t0 = __imp_GetTickCount();

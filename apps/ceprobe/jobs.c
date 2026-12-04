@@ -306,6 +306,64 @@ static void job_configs(int arg) {
     LOG(LV_OK, L"Config files: %d found and copied (%d failed) to %s\\configs", g_ncfg, g_copyfail, g_outdir);
 }
 
+/* ---------------- Bluetooth shared memory snapshots (read-only) ----------------
+   MTK_v1.exe creates the named mapping BT_MAP_2EB00746-... (0xB66B0 bytes) that BtServer.exe uses for
+   connection state, call state and music info (docs/device.md section 13). We open it with a READ view
+   only and save a copy at each step while the owner plays music / makes a call on the phone; comparing the
+   copies shows where each field lives. The copies hold personal data (phone numbers, names): SD card only. */
+#define BTMAP_NAME L"BT_MAP_2EB00746-AE23-431b-A241-B6BA8151BD38"
+#define BTMAP_SIZE 0xB66B0u
+static void job_btmap(int arg) {
+    static const WCHAR *const step[] = {
+        L"start", L"Play music on the phone (Bluetooth audio)", L"Pause the music", L"Play, then skip to the next track",
+        L"Call someone from the phone (e.g. voicemail), let it ring/connect", L"Hang up the call",
+        L"Ask someone to call you (incoming call) - or just wait", L"end" };
+    static const WCHAR *const tag[] = { L"0_start", L"1_play", L"2_pause", L"3_next", L"4_call_out", L"5_hangup", L"6_call_in", L"7_end" };
+    WCHAR st[32], p[MAXP];
+    HANDLE m, f;
+    const BYTE *v;
+    DWORD size, w, t0, hdr;
+    int i, n = (int)(sizeof tag / sizeof tag[0]);
+    (void)arg;
+    if (!p_CreateFileMappingW || !p_MapViewOfFile) { LOG(LV_WARN, L"BT memory: CreateFileMapping / MapViewOfFile not available"); return; }
+    /* PAGE_READWRITE is needed to name a page-file mapping; the view itself is FILE_MAP_READ (4) */
+    m = p_CreateFileMappingW(INVALID_HANDLE, NULL, 4, 0, BTMAP_SIZE, BTMAP_NAME);
+    if (!m) { LOGERR(L"BT memory: open mapping"); return; }
+    if (__imp_GetLastError() != 183) {                 /* ERROR_ALREADY_EXISTS: otherwise we just made an empty one */
+        LOG(LV_WARN, L"BT memory: %s does not exist (car app not running?)", BTMAP_NAME);
+        __imp_CloseHandle(m);
+        return;
+    }
+    v = (const BYTE *)p_MapViewOfFile(m, 4, 0, 0, 0);
+    if (!v) { LOGERR(L"BT memory: map view"); __imp_CloseHandle(m); return; }
+    hdr = v[4] | v[5] << 8 | v[6] << 16 | (DWORD)v[7] << 24;
+    size = hdr == 0xB6670u ? BTMAP_SIZE : 4096;  /* unexpected header: save only the first page */
+    if (size != BTMAP_SIZE) LOG(LV_WARN, L"BT memory: header %08x is not the expected 000b6670, saving 4 KB only", hdr);
+    stamp(st);
+    path_join(p, g_outdir, L"btmap");
+    make_dirs(p);
+    LOG(LV_INFO, L"BT memory: %d snapshots, 20 s apart, to %s - follow the steps on screen", n, p);
+    for (i = 0; i < n && !g_cancel; i++) {
+        if (i) {                                       /* give the owner 20 s for this step */
+            t0 = __imp_GetTickCount();
+            LOG(LV_INFO, L"BT memory step %d/%d: %s", i, n - 2, step[i]);
+            while (!g_cancel && __imp_GetTickCount() - t0 < 20000) {
+                STATUS(L"Step %d/%d (%u s): %s", i, n - 2, 20 - (__imp_GetTickCount() - t0) / 1000, step[i]);
+                __imp_Sleep(250);
+            }
+            if (g_cancel) break;
+        }
+        __imp_wsprintfW(p, L"%s\btmap\btmap_%s_%s.bin", g_outdir, st, tag[i]);
+        f = fopen_w(p, 0);
+        if (f == INVALID_HANDLE) { LOGERR(L"BT memory: create file"); break; }
+        __imp_WriteFile(f, v, size, &w, NULL);
+        __imp_CloseHandle(f);
+        LOG(w == size ? LV_OK : LV_WARN, L"BT memory: saved %s (%u bytes)", tag[i], w);
+    }
+    if (p_UnmapViewOfFile) p_UnmapViewOfFile(v);
+    __imp_CloseHandle(m);
+}
+
 /* ---------------- registry dump ---------------- */
 static void job_registry(int arg) {
     WCHAR p[MAXP], st[32], path[1000];
