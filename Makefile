@@ -33,6 +33,7 @@ test: dist/GOCE.exe
 	cp dist/GOCE.exe build/fixtures/GOCE.exe
 	$(CC_HOST) -O1 -fshort-wchar -w -Iapps/ceprobe -Ibuild/host tests/host/harness.c -o build/host/harness
 	CEROOT=$(CURDIR)/build/fixtures build/host/harness
+	$(PY) tests/host/test_osdpack.py
 
 package: dist/GOCE.exe
 	@rm -rf build/pkg && mkdir -p build/pkg

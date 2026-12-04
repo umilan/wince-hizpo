@@ -123,17 +123,18 @@ FW_NK     = "A10.2.0 / 2017-08-15"
 - [x] ROM programs **can be copied as files**: `MTK_v1.exe` (3,801,600 bytes, dated 2017-07-11), `MMP.exe` (512,000),
   `BtServer.exe` (131,072), `fastcameraui.exe` (18,432) all copied [confirmed, second run]. Many other `\Windows`
   modules fail with error 5 (execute-in-place) or 2.
-- [~] UI images: not loose files (§5) and **not PE resources** either: none of the four car programs has a
-  resource section [confirmed, second run]. They are packed inside the program (most likely raw/RLE/PNG data in
-  `MTK_v1.exe`'s 1 MB `.data`; the unit has hardware `PNG1:`/`JPG1:`/`GIF1:` decoders and an `RLE1:` driver).
-  Next: scan the copied `MTK_v1.exe` on the Mac for image data.
+- [x] UI images: **`\Windows\TgaOsd.bin`** (31 MB, 5104 images: every button, icon, background and
+  animation frame of the car UI) [confirmed, decoded]. Boot logos: **`\Windows\MtkStore.bin`** (120 logos
+  800×480 + 119 previews 188×188). Both decode with `tools/osdpack.py`; formats in §12.
+  The car programs themselves have no resources.
 - [ ] How button positions are defined: dialog resources, config files (ini/xml), or hard-coded
 - [~] Serial ports (§11): GPS on COM1/COM2; MCU is one of the busy ports COM3/4/5/9
 - [x] Video input drivers: `TVD1:` (`tvd_drv.dll`), `FSC1:` (`fastcamera.dll`) answer [confirmed]
 - [~] Do steering-wheel / panel keys reach normal Windows key messages? The keys test logged **no key at all** [second run]:
   they seem to go only to the car app (via `adckey.dll`/`knob.dll` or the MCU). Retry the keys test once to be sure.
 - [x] Bluetooth: `BlueCastle.dll` stack (`BCT1:`), `btd.dll`, A2DP + AVRCP, `BtServer.exe` [confirmed]
-- [ ] Can the car UI be captured? GDI screenshots of the navi screen (`MtkGps` window) were black
+- [~] Can the car UI be captured? No: all 12 GDI screenshots of the second run are **completely black**. `MTK_v1.exe`
+  draws on its own OSD layer (`OSD_*`, `MapViewOfOsdFile` in its strings), which GDI doesn't see. Use phone photos.
 
 ## 11. Car programs, drivers and ports [confirmed, first CE Probe run]
 
@@ -172,6 +173,23 @@ protocol), `\Windows\BlueTooth.ini` (BT name `CAR_KIT`, PIN 0000), `\Windows\i2c
 (= NKV string). Registry hive files in `\Registry\` are locked (use CE Probe's registry dump).
 **Audio:** 1 output, 1 input; speaker tone and microphone recording work (peak ~9–11k of 32767).
 
+## 12. UI image packs [confirmed, second run]
+
+`MTK_v1.exe` builds the path `\Windows\` + `TgaOsd.bin` and memory-maps the file
+(`CreateTgaOsdFile`, `CreateTgaOsdMapping`, `MapViewOfOsdFile`); the boot logos come from
+`/Windows/mtkstore.bin`. Both are in ROM. `tools/osdpack.py <file> <outdir>` turns either into PNGs + `index.html`.
+
+| File | Layout |
+|---|---|
+| `TgaOsd.bin` (31,120,225 bytes) | header `u32 0, u32 -1, u32 count (5104), u32 ~count`; then 16-byte entries `u16 w, u16 ~w, u16 h, u16 ~h, u32 offset, u32 size \| type<<24`; each image is a zlib stream. Type `0xB4` (4168 images) and `0x30` (32, full-screen backgrounds): w×h pixels B,G,R,A. Type `0xB8` (904, sparse, e.g. 334×334 knob animations): per row `u16 x0, u16 x1` then (x1−x0) pixels A,R,G,B; empty rows are `x0 = x1 = w` |
+| `MtkStore.bin` (7,340,032 bytes) | `"LOGO"`, u32, u32 first offset (0x788), then u32 chunk offsets (each written twice); every chunk is zlib of RGB565 pixels: 768,000 bytes = 800×480 logo, 70,688 bytes = 188×188 preview |
+| `\APP Disk\BackPic\TgaJpg.bin` | the user's own background picture (`CreateTgaJpgFile`, `Scr_DrawBmp_pTgaJpg…_USE_Default`); on the writable APP Disk |
+
+Other files `MTK_v1.exe` reads: `\SDMMC\factoryset.bin` (also `HCD0/HCD1 USB Hard Disk\factoryset.bin`; factory
+settings import), `CarBelongData.bin`, `ResidentFlash\Fiesta.bin` / `Prado.bin` (car profiles; no ResidentFlash on
+this unit), and the `\APP Disk\APP Data\*.bin` settings. `\Windows\easyconnected.zip` holds the phone-mirroring app
+with its own PNG skins (`skin.zip`, `skin480.zip`).
+
 ## History
 
 - `hello` (shipped as `GOCE.exe`) ran on the unit: confirmed CE 6.0, 800×480, ~140 MB RAM.
@@ -182,4 +200,5 @@ protocol), `\Windows\BlueTooth.ini` (BT name `CAR_KIT`, PIN 0000), `\Windows\i2c
   is in ROM (fixed: ROM programs included), toolhelp module lists empty on the unit (open).
 - 2026-12-04 second run (Guide, Full RE pack, exports). ROM car programs copied fine but contain no
   resources; dead top strip is 70 px (header raised to 72 px); keys test saw no keys; video probe listed
-  `TVD1:` twice (fixed).
+  `TVD1:` twice (fixed). Found and decoded the UI image pack `TgaOsd.bin` and boot logos `MtkStore.bin` (§12);
+  screenshots of the car UI are black (OSD layer).

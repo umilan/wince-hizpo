@@ -30,21 +30,30 @@ repeat one part (e.g. *Processes → Export app* if the automatic pick missed th
 - Search config files for coordinates (`x=`, `left=`, `pos=`) and image file names.
 - Disassemble only if needed (Ghidra handles ARM PE files well).
 
-## 2b. Where the BT screen images are (first device run)
+## 2b. Where the car UI images are (second device run)
 
-The car programs are in ROM (`\Windows\MTK_v1.exe`, `BtServer.exe`, …) and no loose UI images
-exist, so the BT screen's graphics are **resources inside a ROM program or DLL**. CE Probe saves
-them: the Full RE pack does it for every car program, and Files → tap any `.exe`/`.dll` →
-**Save resources to SD** does it for one file. Output: `CEProbe\resources\<file>\index.html`
-(gallery), `_list.txt`, and every resource as `bitmap_<id>.bmp`, `rcdata_<id>.png`,
-`dialog_<id>.bin` (screen layouts), `string_<id>.bin`. If a ROM module can't be read as a
-file, CE Probe loads it as data and asks for numbered BITMAP / RCDATA / ICON / DIALOG ids 1–4000.
+All car UI graphics, the BT screens included, are in **`\Windows\TgaOsd.bin`**: 5104 images in one
+31 MB pack (format in device.md §12). The boot logos are in `\Windows\MtkStore.bin`. The car
+programs themselves have no resources, so CE Probe's "Save resources to SD" finds nothing in them.
 
-**Second run result:** the car programs copied fine but have **no resource section at all**, so
-resource extraction finds nothing. The graphics are stored as plain data inside the program
-(most likely `MTK_v1.exe`, 3.8 MB, whose `.data` section is 1 MB) or in a packed file. Next step
-is offline: scan the copied `apps\Windows\MTK_v1.exe` for PNG/JPG/GIF signatures and for raw
-RGB565 / RLE pixel blocks, and turn them into a gallery.
+To look at them: on the unit, Files → `\Windows` → Export folder to SD; on the Mac:
+
+```bash
+python3 tools/osdpack.py CEProbe/export/Windows/TgaOsd.bin ui_images
+```
+
+then open `ui_images/index.html`. Images are named `<index>_<w>x<h>.png`; the index is what a
+modified pack has to keep.
+
+**Changing them.** `MTK_v1.exe` opens the fixed path `\Windows\TgaOsd.bin`, which is in ROM.
+Ways to get a modified pack used, from least to most invasive:
+1. **Repack** (offline, safe): `tools/osdpack.py` can be extended to write a pack with some PNGs
+   replaced (same index and size, zlib again). Needed by every option below.
+2. **RAM copy in `\Windows`**: CE lets a RAM file shadow a ROM file of the same name, but the RAM
+   object store is only 9 MB and the pack is 31 MB, so this does not fit.
+3. **Patched `MTK_v1.exe` on the SD card** that reads `\SDMMC\TgaOsd.bin`, started instead of the ROM
+   copy (HKLM\Init `Launch95`), with a fallback to the ROM program if the card is missing. Changes how
+   the unit boots: only with the owner's go-ahead, after a registry backup.
 
 ## 3. Modify (one small change at a time)
 
