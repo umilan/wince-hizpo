@@ -57,6 +57,7 @@ without flashing firmware. Read `docs/device.md` before changing anything device
 - Don't write outside the SD card unless that is the point of the feature (e.g. replacing a UI image).
 - The car app runs full-screen and topmost: our windows must be `WS_EX_TOPMOST` to be seen.
 - The unit ignores taps along the top ~70 px of the screen: put nothing interactive above y = 72 (no buttons in headers).
+- Home UI: buttons go along the bottom of a page, with **Home / Back always the leftmost** button.
 
 ## Layout
 

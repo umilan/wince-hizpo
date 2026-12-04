@@ -557,18 +557,33 @@ static void paint_apps(HANDLE dc) {
     }
     bar(dc, 4, L3, I3, -1);
 }
-#define CT_Y (HDR_H + 68)                              /* Clock page: content below the tabs */
+/* Clock page: no top bar (the time itself fills the top); every button along the bottom:
+   an action row (stopwatch / timer) above the tab row [Home | Clock | Stopwatch | Timer]. */
+#define ACT_Y (bar_y() - 64)                           /* action row */
+static void row(HANDLE dc, int y, int n, const WCHAR *const *labels, const int *ids, int primary) {
+    int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, i;
+    for (i = 0; i < n; i++) button(dc, 12 + i * (w + gap), y, 12 + i * (w + gap) + w, y + 56, labels[i], ids[i], 0, i == primary);
+}
+static void clock_tabs(HANDLE dc) {
+    static const WCHAR *const tabs[3] = { L"Clock", L"Stopwatch", L"Timer" };
+    int gap = 12, w = (g_sw - 24 - 3 * gap) / 4, y = bar_y(), i;
+    button(dc, 12, y, 12 + w, g_sh - 8, L"Home", A_HOME, 0, 0);
+    for (i = 0; i < 3; i++) {
+        int l = 12 + (i + 1) * (w + gap);
+        button(dc, l, y, l + w, g_sh - 8, tabs[i], A_CTAB, i, i == g_ctab);
+    }
+}
 static void paint_stopwatch(HANDLE dc) {
-    static const WCHAR *const Lrun[] = { L"Home", L"Lap", L"Stop" }, *const Lstop[] = { L"Home", L"Reset", L"Start" };
-    static const int Irun[] = { A_HOME, A_SW_LAP, A_SW_GO }, Istop[] = { A_HOME, A_SW_RESET, A_SW_GO };
+    static const WCHAR *const Lrun[] = { L"Lap", L"Stop" }, *const Lstop[] = { L"Reset", L"Start" };
+    static const int Irun[] = { A_SW_LAP, A_SW_GO }, Istop[] = { A_SW_RESET, A_SW_GO };
     WCHAR t[40], l[60];
     int i, n, y;
     fmt_ms(t, sw_ms(), 1);
-    text(dc, t, 0, CT_Y, g_nlap ? 520 : g_sw, bar_y() - 40, f_huge, g_sw_run ? T->text : T->dim, DT_C);
+    text(dc, t, 0, 16, g_nlap ? 520 : g_sw, ACT_Y - 12, f_huge, g_sw_run ? T->text : T->dim, DT_C);
     if (g_nlap) {                                       /* last laps, newest first */
-        rrect(dc, 530, CT_Y + 4, g_sw - 16, bar_y() - 12, b_panel, 16);
-        n = g_nlap < 5 ? g_nlap : 5;
-        for (i = 0, y = CT_Y + 12; i < n; i++, y += 50) {
+        rrect(dc, 530, 16, g_sw - 16, ACT_Y - 12, b_panel, 16);
+        n = g_nlap < 6 ? g_nlap : 6;
+        for (i = 0, y = 26; i < n; i++, y += 50) {
             int k = g_nlap - 1 - i;
             DWORD prev = k ? g_laps[k - 1] : 0;
             fmt_ms(t, g_laps[k] - prev, 1);
@@ -577,48 +592,42 @@ static void paint_stopwatch(HANDLE dc) {
             text(dc, t, 640, y, g_sw - 32, y + 44, f_bold, T->text, DT_R);
         }
     }
-    bar(dc, 3, g_sw_run ? Lrun : Lstop, g_sw_run ? Irun : Istop, 2);
+    row(dc, ACT_Y, 2, g_sw_run ? Lrun : Lstop, g_sw_run ? Irun : Istop, 1);
 }
 static void paint_timer(HANDLE dc) {
-    static const WCHAR *const Lgo[] = { L"Home", L"Reset", L"Start" }, *const Lrun[] = { L"Home", L"Reset", L"Pause" }, *const Lok[] = { L"Home", L"Reset", L"OK" };
-    static const int I[] = { A_HOME, A_TM_RESET, A_TM_GO };
+    static const WCHAR *const Lgo[] = { L"Reset", L"Start" }, *const Lrun[] = { L"Reset", L"Pause" }, *const Lok[] = { L"Reset", L"OK" };
+    static const int I[] = { A_TM_RESET, A_TM_GO };
     static const int pre[6] = { 1, 3, 5, 10, 15, 30 };
     WCHAR t[40];
-    int i, w = (g_sw - 24 - 5 * 12) / 6, y = bar_y() - 72;
+    int i, w = (g_sw - 24 - 5 * 12) / 6, y = ACT_Y - 68;
     DWORD left = tm_left();
     int flash = g_tm_alarm && ((__imp_GetTickCount() - g_tm_alarm_t) / 500) % 2 == 0;
-    if (flash) fill(dc, 0, CT_Y - 4, g_sw, bar_y() - 8, b_accent);
+    if (flash) fill(dc, 0, 0, g_sw, ACT_Y - 8, b_accent);
     fmt_ms(t, (left + 999) / 1000 * 1000, 0);
-    if (!g_tm_run && !g_tm_alarm) {
-        button(dc, 40, CT_Y + 40, 130, CT_Y + 130, L"-1", A_TM_MINUS, 0, 0);
-        button(dc, g_sw - 130, CT_Y + 40, g_sw - 40, CT_Y + 130, L"+1", A_TM_PLUS, 0, 0);
+    if (!g_tm_run && !g_tm_alarm) {                     /* -1 / +1 beside the time, below the no-touch strip */
+        button(dc, 24, HDR_H + 20, 124, HDR_H + 110, L"-1", A_TM_MINUS, 0, 0);
+        button(dc, g_sw - 124, HDR_H + 20, g_sw - 24, HDR_H + 110, L"+1", A_TM_PLUS, 0, 0);
     }
-    text(dc, g_tm_alarm ? L"Time is up" : t, 140, CT_Y, g_sw - 140, y - 4, g_tm_alarm ? f_title : f_huge, flash ? T->on_accent : T->text, DT_C);
+    text(dc, g_tm_alarm ? L"Time is up" : t, 136, 16, g_sw - 136, y - 8, g_tm_alarm ? f_title : f_huge, flash ? T->on_accent : T->text, DT_C);
     if (!g_tm_run && !g_tm_alarm)
         for (i = 0; i < 6; i++) {
             __imp_wsprintfW(t, L"%d min", pre[i]);
-            button(dc, 12 + i * (w + 12), y, 12 + i * (w + 12) + w, y + 60, t, A_TM_PRESET, pre[i], g_tm_set == (DWORD)pre[i] * 60);
+            button(dc, 12 + i * (w + 12), y, 12 + i * (w + 12) + w, y + 56, t, A_TM_PRESET, pre[i], g_tm_set == (DWORD)pre[i] * 60);
         }
-    bar(dc, 3, g_tm_alarm ? Lok : g_tm_run ? Lrun : Lgo, I, 2);
+    row(dc, ACT_Y, 2, g_tm_alarm ? Lok : g_tm_run ? Lrun : Lgo, I, 1);
 }
 static void paint_bigclock(HANDLE dc) {
-    static const WCHAR *const L1[] = { L"Home" };
-    static const int I1[] = { A_HOME };
     WCHAR t[40], d[60];
     clock_text_s(t);
     date_text(d);
-    text(dc, t, 0, CT_Y, g_sw, bar_y() - 70, f_huge, T->text, DT_C);
-    text(dc, d, 0, bar_y() - 74, g_sw, bar_y() - 20, f_title, T->dim, DT_C);
-    bar(dc, 1, L1, I1, -1);
+    text(dc, t, 0, 24, g_sw, bar_y() - 110, f_huge, T->text, DT_C);
+    text(dc, d, 0, bar_y() - 110, g_sw, bar_y() - 40, f_title, T->dim, DT_C);
 }
 static void paint_clocks(HANDLE dc) {                 /* one page: big clock, stopwatch, timer */
-    static const WCHAR *const tabs[3] = { L"Clock", L"Stopwatch", L"Timer" };
-    int i, tw = (g_sw - 24 - 2 * 12) / 3;
-    header(dc, L"Clock");
-    for (i = 0; i < 3; i++) button(dc, 12 + i * (tw + 12), HDR_H + 8, 12 + i * (tw + 12) + tw, HDR_H + 60, tabs[i], A_CTAB, i, i == g_ctab);
     if (g_ctab == 1) paint_stopwatch(dc);
     else if (g_ctab == 2) paint_timer(dc);
     else paint_bigclock(dc);
+    clock_tabs(dc);
 }
 static void paint_settings(HANDLE dc) {
     static const WCHAR *const L2[] = { L"Home", L"Close Home" };
@@ -764,7 +773,7 @@ static void paint(HANDLE dc) {
     case PG_MUSIC: paint_music(dc); break;
     default: paint_home(dc); break;
     }
-    if (g_page == PG_APPS || (g_page == PG_CLOCKS && g_ctab == 1)) banner(dc, bar_y() - 56);
+    if (g_page == PG_APPS) banner(dc, bar_y() - 56);
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;

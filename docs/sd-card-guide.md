@@ -41,7 +41,7 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 |---|---|
 | **Navigation** | Starts Navit if it is on the card (any folder). Home steps aside; **NAVI** brings Home back. |
 | **Apps** | Every program (`.exe`) on the card; tap one to start it. **Search again** after copying new ones. |
-| **Clock** | One page with three tabs. **Clock**: big clock with seconds and the date. **Stopwatch**: Start / Stop, Lap (last 5 laps shown), Reset. **Timer**: 1–30 min presets, −1 / +1 min, Start / Pause; when it ends Home comes to the front, flashes and beeps (tap anywhere to stop it). Stopwatch and timer keep running in the background. |
+| **Clock** | One full-screen page; every button is along the bottom (**Home** always at the left, then the tabs). **Clock**: big clock with seconds and the date. **Stopwatch**: Start / Stop, Lap (last 5 laps shown), Reset. **Timer**: 1–30 min presets, −1 / +1 min, Start / Pause; when it ends Home comes to the front, flashes and beeps (tap anywhere to stop it). Stopwatch and timer keep running in the background. |
 | **Music** | **SD card** tab: every MP3 / WMA / WAV on the card (copy them anywhere, e.g. a `Music` folder; **Search again** in Apps after adding songs). Tap a song; play/pause, previous/next, tap the bar to jump, volume −/+, **Shuffle**. Music keeps playing while you use other pages or Navit. **Bluetooth** and **Radio** tabs open the car's own screens for now (SD music pauses; NAVI comes back). |
 | **Video in** | Shows the camera / AV-in picture full screen, while Bluetooth music keeps playing. Pick **Input 0–4** (try them once to find yours; Home remembers it), then **Show video**. Tap the picture or press **NAVI** to come back. |
 | **CE Probe** | Starts `CEProbe.exe` (section 3). |
