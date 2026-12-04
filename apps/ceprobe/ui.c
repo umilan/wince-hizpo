@@ -243,8 +243,8 @@ static void build_guide(void) {
         break;
     case G_MOD:
         if (!g_mod_ready && mod_files_ok()) g_mod_ready = 1;
-        add_line(K_TEXT, L"Copy of the car app until off: BT music tab = connect,", NULL, 0);
-        add_line(K_TEXT, L"disconnect, prev/play/next, all big; BT opens there.", NULL, 0);
+        add_line(K_TEXT, L"Copy of the car app until off: BT music tab = big PAIR,", NULL, 0);
+        add_line(K_TEXT, L"UNPAIR, PREV/PLAY/NEXT; text tabs; one title line.", NULL, 0);
         add_line(K_TEXT, L"1. Make copy: puts it on the SD card (1-2 minutes).", NULL, 0);
         add_line(K_TEXT, L"2. Switch, then Tap again: the car screen restarts.", NULL, 0);
         add_line(K_TEXT, L"3. Open BT, try every button. Way back: ignition off/on.", NULL, 0);

@@ -225,13 +225,25 @@ info box (Dev / PIN) 273×172 at 456,126. Objects: connect 0x5afc30 (tap → `0x
 byte 0 of each (VA 0x35434); page 4 shows 0x5a77e8 and the music buttons (VA 0x352d0); the switcher first clears
 every object listed at 0x2c6190.
 
-**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0x2E506E3F) [built and checked on the
-computer, not yet run on the unit]: 32 words + .text VirtualSize (file 0x1f8) 0x1a091c → 0x1a0944. Page 4 calls a
-9-word routine in the free bytes after .text (VA 0x1b1920, from VA 0x35324) that also shows connect + disconnect;
-page 0 no longer shows them; BT always opens on page 4 (VA 0x393bc `mov r0, #4`) and no-phone no longer forces page 0
-(VA 0x35200 `moveq r4, r4`); connect / disconnect 308×206 at 170,74 / 484,74; prev / play / next 202×186 at
-170 / 379 / 588, 288; no guitar. The ten button pictures (#2834–2837, #2881–2886) are replaced in the pack copy by
-minimal pictures drawn by the tool (flat tile, line icon, PAIR / UNPAIR / PREV / PLAY / NEXT in Inter Bold) (data appended at the end of the copy, entries re-pointed).
+**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0x0BB3E5EA) [built and every original
+word checked against the owner's exe on the computer, not yet run on the unit]. 85 words + .text VirtualSize (file 0x1f8)
+0x1a091c → 0x1a09c4:
+- A routine in the free bytes after .text (VA 0x1b1920, 17 words + 5 literals + 3 strings) runs after every page switch
+  (the `bl 0x39f50` at VA 0x35480 now calls it; it ends in `b 0x39f50`): connect / disconnect visible on page 4 only;
+  the info box (title line) on pages 0 and 4; the car's status title object 0x5afe70 ("⇄ Not connected") on the others.
+- Opens on page 4 (VA 0x393bc `mov r0, #4`); no-phone no longer forces page 0 (VA 0x35200 `moveq r4, r4`); no guitar.
+- Connect / disconnect 308×206 at 170,74 / 484,74; prev / play / next 202×186 at 170 / 379 / 588, 288.
+- Title line: the info box (0x5afcd8, draw routine 0x36630: frame id 2839 at 0,0, then `wsprintf` + text draw
+  `0xdb738(buf, x, y, colour, size)` for "%s: %s" (Dev, name) at 40,45 and "PIN: %s" at 40,95, size 32) is moved to
+  160,0 480×53, its frame dropped, size 24, texts at 70,13 and 288,13, and its three string pointers (literals at VA
+  0x366ec / 0x366f4 / 0x366f8) aimed at "BLUETOOTH", "%s   |   %s", "   |   PIN: %s". The x of the second text is an
+  estimate from the car's font (size 32 = "Dev: BT0045" 148 px wide).
+- Tabs: objects 0x5b0118 + k·164, drawn by 0x365ec from the id tables at VA 0x2c652c (normal) / 0x2c6538 (selected)
+  at 0,0 of each tab's rectangle; the rectangles come from the table at VA 0x2c63d8 (file 0x2b51d8), now
+  8,74 / 8,156 / 8,237 / 8,319 / 8,400, 154×74–75. Tab pictures: pairing #2866/#2867, keypad #2868/#2869, contacts
+  #2862/#2863, call log #2876/#2877, music #2874/#2875 (selected / normal).
+- The 20 pictures (#2834–2837, #2881–2886 and the tabs) are drawn by the tool in the owner's minimal style (flat
+  #1b1b1b tiles, white line icons, Inter Bold labels) and appended to the pack copy, entries re-pointed.
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
 - **Picture wallpaper**: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`

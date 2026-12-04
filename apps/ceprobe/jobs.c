@@ -409,11 +409,12 @@ static void job_carfiles(int arg) {
 /* "One BT page" mod (docs/device.md section 12 "Bluetooth pages"; patch list and button art come from
  * tools/btmod.py, generated into btmod.h). A copy of the car app and its image pack runs from <outdir>\mod
  * until the next power-off:
- *   - the BT music tab becomes one page: big connect + disconnect over a big prev / play / next row;
- *   - BT always opens there (also with no phone); the pairing tab keeps the phone picture and Dev / PIN;
- *   - no music picture (the guitar);
- *   - 32 instruction words changed (9 of them a small routine in unused bytes after .text, whose
- *     VirtualSize grows to cover it); 10 button pictures replaced in the pack copy (appended at its end).
+ *   - the BT music tab becomes one page: big PAIR + UNPAIR over a big PREV / PLAY / NEXT row;
+ *   - minimal tabs (text tiles) and a one-line title "BLUETOOTH | <name> | PIN: <pin>" (the pairing info box
+ *     moved into the title bar) on the pairing and music tabs; the car's status title on the other tabs;
+ *   - BT always opens on music (also with no phone); no music picture (the guitar);
+ *   - instruction words + the tab rectangle table + a small routine and strings in unused bytes after
+ *     .text (whose VirtualSize grows to cover them); 20 pictures replaced in the pack copy (appended).
  * The car app loads TgaOsd.bin and CarBelongData.bin from its own folder (GetModuleFileNameW), so those
  * are copied next to it. MMP.exe / BtServer.exe are NOT copied: the running ones stay, and the copy
  * can't start second instances. Nothing in \Windows or the registry changes: a power cycle starts the
@@ -423,7 +424,7 @@ static void job_carfiles(int arg) {
 #define CAR_PACK  L"\\Windows\\TgaOsd.bin"
 #define CAR_SIZE  3801600u
 #define CAR_CRC   0xA6E8DD38u               /* known build (2017-07-11) */
-#define MOD_CRC   0x2E506E3Fu               /* the same with all patches (checked with tools/btmod.py) */
+#define MOD_CRC   0x0BB3E5EAu               /* the same with all patches (checked with tools/btmod.py) */
 #define VSIZE_OFF 0x1F8u                    /* .text VirtualSize in the PE section table */
 static int g_mod_ready, g_mod_running;
 static DWORD g_crctab[256];
@@ -536,7 +537,7 @@ static void job_makemod(int arg) {
     mod_path(dst, L"TgaOsd.bin");
     if (!patch_pack(dst) || file_size(dst) != BTMOD_PACK_SIZE + BTMOD_ART_BYTES) { LOG(LV_ERR, L"BT mod: the image pack copy doesn't check out"); return; }
     g_mod_ready = 1;
-    LOG(LV_OK, L"BT mod: copy ready in %s (one BT page, %d instruction words, %d new button pictures)", d, BTMOD_NPATCH, BTMOD_NIMG);
+    LOG(LV_OK, L"BT mod: copy ready in %s (one BT page: %d words changed, %d new pictures)", d, BTMOD_NPATCH, BTMOD_NIMG);
 }
 static int car_pids(DWORD *pids, int max) {             /* every running MTK_v1.exe */
     static Proc pr[MAXPROC];
