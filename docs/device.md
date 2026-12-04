@@ -205,13 +205,23 @@ big red guitar (image #2890, 520×239) is built at VA 0x38200–0x38488:
 The car app finds `TgaOsd.bin` and `CarBelongData.bin` **in its own folder** (`GetModuleFileNameW` (ordinal 537), cut
 after the last `\`, + name; `\Windows\` only if that fails) and starts `MMP.EXE` / `BtServer.exe` from there too.
 So a copy run from the SD card uses the image pack next to it: a custom picture needs only an edited pack copy, no
-exe patch. CE Probe's Guide step "Music screen without the guitar" stops the ROM car app and runs a patched copy
+exe patch. CE Probe's Guide step "BT music: no guitar, opens on music" stops the ROM car app and runs a patched copy
 from `\SDMMC\CEProbe\mod` until the next power-off (exes are not copied, so the running MMP / BtServer stay).
 
 Ids are built in code (`mov r5, #2816` + `orr r3, r5, #75`), so a search for the number finds nothing. The
 image draw routine (`0xdcbb4`, id in r0) returns at once for id 0. `tools/mtkpatch.py --music-art blank|N`
 changes only the instruction at file offset 0x27664 in a **copy** of `MTK_v1.exe`. The copy still has to be started
 instead of the ROM car app, which changes how the unit boots: not done.
+
+**Bluetooth pages** [likely, from code; Dec 2026]. The BT screen has five tabs down the left: pairing, keypad, contacts,
+call log, music = pages 0–4; page 5 is the call screen. `0x351dc(page)` switches pages (forces 0 if the phone check
+`0x1283c` fails) and stores the page at `0x5b0450+4`. Opening BT from the menu (`0x393d0` → `0x3936c(mode)`) picks:
+BT state byte (`0x32d508+0xb5a99`) below 7 → 0 pairing; mode 1 (opened as music source) → 4; state 7 (connected,
+idle) → **0 pairing**, via `bls` at VA 0x39398 (file 0x28798); above 7 → 5. Re-pointing that branch two instructions
+back (`0700009a` → `0500009a`) lands on `mov r0, #4`: a connected phone opens on music (`tools/mtkpatch.py --bt-start music`,
+part of the Guide's mod copy; CRC of the copy with both patches 0x01C4B84A). Pairing page elements (group 0x371d0):
+phone picture #2833 at 253,91; connect #2835/#2834 at 449,321 and disconnect #2837/#2836 at 601,321 (144×72);
+info box (Dev / PIN) 273×172 at 456,126.
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
 - **Picture wallpaper**: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`

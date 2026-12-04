@@ -179,7 +179,7 @@ static void build_guide(void) {
     int i, sdfree = -1, done = 0;
     static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Car wallpaper from a picture",
         L"The car's own screenshot", L"Logo and factory menus (look only)", L"Save the car's own files",
-        L"Bluetooth memory (phone needed)", L"Music screen without the guitar", L"Finish: check Home, bring results back" };
+        L"Bluetooth memory (phone needed)", L"BT music: no guitar, opens on music", L"Finish: check Home, bring results back" };
     HANDLE f;
     DWORD sz;
     __imp_wsprintfW(t, L"Step %d of %d:  %s", g_gstep + 1, G_COUNT, title[g_gstep]);
@@ -243,12 +243,12 @@ static void build_guide(void) {
         break;
     case G_MOD:
         if (!g_mod_ready && mod_files_ok()) g_mod_ready = 1;
-        add_line(K_TEXT, L"Runs a copy of the car app without the music picture,", NULL, 0);
-        add_line(K_TEXT, L"only until the unit is switched off. Engine running.", NULL, 0);
+        add_line(K_TEXT, L"Runs a copy of the car app: no music picture, and BT", NULL, 0);
+        add_line(K_TEXT, L"opens on music when a phone is connected. Until off.", NULL, 0);
         add_line(K_TEXT, L"1. Make copy: puts it on the SD card (1-2 minutes).", NULL, 0);
         add_line(K_TEXT, L"2. Switch, then Tap again: the car screen restarts.", NULL, 0);
-        add_line(K_TEXT, L"3. Open BT music. Way back: ignition off and on.", NULL, 0);
-        add_line(g_mod_running ? K_OK : g_mod_ready ? K_TEXT : K_DIM, g_mod_running ? L"The copy without the picture is running"
+        add_line(K_TEXT, L"3. Phone connected: open BT. Way back: ignition off/on.", NULL, 0);
+        add_line(g_mod_running ? K_OK : g_mod_ready ? K_TEXT : K_DIM, g_mod_running ? L"The modified copy is running"
                  : g_mod_ready ? L"Copy ready: Switch, then Tap again" : L"No copy yet", NULL, 0);
         return;
     case G_SEND:

@@ -407,8 +407,10 @@ static void job_carfiles(int arg) {
 }
 
 /* ---------------- music screen without the guitar picture (Guide, owner's request) ----------------
- * A copy of the car app with one instruction changed (file offset 0x27664: the music screen's picture id
- * 2891 -> 0 = no picture; docs/device.md section 12, tools/mtkpatch.py) runs from <outdir>\mod until the next
+ * A copy of the car app with two instructions changed (docs/device.md section 12, tools/mtkpatch.py):
+ *   file 0x27664: the music screen's picture id 2891 -> 0 = no picture;
+ *   file 0x28798: BT opened with a phone connected starts on the music page (4) instead of pairing (0).
+ * It runs from <outdir>\mod until the next
  * power-off. The car app loads TgaOsd.bin and CarBelongData.bin from its own folder (GetModuleFileNameW), so
  * those are copied next to it. MMP.exe / BtServer.exe are NOT copied: the running ones stay, and the copy
  * can't start second instances. Nothing in \Windows or the registry changes: a power cycle starts the
@@ -416,9 +418,11 @@ static void job_carfiles(int arg) {
 #define CAR_ROM   L"\\Windows\\MTK_v1.exe"
 #define CAR_SIZE  3801600u
 #define CAR_CRC   0xA6E8DD38u               /* known build (2017-07-11) */
-#define MOD_CRC   0x15BCF95Au               /* the same with the patch */
-#define ART_OFF   0x27664u
-static const BYTE art_orig[4] = { 0x4b, 0x30, 0x85, 0xe3 }, art_blank[4] = { 0x00, 0x30, 0xa0, 0xe3 };
+#define MOD_CRC   0x01C4B84Au               /* the same with both patches */
+static const struct { DWORD off; BYTE orig[4], mod[4]; } g_patch[2] = {
+    { 0x27664u, { 0x4b, 0x30, 0x85, 0xe3 }, { 0x00, 0x30, 0xa0, 0xe3 } },   /* orr r3,r5,#75 -> mov r3,#0 */
+    { 0x28798u, { 0x07, 0x00, 0x00, 0x9a }, { 0x05, 0x00, 0x00, 0x9a } },   /* bls ->page 0 -> bls ->page 4 */
+};
 static int g_mod_ready, g_mod_running;
 static DWORD g_crctab[256];
 static DWORD crc32_file(const WCHAR *path, DWORD *size) {
@@ -448,6 +452,7 @@ static void job_makemod(int arg) {
     BYTE b[4];
     DWORD size = 0, crc, w;
     HANDLE f;
+    int i;
     (void)arg;
     g_mod_ready = 0;
     STATUS(L"Checking the car app...");
@@ -466,18 +471,22 @@ static void job_makemod(int arg) {
     if (g_copyfail || g_cancel) { LOG(LV_ERR, L"Music mod: copying failed"); return; }
     f = __imp_CreateFileW(dst, GENERIC_READ | GENERIC_WRITE, 0, NULL, 3 /*OPEN_EXISTING*/, 0, NULL);
     if (f == INVALID_HANDLE) { LOGERR(L"Music mod: open the copy"); return; }
-    if (!read_at(f, ART_OFF, b, 4) || b[0] != art_orig[0] || b[1] != art_orig[1] || b[2] != art_orig[2] || b[3] != art_orig[3]) {
-        __imp_CloseHandle(f);
-        LOG(LV_ERR, L"Music mod: unexpected bytes at the patch spot: stopped");
-        return;
+    for (i = 0; i < 2; i++)                             /* check both spots before writing anything */
+        if (!read_at(f, g_patch[i].off, b, 4) || b[0] != g_patch[i].orig[0] || b[1] != g_patch[i].orig[1] ||
+            b[2] != g_patch[i].orig[2] || b[3] != g_patch[i].orig[3]) {
+            __imp_CloseHandle(f);
+            LOG(LV_ERR, L"Music mod: unexpected bytes at patch spot %d: stopped", i + 1);
+            return;
+        }
+    for (i = 0; i < 2; i++) {
+        __imp_SetFilePointer(f, (LONG)g_patch[i].off, NULL, 0);
+        __imp_WriteFile(f, g_patch[i].mod, 4, &w, NULL);
     }
-    __imp_SetFilePointer(f, (LONG)ART_OFF, NULL, 0);
-    __imp_WriteFile(f, art_blank, 4, &w, NULL);
     __imp_CloseHandle(f);
     crc = crc32_file(dst, &size);
     if (crc != MOD_CRC) { LOG(LV_ERR, L"Music mod: the patched copy doesn't check out (crc %08x)", crc); return; }
     g_mod_ready = 1;
-    LOG(LV_OK, L"Music mod: copy ready in %s (music picture removed, 1 instruction changed)", d);
+    LOG(LV_OK, L"Music mod: copy ready in %s (no music picture, BT opens on music; 2 instructions changed)", d);
 }
 static int car_pids(DWORD *pids, int max) {             /* every running MTK_v1.exe */
     static Proc pr[MAXPROC];
