@@ -48,8 +48,7 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 | **Car UI** | Steps aside for the car's own screens. The car app usually shows its NAVI screen again after ~2 s, so press the car's **HOME / MENU** key to reach radio, phone and setup. |
 
 Nothing along the top strip of the screen reacts to touch (the unit ignores the top 70 px), so
-every button is below it. On the start screen that strip shows what is running (song, timer, stopwatch);
-the time and date are in the bar along the bottom. Home writes a log to `\SDMMC\Home\log.txt`.
+every button is below it: on the start screen it shows the time and the date. Home writes a log to `\SDMMC\Home\log.txt`.
 
 Starting CE Probe: tap the **CE Probe** tile. At every start CE Probe writes a full system report to
 `\SDMMC\CEProbe\`, so even just starting it once and pressing **Exit** gives us useful data.

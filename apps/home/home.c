@@ -497,32 +497,16 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     text(dc, label, l + 6, b - 72, r - 6, b - 40, f_bold, pressed ? T->on_accent : T->text, DT_C);
     if (sub && sub[0]) text(dc, sub, l + 6, b - 42, r - 6, b - 14, f_small, pressed ? T->on_accent : T->dim, DT_C);
 }
-#define FOOT_H 52                                     /* home: time and date bar along the bottom */
-static void home_status(HANDLE dc) {                   /* top strip (no touch there): what is running */
-    WCHAR t[120], a[40];
-    int x = 24;
-    if (g_cur >= 0 && g_gb) {
-        song_name(a, g_cur, 40);
-        __imp_wsprintfW(t, L"%s  %s", g_mplaying ? L"Playing:" : L"Paused:", a);
-        text(dc, t, x, 0, 380, HDR_H, f_text, T->dim, DT_ONE);
-    }
-    t[0] = 0;
-    if (g_tm_alarm) wcpy(t, L"Timer: done!", 120);
-    else if (g_tm_run) { fmt_ms(a, tm_left() + 999, 0); __imp_wsprintfW(t, L"Timer %s", a); }
-    if (g_sw_run) { fmt_ms(a, sw_ms(), 0); if (t[0]) wcat(t, L"   ", 120); wcat(t, L"Stopwatch ", 120); wcat(t, a, 120); }
-    if (t[0]) text(dc, t, 390, 0, g_sw - 24, HDR_H, f_text, T->dim, DT_R);
-}
 static void paint_home(HANDLE dc) {
     WCHAR s1[40], s2[40], s3[40], t[40], d[60];
-    int g = 12, top = HDR_H + 4, fy = g_sh - FOOT_H, h = (fy - 10 - top - g) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
+    int g = 12, top = HDR_H + 12, fy = g_sh - 2, h = (fy - 10 - top - g) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
     WCHAR s4[48];
-    home_status(dc);
-    fill(dc, 0, fy, g_sw, g_sh, b_panel);              /* bottom bar: time left, date right, same font */
-    fill(dc, 0, fy, g_sw, fy + 2, b_tile);
+    fill(dc, 0, 0, g_sw, HDR_H, b_panel);              /* top bar: time left, date right, same font */
+    fill(dc, 0, HDR_H - 2, g_sw, HDR_H, b_tile);
     clock_text(t);
     date_text(d);
-    text(dc, t, 24, fy, 400, g_sh, f_title, T->text, DT_ONE);
-    text(dc, d, 400, fy, g_sw - 24, g_sh, f_title, T->text, DT_R);
+    text(dc, t, 24, 0, 400, HDR_H, f_title, T->text, DT_ONE);
+    text(dc, d, 400, 0, g_sw - 24, HDR_H, f_title, T->text, DT_R);
     if (!g_scanned) wcpy(s1, L"looking...", 40);
     else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
     else wcpy(s1, L"not on SD card", 40);
