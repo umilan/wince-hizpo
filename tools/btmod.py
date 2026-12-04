@@ -113,7 +113,7 @@ def draw_button(kind, pressed):
     w, h = W * S, H * S
     tile = Image.new('RGBA', (w, h))
     td = ImageDraw.Draw(tile)
-    top, bot = (40, 30) if pressed else (24, 15)            # pressed: lighter, like the selected tab
+    top = bot = 44 if pressed else 27                      # flat #1b1b1b; pressed lighter, like the selected tab
     for y in range(h):
         c = int(top + (bot - top) * y / h)
         td.line([(0, y), (w, y)], fill=(c, c, c, 255))

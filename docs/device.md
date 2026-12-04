@@ -225,13 +225,13 @@ info box (Dev / PIN) 273×172 at 456,126. Objects: connect 0x5afc30 (tap → `0x
 byte 0 of each (VA 0x35434); page 4 shows 0x5a77e8 and the music buttons (VA 0x352d0); the switcher first clears
 every object listed at 0x2c6190.
 
-**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0x907F9268) [built and checked on the
+**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0x2E506E3F) [built and checked on the
 computer, not yet run on the unit]: 32 words + .text VirtualSize (file 0x1f8) 0x1a091c → 0x1a0944. Page 4 calls a
 9-word routine in the free bytes after .text (VA 0x1b1920, from VA 0x35324) that also shows connect + disconnect;
 page 0 no longer shows them; BT always opens on page 4 (VA 0x393bc `mov r0, #4`) and no-phone no longer forces page 0
-(VA 0x35200 `moveq r4, r4`); connect / disconnect 308×264 at 164,92 / 480,92; prev / play / next 202×108 at
-164 / 374 / 584, 364; no guitar. The ten button pictures (#2834–2837, #2881–2886) are replaced in the pack copy by
-pictures drawn by the tool (data appended at the end of the copy, entries re-pointed).
+(VA 0x35200 `moveq r4, r4`); connect / disconnect 308×206 at 170,74 / 484,74; prev / play / next 202×186 at
+170 / 379 / 588, 288; no guitar. The ten button pictures (#2834–2837, #2881–2886) are replaced in the pack copy by
+minimal pictures drawn by the tool (flat tile, line icon, PAIR / UNPAIR / PREV / PLAY / NEXT in Inter Bold) (data appended at the end of the copy, entries re-pointed).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
 - **Picture wallpaper**: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`

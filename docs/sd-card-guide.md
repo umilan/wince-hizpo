@@ -124,7 +124,7 @@ Home's **CE Probe** tile (it comes back on the same step).
 7. **One BT page with big buttons** (your request; test until the next power-off):
    - **Make copy** checks the car app is the known version, copies it with its image pack to
      `CEProbe\mod\` (≈ 35 MB, 1–2 minutes) and changes the copies: the BT music tab becomes one page with
-     big **connect** and **disconnect** buttons over big **previous / play / next**; BT always opens on it;
+     big **PAIR** and **UNPAIR** buttons over big **PREV / PLAY / NEXT** (plain dark tiles, white icons); BT always opens on it;
      the pairing tab keeps only the phone picture and Dev / PIN; the guitar is gone. Nothing in
      `\Windows` or the registry changes.
    - **Switch**, then **Tap again** within 5 s: CE Probe stops the car app and starts the copy. The car
