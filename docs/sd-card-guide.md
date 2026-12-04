@@ -45,7 +45,7 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 | **Music** | **SD card** tab: every MP3 / WMA / WAV on the card (copy them anywhere, e.g. a `Music` folder; **Search again** in Apps after adding songs). Tap a song; play/pause, previous/next, tap the bar to jump, volume −/+, **Shuffle**. Music keeps playing while you use other pages or Navit. **Bluetooth** and **Radio** tabs open the car's own screens for now (SD music pauses; NAVI comes back). |
 | **Video in** | Shows the camera / AV-in picture full screen, while Bluetooth music keeps playing. Pick **Input 0–4** (try them once to find yours; Home remembers it), then **Show video**. Tap the picture or press **NAVI** to come back. |
 | **CE Probe** | Starts `CEProbe.exe` (section 3). |
-| **Settings** | Five colour themes (one is high-contrast black with yellow), 24 / 12 hour clock, **Close Home**. Saved in `\SDMMC\Home\settings.txt`. |
+| **Settings** | Five colour themes (one is high contrast: white on black, no tile or button backgrounds), 24 / 12 hour clock, **Close Home**. Saved in `\SDMMC\Home\settings.txt`. |
 | **Car UI** | Steps aside for the car's own screens. The car app usually shows its NAVI screen again after ~2 s, so press the car's **HOME / MENU** key to reach radio, phone and setup. |
 
 Nothing along the top strip of the screen reacts to touch (the unit ignores the top 70 px), so

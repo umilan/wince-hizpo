@@ -29,7 +29,7 @@ static const Theme g_themes[] = {
     { L"Graphite",      RGBc(18, 20, 24),  RGBc(28, 31, 38),  RGBc(40, 44, 54),  RGBc(56, 62, 76),  RGBc(255, 145, 30), RGBc(238, 240, 245), RGBc(145, 150, 162), RGBc(20, 20, 20) },
     { L"Forest",        RGBc(10, 22, 18),  RGBc(16, 34, 28),  RGBc(22, 50, 40),  RGBc(32, 70, 56),  RGBc(80, 220, 140), RGBc(230, 245, 238), RGBc(130, 170, 150), RGBc(10, 30, 20) },
     { L"Toyota red",    RGBc(22, 12, 14),  RGBc(36, 20, 24),  RGBc(54, 28, 34),  RGBc(76, 40, 48),  RGBc(235, 40, 50),  RGBc(248, 238, 240), RGBc(180, 140, 148), RGBc(255, 255, 255) },
-    { L"High contrast", RGBc(0, 0, 0),     RGBc(0, 0, 0),     RGBc(26, 26, 26),  RGBc(64, 64, 64),  RGBc(255, 214, 0),  RGBc(255, 255, 255), RGBc(225, 225, 225), RGBc(0, 0, 0) },
+    { L"High contrast", RGBc(0, 0, 0),     RGBc(0, 0, 0),     RGBc(0, 0, 0),     RGBc(0, 0, 0),     RGBc(255, 255, 255), RGBc(255, 255, 255), RGBc(225, 225, 225), RGBc(0, 0, 0) },  /* white on black, no tile / button fill */
 };
 #define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
 static int g_theme, g_clock24 = 1, g_vport, g_mvol = 8, g_shuffle;  /* g_mvol: music volume 0..10 */     /* g_vport: video input (CVBS port 0..4) last used */
