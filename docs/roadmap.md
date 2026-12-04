@@ -41,7 +41,7 @@ its interfaces.
 | Launcher of other apps | **ready** (Home v0.1, needs a device run) | Home's Apps tile lists every `.exe` on the SD card and starts it; Home steps aside for 8 s so the car app's NAVI re-launch doesn't cover it |
 | Which apps can go on the SD | — | Windows CE 5/6 programs for ARM (ARMV4/ARMV4I), GUI subsystem 9; not Windows Mobile-only or x86/MIPS builds; .NET CF apps only if the runtime is installed (not seen yet) |
 | Solitaire, Doom | **doable** | existing CE ARM ports run from the launcher |
-| Own small apps: stopwatch, timer | **ready** (Home v0.1) | Stopwatch with laps; timer with presets, comes to the front + flashes + beeps when done |
+| Own small apps: big clock, stopwatch, timer | **ready** (Home v0.4: one Clock page with tabs) | Big clock with seconds + date; stopwatch with laps; timer with presets, comes to the front + flashes + beeps when done |
 | Settings: HW button mapping (panel + steering wheel) | depends on the keys test | see HW buttons |
 | Settings: own themes, button placement, navigation, backgrounds | **started**: 4 colour themes + 12/24 h clock in Home | themes for our launcher/pages; the original car UI stays as it is (ROM) |
 

@@ -4,7 +4,7 @@ For the HIZPO / Saiyeeka 7" Windows CE 6.0 head unit in the Toyota RAV4 (2006–
 Two programs run from the SD card; neither flashes or changes the firmware:
 
 - **Home** (`GOCE.exe`): our own start screen, opened by the **NAVI** button. Tiles for
-  Navi (Navit), Music, Apps on the SD card, Stopwatch, Timer, Video in, CE Probe, Settings (themes) and Car UI.
+  Navigation (Navit), Music, Apps on the SD card, Clock (big clock, stopwatch, timer), Video in, CE Probe, Settings (themes) and Car UI.
 - **CE Probe** (`CEProbe.exe`): explores the unit (hardware, drivers, files, UI images) and saves
   everything it finds to the SD card. Start it from Home's **CE Probe** tile.
 
@@ -38,10 +38,9 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 
 | Tile | What it does |
 |---|---|
-| **Navi** | Starts Navit if it is on the card (any folder). Home steps aside; **NAVI** brings Home back. |
+| **Navigation** | Starts Navit if it is on the card (any folder). Home steps aside; **NAVI** brings Home back. |
 | **Apps** | Every program (`.exe`) on the card; tap one to start it. **Search again** after copying new ones. |
-| **Stopwatch** | Start / Stop, Lap (last 6 laps shown), Reset. Keeps running in the background. |
-| **Timer** | 1–30 min presets, −1 / +1 min, Start / Pause. When it ends Home comes to the front, flashes and beeps; tap anywhere to stop it. |
+| **Clock** | One page with three tabs. **Clock**: big clock with seconds and the date. **Stopwatch**: Start / Stop, Lap (last 5 laps shown), Reset. **Timer**: 1–30 min presets, −1 / +1 min, Start / Pause; when it ends Home comes to the front, flashes and beeps (tap anywhere to stop it). Stopwatch and timer keep running in the background. |
 | **Music** | **SD card** tab: every MP3 / WMA / WAV on the card (copy them anywhere, e.g. a `Music` folder; **Search again** in Apps after adding songs). Tap a song; play/pause, previous/next, tap the bar to jump, volume −/+, **Shuffle**. Music keeps playing while you use other pages or Navit. **Bluetooth** and **Radio** tabs open the car's own screens for now (SD music pauses; NAVI comes back). |
 | **Video in** | Shows the camera / AV-in picture full screen, while Bluetooth music keeps playing. Pick **Input 0–4** (try them once to find yours; Home remembers it), then **Show video**. Tap the picture or press **NAVI** to come back. |
 | **CE Probe** | Starts `CEProbe.exe` (section 3). |
@@ -49,7 +48,8 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 | **Car UI** | Steps aside for the car's own screens. The car app usually shows its NAVI screen again after ~2 s, so press the car's **HOME / MENU** key to reach radio, phone and setup. |
 
 Nothing along the top strip of the screen reacts to touch (the unit ignores the top 70 px), so
-every button is below it. Home writes a log to `\SDMMC\Home\log.txt`.
+every button is below it. On the start screen that strip shows what is running (song, timer, stopwatch);
+the time and date are in the bar along the bottom. Home writes a log to `\SDMMC\Home\log.txt`.
 
 Starting CE Probe: tap the **CE Probe** tile. At every start CE Probe writes a full system report to
 `\SDMMC\CEProbe\`, so even just starting it once and pressing **Exit** gives us useful data.

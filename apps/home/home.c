@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.3"
+#define VERSION L"v0.4"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -141,14 +141,14 @@ static void scan_apps(void) {
 }
 
 /* ---------------- pages, buttons ---------------- */
-enum { PG_HOME, PG_APPS, PG_STOPWATCH, PG_TIMER, PG_SETTINGS, PG_VIDEO, PG_MUSIC };
-enum { A_NONE, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
+enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC };
+enum { A_NONE, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
        A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW,
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
-static int g_nbtn, g_page = PG_HOME, g_press = -1, g_scroll;
+static int g_nbtn, g_page = PG_HOME, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
 static int g_tap_x;                                    /* x of the last tap (progress bar seeking) */
 static WCHAR g_banner[200];                            /* message line above the bar / on the home screen */
 static DWORD g_banner_until;
@@ -210,6 +210,12 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         break;
     case A_APPS:                                           /* 3x3 squares */
         for (i = 0; i < 9; i++) rrect(dc, cx - 32 + (i % 3) * 23, cy - 32 + (i / 3) * 23, cx - 15 + (i % 3) * 23, cy - 15 + (i / 3) * 23, ic, 6);
+        break;
+    case A_CLOCKS:                                         /* clock face */
+        ring(dc, cx, cy, 36, 7, ic, bg);
+        fill(dc, cx - 3, cy - 24, cx + 3, cy + 2, ic);
+        fill(dc, cx - 2, cy - 3, cx + 18, cy + 3, ic);
+        disc(dc, cx, cy, 5, ic);
         break;
     case A_STOPWATCH:
         fill(dc, cx - 6, cy - 38, cx + 7, cy - 30, ic);
@@ -443,6 +449,12 @@ static void clock_text(WCHAR *o) {
     if (g_clock24) __imp_wsprintfW(o, L"%d:%02d", t.hour, t.minute);
     else __imp_wsprintfW(o, L"%d:%02d %s", t.hour % 12 ? t.hour % 12 : 12, t.minute, t.hour < 12 ? L"AM" : L"PM");
 }
+static void clock_text_s(WCHAR *o) {                    /* with seconds, for the big clock */
+    SYSTEMTIME t;
+    __imp_GetLocalTime(&t);
+    if (g_clock24) __imp_wsprintfW(o, L"%d:%02d:%02d", t.hour, t.minute, t.second);
+    else __imp_wsprintfW(o, L"%d:%02d:%02d", t.hour % 12 ? t.hour % 12 : 12, t.minute, t.second);
+}
 static void date_text(WCHAR *o) {
     static const WCHAR *const dn[7] = { L"Sunday", L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday" };
     static const WCHAR *const mn[12] = { L"January", L"February", L"March", L"April", L"May", L"June", L"July", L"August", L"September", L"October", L"November", L"December" };
@@ -481,34 +493,58 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     HANDLE bg = pressed ? b_accent : b_tile, ic = pressed ? b_on : b_accent;
     add_btn(l, t, r, b, id, 0);
     rrect(dc, l, t, r, b, bg, 22);
-    icon(dc, id, (l + r) / 2, t + (b - t) / 2 - 24, ic, bg);
+    icon(dc, id, (l + r) / 2, t + (b - t - 66) / 2, ic, bg);
     text(dc, label, l + 6, b - 72, r - 6, b - 40, f_bold, pressed ? T->on_accent : T->text, DT_C);
     if (sub && sub[0]) text(dc, sub, l + 6, b - 42, r - 6, b - 14, f_small, pressed ? T->on_accent : T->dim, DT_C);
 }
+#define FOOT_H 52                                     /* home: time and date bar along the bottom */
+static void home_status(HANDLE dc) {                   /* top strip (no touch there): what is running */
+    WCHAR t[120], a[40];
+    int x = 24;
+    if (g_cur >= 0 && g_gb) {
+        song_name(a, g_cur, 40);
+        __imp_wsprintfW(t, L"%s  %s", g_mplaying ? L"Playing:" : L"Paused:", a);
+        text(dc, t, x, 0, 380, HDR_H, f_text, T->dim, DT_ONE);
+    }
+    t[0] = 0;
+    if (g_tm_alarm) wcpy(t, L"Timer: done!", 120);
+    else if (g_tm_run) { fmt_ms(a, tm_left() + 999, 0); __imp_wsprintfW(t, L"Timer %s", a); }
+    if (g_sw_run) { fmt_ms(a, sw_ms(), 0); if (t[0]) wcat(t, L"   ", 120); wcat(t, L"Stopwatch ", 120); wcat(t, a, 120); }
+    if (t[0]) text(dc, t, 390, 0, g_sw - 24, HDR_H, f_text, T->dim, DT_R);
+}
 static void paint_home(HANDLE dc) {
-    WCHAR s1[40], s2[40], s3[40];
-    int g = 12, top = HDR_H + 12, h = (g_sh - top - g - 12) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, w5 = (g_sw - 2 * g - 4 * g) / 5, i;
+    WCHAR s1[40], s2[40], s3[40], t[40], d[60];
+    int g = 12, top = HDR_H + 4, fy = g_sh - FOOT_H, h = (fy - 10 - top - g) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
     WCHAR s4[48];
-    header(dc, NULL);
+    home_status(dc);
+    fill(dc, 0, fy, g_sw, g_sh, b_panel);              /* bottom bar: time left, date right, same font */
+    fill(dc, 0, fy, g_sw, fy + 2, b_tile);
+    clock_text(t);
+    date_text(d);
+    text(dc, t, 24, fy, 400, g_sh, f_title, T->text, DT_ONE);
+    text(dc, d, 400, fy, g_sw - 24, g_sh, f_title, T->text, DT_R);
     if (!g_scanned) wcpy(s1, L"looking...", 40);
     else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
     else wcpy(s1, L"not on SD card", 40);
     __imp_wsprintfW(s2, L"%d on SD card", g_napp);
-    s3[0] = 0;
-    if (g_sw_run || g_sw_acc) fmt_ms(s3, sw_ms(), 0);
+    if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
+    else if (g_tm_run) { fmt_ms(s1, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", s1); }
+    else if (g_sw_run || g_sw_acc) { fmt_ms(s1, sw_ms(), 0); __imp_wsprintfW(s3, L"stopwatch %s", s1); }
+    else wcpy(s3, L"stopwatch, timer", 40);
+    if (!g_scanned) wcpy(s1, L"looking...", 40);
+    else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
+    else wcpy(s1, L"not on SD card", 40);
     if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"SD, BT, radio", 48);
-    tile(dc, g, top, g + w5, top + h, A_NAV, L"Navi", s1);
-    tile(dc, g + (w5 + g), top, g + (w5 + g) + w5, top + h, A_MUSIC, L"Music", s4);
-    tile(dc, g + 2 * (w5 + g), top, g + 2 * (w5 + g) + w5, top + h, A_APPS, L"Apps", g_scanned ? s2 : L"");
-    tile(dc, g + 3 * (w5 + g), top, g + 3 * (w5 + g) + w5, top + h, A_STOPWATCH, L"Stopwatch", s3);
-    if (g_tm_run || g_tm_alarm) fmt_ms(s3, tm_left() + 999, 0); else s3[0] = 0;
-    tile(dc, g + 4 * (w5 + g), top, g_sw - g, top + h, A_TIMER, L"Timer", g_tm_alarm ? L"done!" : s3);
+    tile(dc, g, top, g + w4, top + h, A_NAV, L"Navigation", s1);
+    tile(dc, g + (w4 + g), top, g + (w4 + g) + w4, top + h, A_MUSIC, L"Music", s4);
+    tile(dc, g + 2 * (w4 + g), top, g + 2 * (w4 + g) + w4, top + h, A_APPS, L"Apps", g_scanned ? s2 : L"");
+    tile(dc, g + 3 * (w4 + g), top, g_sw - g, top + h, A_CLOCKS, L"Clock", s3);
     i = top + h + g;
-    tile(dc, g, i, g + w4, g_sh - 12, A_VIDEO, L"Video in", L"camera / AV-in");
-    tile(dc, g + (w4 + g), i, g + (w4 + g) + w4, g_sh - 12, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
-    tile(dc, g + 2 * (w4 + g), i, g + 2 * (w4 + g) + w4, g_sh - 12, A_SETTINGS, L"Settings", T->name);
-    tile(dc, g + 3 * (w4 + g), i, g_sw - g, g_sh - 12, A_CAR, L"Car UI", L"radio, phone, setup");
-    banner(dc, g_sh - 60);
+    tile(dc, g, i, g + w4, fy - 10, A_VIDEO, L"Video in", L"camera / AV-in");
+    tile(dc, g + (w4 + g), i, g + (w4 + g) + w4, fy - 10, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
+    tile(dc, g + 2 * (w4 + g), i, g + 2 * (w4 + g) + w4, fy - 10, A_SETTINGS, L"Settings", T->name);
+    tile(dc, g + 3 * (w4 + g), i, g_sw - g, fy - 10, A_CAR, L"Car UI", L"radio, phone, setup");
+    banner(dc, fy - 54);
 }
 #define ROW_H 64
 static int apps_top(void) { return HDR_H + 8; }
@@ -537,18 +573,18 @@ static void paint_apps(HANDLE dc) {
     }
     bar(dc, 4, L3, I3, -1);
 }
+#define CT_Y (HDR_H + 68)                              /* Clock page: content below the tabs */
 static void paint_stopwatch(HANDLE dc) {
     static const WCHAR *const Lrun[] = { L"Home", L"Lap", L"Stop" }, *const Lstop[] = { L"Home", L"Reset", L"Start" };
     static const int Irun[] = { A_HOME, A_SW_LAP, A_SW_GO }, Istop[] = { A_HOME, A_SW_RESET, A_SW_GO };
     WCHAR t[40], l[60];
     int i, n, y;
-    header(dc, L"Stopwatch");
     fmt_ms(t, sw_ms(), 1);
-    text(dc, t, 0, HDR_H + 10, g_nlap ? 520 : g_sw, HDR_H + 230, f_huge, g_sw_run ? T->text : T->dim, DT_C);
+    text(dc, t, 0, CT_Y, g_nlap ? 520 : g_sw, bar_y() - 40, f_huge, g_sw_run ? T->text : T->dim, DT_C);
     if (g_nlap) {                                       /* last laps, newest first */
-        rrect(dc, 530, HDR_H + 16, g_sw - 16, bar_y() - 16, b_panel, 16);
-        n = g_nlap < 6 ? g_nlap : 6;
-        for (i = 0, y = HDR_H + 26; i < n; i++, y += 50) {
+        rrect(dc, 530, CT_Y + 4, g_sw - 16, bar_y() - 12, b_panel, 16);
+        n = g_nlap < 5 ? g_nlap : 5;
+        for (i = 0, y = CT_Y + 12; i < n; i++, y += 50) {
             int k = g_nlap - 1 - i;
             DWORD prev = k ? g_laps[k - 1] : 0;
             fmt_ms(t, g_laps[k] - prev, 1);
@@ -564,23 +600,41 @@ static void paint_timer(HANDLE dc) {
     static const int I[] = { A_HOME, A_TM_RESET, A_TM_GO };
     static const int pre[6] = { 1, 3, 5, 10, 15, 30 };
     WCHAR t[40];
-    int i, w = (g_sw - 24 - 5 * 12) / 6, y = HDR_H + 228;
+    int i, w = (g_sw - 24 - 5 * 12) / 6, y = bar_y() - 72;
     DWORD left = tm_left();
     int flash = g_tm_alarm && ((__imp_GetTickCount() - g_tm_alarm_t) / 500) % 2 == 0;
-    header(dc, L"Timer");
-    if (flash) fill(dc, 0, HDR_H, g_sw, bar_y() - 8, b_accent);
+    if (flash) fill(dc, 0, CT_Y - 4, g_sw, bar_y() - 8, b_accent);
     fmt_ms(t, (left + 999) / 1000 * 1000, 0);
     if (!g_tm_run && !g_tm_alarm) {
-        button(dc, 40, HDR_H + 70, 130, HDR_H + 160, L"-1", A_TM_MINUS, 0, 0);
-        button(dc, g_sw - 130, HDR_H + 70, g_sw - 40, HDR_H + 160, L"+1", A_TM_PLUS, 0, 0);
+        button(dc, 40, CT_Y + 40, 130, CT_Y + 130, L"-1", A_TM_MINUS, 0, 0);
+        button(dc, g_sw - 130, CT_Y + 40, g_sw - 40, CT_Y + 130, L"+1", A_TM_PLUS, 0, 0);
     }
-    text(dc, g_tm_alarm ? L"Time is up" : t, 140, HDR_H + 10, g_sw - 140, HDR_H + 220, g_tm_alarm ? f_title : f_huge, flash ? T->on_accent : T->text, DT_C);
+    text(dc, g_tm_alarm ? L"Time is up" : t, 140, CT_Y, g_sw - 140, y - 4, g_tm_alarm ? f_title : f_huge, flash ? T->on_accent : T->text, DT_C);
     if (!g_tm_run && !g_tm_alarm)
         for (i = 0; i < 6; i++) {
             __imp_wsprintfW(t, L"%d min", pre[i]);
             button(dc, 12 + i * (w + 12), y, 12 + i * (w + 12) + w, y + 60, t, A_TM_PRESET, pre[i], g_tm_set == (DWORD)pre[i] * 60);
         }
     bar(dc, 3, g_tm_alarm ? Lok : g_tm_run ? Lrun : Lgo, I, 2);
+}
+static void paint_bigclock(HANDLE dc) {
+    static const WCHAR *const L1[] = { L"Home" };
+    static const int I1[] = { A_HOME };
+    WCHAR t[40], d[60];
+    clock_text_s(t);
+    date_text(d);
+    text(dc, t, 0, CT_Y, g_sw, bar_y() - 70, f_huge, T->text, DT_C);
+    text(dc, d, 0, bar_y() - 74, g_sw, bar_y() - 20, f_title, T->dim, DT_C);
+    bar(dc, 1, L1, I1, -1);
+}
+static void paint_clocks(HANDLE dc) {                 /* one page: big clock, stopwatch, timer */
+    static const WCHAR *const tabs[3] = { L"Clock", L"Stopwatch", L"Timer" };
+    int i, tw = (g_sw - 24 - 2 * 12) / 3;
+    header(dc, L"Clock");
+    for (i = 0; i < 3; i++) button(dc, 12 + i * (tw + 12), HDR_H + 8, 12 + i * (tw + 12) + tw, HDR_H + 60, tabs[i], A_CTAB, i, i == g_ctab);
+    if (g_ctab == 1) paint_stopwatch(dc);
+    else if (g_ctab == 2) paint_timer(dc);
+    else paint_bigclock(dc);
 }
 static void paint_settings(HANDLE dc) {
     static const WCHAR *const L2[] = { L"Home", L"Close Home" };
@@ -720,14 +774,13 @@ static void paint(HANDLE dc) {
     fill(dc, 0, 0, g_sw, g_sh, b_bg);
     switch (g_page) {
     case PG_APPS: paint_apps(dc); break;
-    case PG_STOPWATCH: paint_stopwatch(dc); break;
-    case PG_TIMER: paint_timer(dc); break;
+    case PG_CLOCKS: paint_clocks(dc); break;
     case PG_SETTINGS: paint_settings(dc); break;
     case PG_VIDEO: paint_video(dc); break;
     case PG_MUSIC: paint_music(dc); break;
     default: paint_home(dc); break;
     }
-    if (g_page == PG_APPS || g_page == PG_STOPWATCH) banner(dc, bar_y() - 56);
+    if (g_page == PG_APPS || (g_page == PG_CLOCKS && g_ctab == 1)) banner(dc, bar_y() - 56);
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;
@@ -865,8 +918,8 @@ static void action(int id, int arg) {
         else say(L"No Navit found on the SD card. Unpack navit for Windows CE onto the card (any folder).");
         break;
     case A_APPS: g_page = PG_APPS; g_scroll = 0; break;
-    case A_STOPWATCH: g_page = PG_STOPWATCH; break;
-    case A_TIMER: g_page = PG_TIMER; break;
+    case A_CLOCKS: g_page = PG_CLOCKS; break;
+    case A_CTAB: g_ctab = arg; break;
     case A_SETTINGS: g_page = PG_SETTINGS; break;
     case A_VIDEO: g_page = PG_VIDEO; break;
     case A_MUSIC: g_page = PG_MUSIC; break;
@@ -1013,14 +1066,19 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if ((int)(g_away_until - now) > 0 && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) __imp_ShowWindow(g_hwnd, 0);
             if (g_tm_run && !tm_left()) {                  /* timer done: come to the front, flash, beep */
                 g_tm_run = 0; g_tm_alarm = 1; g_tm_left = 0; g_tm_alarm_t = now;
-                g_page = PG_TIMER;
+                g_page = PG_CLOCKS; g_ctab = 2;
                 LOG(LV_OK, L"Timer: %u min done", g_tm_set / 60);
                 show_again();
                 __imp_CreateThread(NULL, 0, beep_thread, NULL, 0, NULL);
             }
             if (g_tm_alarm && now - g_tm_alarm_t > 60000) g_tm_alarm = 0;
             __imp_GetLocalTime(&st);
-            if (g_sw_run || g_tm_run || g_tm_alarm || g_banner[0] || st.minute != last_min) redraw();
+            {
+                static WORD last_sec = 99;               /* the big clock shows seconds */
+                int sec_tick = g_page == PG_CLOCKS && g_ctab == 0 && st.second != last_sec;
+                last_sec = st.second;
+                if (g_sw_run || g_tm_run || g_tm_alarm || g_banner[0] || st.minute != last_min || sec_tick) redraw();
+            }
             last_min = st.minute;
         } else if (wp == 2) {                               /* startup work after the first paint */
             __imp_KillTimer(hwnd, 2);
