@@ -29,6 +29,7 @@ static const Theme g_themes[] = {
     { L"Graphite",      RGBc(18, 20, 24),  RGBc(28, 31, 38),  RGBc(40, 44, 54),  RGBc(56, 62, 76),  RGBc(255, 145, 30), RGBc(238, 240, 245), RGBc(145, 150, 162), RGBc(20, 20, 20) },
     { L"Forest",        RGBc(10, 22, 18),  RGBc(16, 34, 28),  RGBc(22, 50, 40),  RGBc(32, 70, 56),  RGBc(80, 220, 140), RGBc(230, 245, 238), RGBc(130, 170, 150), RGBc(10, 30, 20) },
     { L"Toyota red",    RGBc(22, 12, 14),  RGBc(36, 20, 24),  RGBc(54, 28, 34),  RGBc(76, 40, 48),  RGBc(235, 40, 50),  RGBc(248, 238, 240), RGBc(180, 140, 148), RGBc(255, 255, 255) },
+    { L"High contrast", RGBc(0, 0, 0),     RGBc(0, 0, 0),     RGBc(26, 26, 26),  RGBc(64, 64, 64),  RGBc(255, 214, 0),  RGBc(255, 255, 255), RGBc(225, 225, 225), RGBc(0, 0, 0) },
 };
 #define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
 static int g_theme, g_clock24 = 1, g_vport, g_mvol = 8, g_shuffle;  /* g_mvol: music volume 0..10 */     /* g_vport: video input (CVBS port 0..4) last used */
@@ -505,8 +506,8 @@ static void paint_home(HANDLE dc) {
     fill(dc, 0, HDR_H - 2, g_sw, HDR_H, b_tile);
     clock_text(t);
     date_text(d);
-    text(dc, t, 24, 0, 400, HDR_H, f_title, T->text, DT_ONE);
-    text(dc, d, 400, 0, g_sw - 24, HDR_H, f_title, T->text, DT_R);
+    text(dc, d, 24, 0, 520, HDR_H, f_title, T->text, DT_ONE);     /* date left, time right */
+    text(dc, t, 520, 0, g_sw - 24, HDR_H, f_title, T->text, DT_R);
     if (!g_scanned) wcpy(s1, L"looking...", 40);
     else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
     else wcpy(s1, L"not on SD card", 40);
@@ -633,7 +634,7 @@ static void paint_settings(HANDLE dc) {
     static const WCHAR *const L2[] = { L"Home", L"Close Home" };
     static const int I2[] = { A_HOME, A_CLOSE };
     WCHAR t[300];
-    int i, y = HDR_H + 16, w = (g_sw - 24 - 3 * 12) / 4;
+    int i, y = HDR_H + 16, w = (g_sw - 24 - (NTHEME - 1) * 12) / NTHEME;
     header(dc, L"Settings");
     text(dc, L"Theme", 24, y, 300, y + 34, f_bold, T->text, DT_ONE);
     y += 40;
@@ -644,10 +645,10 @@ static void paint_settings(HANDLE dc) {
         add_btn(l, y, l + w, y + 96, A_THEME, i);
         rrect(dc, l, y, l + w, y + 96, i == g_theme ? b_accent : b_tile2, 16);
         rrect(dc, l + 5, y + 5, l + w - 5, y + 91, b3, 12);
-        rrect(dc, l + 14, y + 14, l + 54, y + 50, b1, 8);
-        disc(dc, l + 34, y + 32, 9, b2);
-        text(dc, th->name, l + 60, y + 6, l + w - 8, y + 58, f_small, th->text, DT_ONE);
-        fill(dc, l + 14, y + 62, l + w - 14, y + 70, b2);
+        rrect(dc, l + 14, y + 14, l + 50, y + 46, b1, 8);   /* tile swatch, accent dot and bar, name below */
+        disc(dc, l + 32, y + 30, 8, b2);
+        fill(dc, l + 60, y + 26, l + w - 14, y + 34, b2);
+        text(dc, th->name, l + 8, y + 52, l + w - 8, y + 86, f_small, th->text, DT_C);
         __imp_DeleteObject(b1); __imp_DeleteObject(b2); __imp_DeleteObject(b3);
     }
     y += 112;
