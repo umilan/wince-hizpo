@@ -207,6 +207,11 @@ picture on a DirectDraw overlay, and never touches audio. The car's own AV-IN sc
   (`MTK_BACKCAR_START_EVENT`, `SYSTECH_BACKCAR_FILEMAP`). Home quits `tvd_service` when the picture closes so the
   decoder is free again. Still to check on the unit: reversing while Home's video is on screen.
 
+**Media playback.** The registry has DirectShow (`quartz.dll` Filter Graph) with "MPEG-1 Layer-3 Decoder" and the
+"WMAudio Decoder DMO" (`wmadmod.dll`), plus MTK's own filters (`FileParserFilter`, `Mp3ParserFilter`, `AudioRenderFilter`
+thread priorities under `HKLM\SOFTWARE\Microsoft\DirectShow\ThreadPriority`). Home's Music page plays SD files through
+`IGraphBuilder::RenderFile` [likely: not yet run on the unit].
+
 **Bluetooth.** `BtServer.exe` uses `BLUEZMW.dll` (`BZ_*`). `MTK_v1` creates the shared memory
 `BT_MAP_2EB00746-AE23-431b-A241-B6BA8151BD38` (0xB66B0 bytes, `[+4] = 0xB6670`), which `BtServer` maps.
 Commands reach `BtServer` through a 60-byte slot at offset `0xB6604` (`u32 size = 60, u32 cmd, u32 seq, params`);

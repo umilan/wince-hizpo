@@ -72,8 +72,74 @@ static LONG fac_open(SimObj *self, const WCHAR *path, void **out) {
     *out = &g_sim_img[i];
     return 0;
 }
+/* stand-in DirectShow Filter Graph (quartz.dll on the device) for Home's music player: plays "silently",
+   a song lasts file size / 16000 s (128 kbit/s); slots as in home.c (GB 13 RenderFile, MC 7/8/9 Run/Pause/Stop,
+   ME 8 GetEvent / 12 FreeEventParams, MS 10 GetDuration / 12 GetCurrentPosition / 14 SetPositions, BA 7 put_Volume) */
+typedef struct { void **vtbl; } SimItf;
+static SimItf g_fg_gb, g_fg_mc, g_fg_me, g_fg_ms, g_fg_ba;
+static struct { int loaded, running, done_sent; DWORD dur_ms, pos_ms, t0; } g_fg;
+static DWORD fg_now(void) { return g_fg.running ? g_fg.pos_ms + (__imp_GetTickCount() - g_fg.t0) : g_fg.pos_ms; }
+static LONG fg_qi(void *self, const DWORD *iid, void **out) {
+    (void)self;
+    switch (iid[0]) {
+    case 0x56A868A9: *out = &g_fg_gb; return 0;
+    case 0x56A868B1: *out = &g_fg_mc; return 0;
+    case 0x56A868B6: *out = &g_fg_me; return 0;
+    case 0x36B73880: *out = &g_fg_ms; return 0;
+    case 0x56A868B3: *out = &g_fg_ba; return 0;
+    }
+    *out = NULL; return -1;
+}
+static LONG fg_release(void *self) { if (self == &g_fg_gb) g_fg.loaded = g_fg.running = 0; return 0; }
+static LONG fg_render(void *self, const WCHAR *path, const WCHAR *pl) {
+    HANDLE h = fopen_r(path);
+    DWORD sz;
+    (void)self; (void)pl;
+    if (h == INVALID_HANDLE) return 0x80070002;
+    sz = __imp_GetFileSize(h, NULL);
+    __imp_CloseHandle(h);
+    if (sz < 1000) return 0x80040265;                    /* VFW_E_UNSUPPORTED_STREAM */
+    g_fg.loaded = 1; g_fg.running = 0; g_fg.done_sent = 0; g_fg.pos_ms = 0; g_fg.dur_ms = sz / 16;
+    return 0;
+}
+static LONG fg_run(void *self) { (void)self; if (!g_fg.running) { g_fg.t0 = __imp_GetTickCount(); g_fg.running = 1; } return 0; }
+static LONG fg_pause(void *self) { (void)self; g_fg.pos_ms = fg_now(); g_fg.running = 0; return 0; }
+static LONG fg_stop(void *self) { (void)self; g_fg.running = 0; g_fg.pos_ms = 0; return 0; }
+static LONG fg_event(void *self, LONG *code, LONG *p1, LONG *p2, LONG ms) {
+    (void)self; (void)ms;
+    if (g_fg.loaded && !g_fg.done_sent && fg_now() >= g_fg.dur_ms) { g_fg.done_sent = 1; g_fg.running = 0; *code = 1; *p1 = *p2 = 0; return 0; }
+    return 0x80004004;                                   /* E_ABORT: no event */
+}
+static LONG fg_dur(void *self, U64 *t) { (void)self; *t = (U64)g_fg.dur_ms * 10000u; return 0; }
+static LONG fg_pos(void *self, U64 *t) { DWORD n = fg_now(); (void)self; *t = (U64)(n > g_fg.dur_ms ? g_fg.dur_ms : n) * 10000u; return 0; }
+static LONG fg_setpos(void *self, U64 *cur, DWORD f, U64 *stop, DWORD f2) {
+    (void)self; (void)f; (void)stop; (void)f2;
+    g_fg.pos_ms = (DWORD)(*cur >> 4) / 625u; g_fg.t0 = __imp_GetTickCount(); g_fg.done_sent = 0;   /* 100 ns -> ms */
+    return 0;
+}
+static LONG fg_vol(void *self, LONG v) { (void)self; (void)v; return 0; }
+static LONG fg_free(void *self, LONG a, LONG b, LONG c) { (void)self; (void)a; (void)b; (void)c; return 0; }
+static void *g_fg_vt_gb[18] = { (void *)fg_qi, (void *)com_nop, (void *)fg_release, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop,
+    (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)fg_render, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop };
+static void *g_fg_vt_mc[16] = { (void *)fg_qi, (void *)com_nop, (void *)fg_release, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)fg_run,
+    (void *)fg_pause, (void *)fg_stop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop };
+static void *g_fg_vt_me[13] = { (void *)fg_qi, (void *)com_nop, (void *)fg_release, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop,
+    (void *)fg_event, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)fg_free };
+static void *g_fg_vt_ms[20] = { (void *)fg_qi, (void *)com_nop, (void *)fg_release, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop,
+    (void *)com_nop, (void *)com_nop, (void *)fg_dur, (void *)com_nop, (void *)fg_pos, (void *)com_nop, (void *)fg_setpos, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop };
+static void *g_fg_vt_ba[11] = { (void *)fg_qi, (void *)com_nop, (void *)fg_release, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)com_nop, (void *)fg_vol,
+    (void *)com_nop, (void *)com_nop, (void *)com_nop };
 static LONG sim_CoInitializeEx(void *a, DWORD b) { (void)a; (void)b; return 0; }
-static LONG sim_CoCreateInstance(const void *a, void *b, DWORD c, const void *d, void **out) { (void)a; (void)b; (void)c; (void)d; *out = &g_sim_fac; return 0; }
+static LONG sim_CoCreateInstance(const void *a, void *b, DWORD c, const void *d, void **out) {
+    (void)b; (void)c; (void)d;
+    if (*(const DWORD *)a == 0xE436EBB3) {               /* CLSID_FilterGraph */
+        g_fg_gb.vtbl = g_fg_vt_gb; g_fg_mc.vtbl = g_fg_vt_mc; g_fg_me.vtbl = g_fg_vt_me; g_fg_ms.vtbl = g_fg_vt_ms; g_fg_ba.vtbl = g_fg_vt_ba;
+        memset(&g_fg, 0, sizeof g_fg);
+        *out = &g_fg_gb;
+        return 0;
+    }
+    *out = &g_sim_fac; return 0;
+}
 
 static HANDLE sim_LoadLibraryW(const WCHAR *n) { (void)n; return (HANDLE)0x40000; }
 static void *sim_GetProcAddressW(HANDLE h, const WCHAR *name) {

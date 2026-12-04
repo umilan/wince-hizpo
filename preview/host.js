@@ -916,6 +916,10 @@ const CEPreview = (() => {
     putFile("\\SDMMC\\ARCHIVE\\navit-wince-v0.5.8\\navit.exe", junk(2400000, "Navit for Windows CE (sample)"));
     putFile("\\SDMMC\\Games\\Doom\\WinDoom.exe", junk(600000, "Doom port (sample)"));
     putFile("\\SDMMC\\Games\\Solitaire.exe", junk(120000, "Solitaire (sample)"));
+    for (const [f, kb] of [["Music\\Road Trip\\01 Open Highway.mp3", 3800], ["Music\\Road Trip\\02 Night Drive.mp3", 4200], ["Music\\Road Trip\\03 Coastline.mp3", 3100],
+      ["Music\\Road Trip\\04 Mountain Pass.mp3", 5100], ["Music\\Chill\\Morning Coffee.wma", 2900], ["Music\\Chill\\Rain on the Roof.mp3", 3600],
+      ["Music\\Chill\\Slow Sunday.mp3", 4000], ["Podcasts\\Episode 12 - Engines.mp3", 22000]])
+      putFile("\\SDMMC\\" + f, junk(kb * 1024, "sample song (silent in the preview)"));
     putFile("\\SDMMC\\Navi\\readme.txt", "SAMPLE: the real nav SD card may have map files here. Never delete them.\r\n");
 
     const pngs = [

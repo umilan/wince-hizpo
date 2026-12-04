@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.2"
+#define VERSION L"v0.3"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -31,7 +31,7 @@ static const Theme g_themes[] = {
     { L"Toyota red",    RGBc(22, 12, 14),  RGBc(36, 20, 24),  RGBc(54, 28, 34),  RGBc(76, 40, 48),  RGBc(235, 40, 50),  RGBc(248, 238, 240), RGBc(180, 140, 148), RGBc(255, 255, 255) },
 };
 #define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
-static int g_theme, g_clock24 = 1, g_vport;     /* g_vport: video input (CVBS port 0..4) last used */
+static int g_theme, g_clock24 = 1, g_vport, g_mvol = 8, g_shuffle;  /* g_mvol: music volume 0..10 */     /* g_vport: video input (CVBS port 0..4) last used */
 static HANDLE b_bg, b_panel, b_tile, b_tile2, b_accent, b_text, b_dim, b_on;
 static HANDLE f_small, f_text, f_bold, f_title, f_clock, f_huge;
 #define T (&g_themes[g_theme])
@@ -71,6 +71,9 @@ static void load_settings(void) {
     g_clock24 = ini_int(buf, "clock24", 1) != 0;
     g_vport = ini_int(buf, "video_in", 0);
     if (g_vport < 0 || g_vport > 4) g_vport = 0;
+    g_mvol = ini_int(buf, "volume", 8);
+    if (g_mvol < 0 || g_mvol > 10) g_mvol = 8;
+    g_shuffle = ini_int(buf, "shuffle", 0) != 0;
 }
 static void save_settings(void) {
     WCHAR p[MAXP], t[80];
@@ -78,7 +81,7 @@ static void save_settings(void) {
     path_join(p, g_dir, L"settings.txt");
     h = fopen_w(p, 0);
     if (h == INVALID_HANDLE) { LOGERR(L"Saving settings"); return; }
-    __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\nvideo_in=%d\r\n", g_theme, g_clock24, g_vport);
+    __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\nvideo_in=%d\r\nvolume=%d\r\nshuffle=%d\r\n", g_theme, g_clock24, g_vport, g_mvol, g_shuffle);
     fput(h, t);
     __imp_CloseHandle(h);
 }
@@ -88,6 +91,11 @@ static void save_settings(void) {
 typedef struct { WCHAR path[MAXP]; WCHAR name[48]; } App;
 static App g_apps[MAXAPP];
 static int g_napp, g_scanned, g_navit = -1, g_ceprobe = -1, g_visits;
+#define MAXSONG 500
+typedef struct { WCHAR path[MAXP]; } Song;
+static Song g_songs[MAXSONG];
+static int g_nsong;
+static int is_audio(const WCHAR *name) { const WCHAR *e = wext(name); return wieq(e, L"mp3") || wieq(e, L"wma") || wieq(e, L"wav"); }
 static void scan_dir(const WCHAR *dir, int depth) {
     WIN32_FIND_DATAW fd;
     WCHAR pat[MAXP], p[MAXP];
@@ -96,14 +104,16 @@ static void scan_dir(const WCHAR *dir, int depth) {
     h = __imp_FindFirstFileW(pat, &fd);
     if (h == INVALID_HANDLE) return;
     do {
-        if (++g_visits > 6000 || g_napp >= MAXAPP) break;
+        if (++g_visits > 12000) break;
         if (fd.name[0] == '.') continue;
         path_join(p, dir, fd.name);
         if (fd.attr & 0x10) {
             /* CE Probe's exports hold copies of the car's own programs: never offer those */
             if (depth < 4 && !wieq(fd.name, L"CEProbe") && !wieq(fd.name, L"Home") && !wieq(fd.name, L"System Volume Information"))
                 scan_dir(p, depth + 1);
-        } else if (wieq(wext(fd.name), L"exe") && !wieq(p, g_exe)) {
+        } else if (is_audio(fd.name)) {
+            if (g_nsong < MAXSONG) wcpy(g_songs[g_nsong++].path, p, MAXP);
+        } else if (g_napp < MAXAPP && wieq(wext(fd.name), L"exe") && !wieq(p, g_exe)) {
             App *a = &g_apps[g_napp++];
             int n;
             wcpy(a->path, p, MAXP);
@@ -116,26 +126,30 @@ static void scan_dir(const WCHAR *dir, int depth) {
 }
 static void scan_apps(void) {
     int i, j;
-    g_napp = 0; g_visits = 0; g_navit = g_ceprobe = -1;
+    g_napp = 0; g_nsong = 0; g_visits = 0; g_navit = g_ceprobe = -1;
     scan_dir(g_root[1] ? g_root : L"\\", 0);
     for (i = 1; i < g_napp; i++)                          /* sort by name */
         for (j = i; j > 0 && wicmp(g_apps[j - 1].name, g_apps[j].name) > 0; j--) { App t = g_apps[j]; g_apps[j] = g_apps[j - 1]; g_apps[j - 1] = t; }
+    for (i = 1; i < g_nsong; i++)                         /* songs by path: folders (albums) stay together */
+        for (j = i; j > 0 && wicmp(g_songs[j - 1].path, g_songs[j].path) > 0; j--) { Song t = g_songs[j]; g_songs[j] = g_songs[j - 1]; g_songs[j - 1] = t; }
     for (i = 0; i < g_napp; i++) {
         if (g_navit < 0 && whas_i(g_apps[i].name, L"navit")) g_navit = i;
         if (g_ceprobe < 0 && wieq(g_apps[i].name, L"CEProbe")) g_ceprobe = i;
     }
     g_scanned = 1;
-    LOG(LV_INFO, L"Programs found on %s: %d (Navit: %s)", g_root, g_napp, g_navit >= 0 ? g_apps[g_navit].path : L"no");
+    LOG(LV_INFO, L"Programs found on %s: %d (Navit: %s), songs: %d", g_root, g_napp, g_navit >= 0 ? g_apps[g_navit].path : L"no", g_nsong);
 }
 
 /* ---------------- pages, buttons ---------------- */
-enum { PG_HOME, PG_APPS, PG_STOPWATCH, PG_TIMER, PG_SETTINGS, PG_VIDEO };
+enum { PG_HOME, PG_APPS, PG_STOPWATCH, PG_TIMER, PG_SETTINGS, PG_VIDEO, PG_MUSIC };
 enum { A_NONE, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
-       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW };
+       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW,
+       A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_HOME, g_press = -1, g_scroll;
+static int g_tap_x;                                    /* x of the last tap (progress bar seeking) */
 static WCHAR g_banner[200];                            /* message line above the bar / on the home screen */
 static DWORD g_banner_until;
 static HANDLE g_backdc, g_backbmp;
@@ -221,6 +235,13 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         ring(dc, cx, cy, 26, 26, ic, ic);
         disc(dc, cx, cy, 10, bg);
         break;
+    case A_MUSIC:                                          /* two notes with a beam */
+        disc(dc, cx - 18, cy + 22, 12, ic);
+        disc(dc, cx + 22, cy + 14, 12, ic);
+        fill(dc, cx - 9, cy - 30, cx - 3, cy + 22, ic);
+        fill(dc, cx + 31, cy - 38, cx + 37, cy + 14, ic);
+        for (i = 0; i < 46; i++) fill(dc, cx - 9 + i, cy - 30 - i * 8 / 46, cx - 8 + i, cy - 20 - i * 8 / 46, ic);   /* slanted beam */
+        break;
     case A_VIDEO:                                          /* screen with a play triangle */
         rrect(dc, cx - 40, cy - 28, cx + 40, cy + 26, ic, 10);
         rrect(dc, cx - 33, cy - 21, cx + 33, cy + 19, bg, 6);
@@ -237,6 +258,139 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         break;
     }
 }
+
+/* ---------------- music: SD card player (DirectShow) ----------------
+   The unit registers quartz.dll's Filter Graph with the MPEG-1 Layer-3 and WMAudio decoders, so
+   IGraphBuilder::RenderFile plays MP3 / WMA / WAV through the normal wave output (the speaker test proved that
+   output reaches the car's speakers). COM is called through the vtables by slot number. */
+typedef struct { DWORD d1; WORD d2, d3; BYTE d4[8]; } GUID;
+static const GUID CLSID_FilterGraph = { 0xE436EBB3, 0x524F, 0x11CE, { 0x9F, 0x53, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70 } };
+static const GUID IID_IGraphBuilder = { 0x56A868A9, 0x0AD4, 0x11CE, { 0xB0, 0x3A, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70 } };
+static const GUID IID_IMediaControl = { 0x56A868B1, 0x0AD4, 0x11CE, { 0xB0, 0x3A, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70 } };
+static const GUID IID_IMediaEvent   = { 0x56A868B6, 0x0AD4, 0x11CE, { 0xB0, 0x3A, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70 } };
+static const GUID IID_IBasicAudio   = { 0x56A868B3, 0x0AD4, 0x11CE, { 0xB0, 0x3A, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70 } };
+static const GUID IID_IMediaSeeking = { 0x36B73880, 0xC2C8, 0x11CF, { 0x8B, 0x46, 0x00, 0x80, 0x5F, 0x6C, 0xEF, 0x60 } };
+#define VT(o, i) ((*(void ***)(o))[i])
+typedef LONG (*com_qi)(void *, const GUID *, void **);
+typedef LONG (*com_0)(void *);
+typedef LONG (*com_l)(void *, LONG);
+typedef LONG (*com_ll)(void *, U64 *);
+typedef LONG (*gb_renderfile)(void *, const WCHAR *, const WCHAR *);
+typedef LONG (*me_getevent)(void *, LONG *, LONG *, LONG *, LONG);
+typedef LONG (*me_free)(void *, LONG, LONG, LONG);
+typedef LONG (*ms_setpos)(void *, U64 *, DWORD, U64 *, DWORD);
+static void *g_gb, *g_mc, *g_me, *g_ms, *g_ba;          /* graph and its interfaces, NULL when stopped */
+static int g_cur = -1, g_mplaying, g_msrc, g_mscroll, g_com_ok;   /* g_msrc: 0 SD, 1 Bluetooth, 2 radio */
+static int g_order[MAXSONG], g_opos;                    /* play order (shuffled or not) and where we are in it */
+static DWORD g_rand = 12345;
+static void com_release(void **o) { if (*o) { ((com_0)VT(*o, 2))(*o); *o = NULL; } }
+static void music_stop(void) {
+    if (g_mc) ((com_0)VT(g_mc, 9))(g_mc);              /* IMediaControl::Stop */
+    com_release(&g_ba); com_release(&g_ms); com_release(&g_me); com_release(&g_mc); com_release(&g_gb);
+    g_mplaying = 0;
+}
+static void song_name(WCHAR *o, int i, int n) {         /* file name without folder and extension */
+    int k;
+    wcpy(o, wbase(g_songs[i].path), n);
+    k = wlen(o);
+    if (k > 4 && o[k - 4] == '.') o[k - 4] = 0;
+}
+static void song_folder(WCHAR *o, int i, int n) {
+    wcpy(o, g_songs[i].path, n);
+    path_parent(o);
+    wcpy(o, wbase(o), n);
+}
+static void music_volume(void) {                        /* 0..10 -> -40 dB..0 dB, 0 = silent (1/100 dB) */
+    if (g_ba) ((com_l)VT(g_ba, 7))(g_ba, g_mvol ? (g_mvol - 10) * 400 : -10000);
+}
+static void make_order(int first) {
+    int i;
+    for (i = 0; i < g_nsong; i++) g_order[i] = i;
+    if (g_shuffle)
+        for (i = g_nsong - 1; i > 0; i--) {
+            int j; g_rand = g_rand * 1103515245u + 12345u; j = (int)((g_rand >> 8) % (DWORD)(i + 1));
+            { int t = g_order[i]; g_order[i] = g_order[j]; g_order[j] = t; }
+        }
+    g_opos = 0;
+    for (i = 0; i < g_nsong; i++) if (g_order[i] == first) { int t = g_order[0]; g_order[0] = g_order[i]; g_order[i] = t; break; }
+}
+static int music_play(int i) {
+    WCHAR t[MAXP + 60];
+    LONG hr;
+    music_stop();
+    if (i < 0 || i >= g_nsong) return 0;
+    g_cur = i;
+    if (!g_com_ok) {
+        if (p_CoInitializeEx) p_CoInitializeEx(NULL, 0);
+        g_com_ok = 1;
+    }
+    if (!p_CoCreateInstance || (hr = p_CoCreateInstance(&CLSID_FilterGraph, NULL, 1, &IID_IGraphBuilder, &g_gb)) != 0 || !g_gb) {
+        g_gb = NULL;
+        say(L"This unit has no DirectShow player (quartz.dll): can't play music files.");
+        return 0;
+    }
+    hr = ((gb_renderfile)VT(g_gb, 13))(g_gb, g_songs[i].path, NULL);
+    if (hr < 0) {
+        __imp_wsprintfW(t, L"Can't play %s (error %x)", wbase(g_songs[i].path), (DWORD)hr);
+        say(t);
+        music_stop();
+        return 0;
+    }
+    ((com_qi)VT(g_gb, 0))(g_gb, &IID_IMediaControl, &g_mc);
+    ((com_qi)VT(g_gb, 0))(g_gb, &IID_IMediaEvent, &g_me);
+    ((com_qi)VT(g_gb, 0))(g_gb, &IID_IMediaSeeking, &g_ms);
+    ((com_qi)VT(g_gb, 0))(g_gb, &IID_IBasicAudio, &g_ba);
+    music_volume();
+    if (!g_mc || ((com_0)VT(g_mc, 7))(g_mc) < 0) { say(L"The player did not start."); music_stop(); return 0; }
+    g_mplaying = 1;
+    if (i < g_mscroll || i >= g_mscroll + 5) g_mscroll = i > 1 ? i - 1 : 0;   /* keep the playing song in view */
+    LOG(LV_OK, L"Music: %s", g_songs[i].path);
+    return 1;
+}
+static void music_step(int dir) {                       /* next / previous in the play order; skips files that fail */
+    int tries;
+    if (!g_nsong) return;
+    for (tries = 0; tries < 8 && tries < g_nsong; tries++) {
+        g_opos = (g_opos + dir + g_nsong) % g_nsong;
+        if (music_play(g_order[g_opos])) return;
+    }
+}
+static void music_toggle(void) {
+    if (g_mc && g_mplaying) { ((com_0)VT(g_mc, 8))(g_mc); g_mplaying = 0; }          /* Pause */
+    else if (g_mc) { if (((com_0)VT(g_mc, 7))(g_mc) >= 0) g_mplaying = 1; }         /* Run */
+    else if (g_nsong) { if (g_cur < 0) make_order(g_shuffle ? (int)(__imp_GetTickCount() % (DWORD)g_nsong) : 0); music_play(g_order[g_opos]); }
+}
+static DWORD ll_secs(U64 t) { return (DWORD)(t >> 7) / 78125u; }   /* 100 ns units -> s (10^7 = 2^7 * 78125) */
+static int music_pos(DWORD *pos, DWORD *dur) {
+    U64 a = 0, b = 0;
+    *pos = *dur = 0;
+    if (!g_ms) return 0;
+    if (((com_ll)VT(g_ms, 12))(g_ms, &a) < 0 || ((com_ll)VT(g_ms, 10))(g_ms, &b) < 0) return 0;
+    *pos = ll_secs(a); *dur = ll_secs(b);
+    return 1;
+}
+static void music_seek(DWORD secs) {
+    U64 t = (U64)secs * 10000000u;
+    if (g_ms) ((ms_setpos)VT(g_ms, 14))(g_ms, &t, 1 /* AM_SEEKING_AbsolutePositioning */, NULL, 0);
+}
+static int music_tick(void) {                           /* 100 ms timer: next song at the end; returns 1 to redraw */
+    LONG code, p1, p2;
+    int done = 0;
+    if (!g_me) return 0;
+    while (((me_getevent)VT(g_me, 8))(g_me, &code, &p1, &p2, 0) == 0) {
+        ((me_free)VT(g_me, 12))(g_me, code, p1, p2);
+        if (code == 1 /* EC_COMPLETE */ || code == 3 /* EC_ERRORABORT */) done = 1;
+    }
+    if (done) { music_step(1); return 1; }
+    if (g_mplaying) {                                   /* redraw when the shown second changes */
+        static DWORD last = 0xFFFFFFFF;
+        DWORD pos, dur;
+        music_pos(&pos, &dur);
+        if (pos != last) { last = pos; return 1; }
+    }
+    return 0;
+}
+static void fmt_secs(WCHAR *o, DWORD s) { __imp_wsprintfW(o, L"%u:%02u", s / 60, s % 60); }
 
 /* ---------------- stopwatch & timer state ---------------- */
 static int g_sw_run;
@@ -333,7 +487,8 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
 }
 static void paint_home(HANDLE dc) {
     WCHAR s1[40], s2[40], s3[40];
-    int g = 12, top = HDR_H + 12, h = (g_sh - top - g - 12) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
+    int g = 12, top = HDR_H + 12, h = (g_sh - top - g - 12) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, w5 = (g_sw - 2 * g - 4 * g) / 5, i;
+    WCHAR s4[48];
     header(dc, NULL);
     if (!g_scanned) wcpy(s1, L"looking...", 40);
     else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
@@ -341,11 +496,13 @@ static void paint_home(HANDLE dc) {
     __imp_wsprintfW(s2, L"%d on SD card", g_napp);
     s3[0] = 0;
     if (g_sw_run || g_sw_acc) fmt_ms(s3, sw_ms(), 0);
-    tile(dc, g, top, g + w4, top + h, A_NAV, L"Navigation", s1);
-    tile(dc, g + (w4 + g), top, g + (w4 + g) + w4, top + h, A_APPS, L"Apps", g_scanned ? s2 : L"");
-    tile(dc, g + 2 * (w4 + g), top, g + 2 * (w4 + g) + w4, top + h, A_STOPWATCH, L"Stopwatch", s3);
+    if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"SD, BT, radio", 48);
+    tile(dc, g, top, g + w5, top + h, A_NAV, L"Navi", s1);
+    tile(dc, g + (w5 + g), top, g + (w5 + g) + w5, top + h, A_MUSIC, L"Music", s4);
+    tile(dc, g + 2 * (w5 + g), top, g + 2 * (w5 + g) + w5, top + h, A_APPS, L"Apps", g_scanned ? s2 : L"");
+    tile(dc, g + 3 * (w5 + g), top, g + 3 * (w5 + g) + w5, top + h, A_STOPWATCH, L"Stopwatch", s3);
     if (g_tm_run || g_tm_alarm) fmt_ms(s3, tm_left() + 999, 0); else s3[0] = 0;
-    tile(dc, g + 3 * (w4 + g), top, g_sw - g, top + h, A_TIMER, L"Timer", g_tm_alarm ? L"done!" : s3);
+    tile(dc, g + 4 * (w5 + g), top, g_sw - g, top + h, A_TIMER, L"Timer", g_tm_alarm ? L"done!" : s3);
     i = top + h + g;
     tile(dc, g, i, g + w4, g_sh - 12, A_VIDEO, L"Video in", L"camera / AV-in");
     tile(dc, g + (w4 + g), i, g + (w4 + g) + w4, g_sh - 12, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
@@ -456,6 +613,87 @@ static void paint_settings(HANDLE dc) {
     banner(dc, bar_y() - 56);
     bar(dc, 2, L2, I2, -1);
 }
+#define MROW 52
+static int music_top(void) { return HDR_H + 72; }
+static int music_rows(void) { return (bar_y() - 8 - music_top()) / MROW; }
+static void tri_right(HANDLE dc, int x, int cy, int w, int hh, HANDLE br) {   /* triangle pointing right */
+    for (int i = 0; i < w; i++) { int k = hh - hh * i / w; fill(dc, x + i, cy - k, x + i + 1, cy + k + 1, br); }
+}
+static void tri_left(HANDLE dc, int x, int cy, int w, int hh, HANDLE br) {    /* x = right edge */
+    for (int i = 0; i < w; i++) { int k = hh - hh * i / w; fill(dc, x - i - 1, cy - k, x - i, cy + k + 1, br); }
+}
+static void round_btn(HANDLE dc, int cx, int cy, int r, int id, int primary) {
+    int pressed = g_press >= 0 && g_btn[g_press].id == id;
+    HANDLE bg = (pressed || primary) ? b_accent : b_tile2, ic = (pressed || primary) ? b_on : b_text;
+    add_btn(cx - r, cy - r, cx + r, cy + r, id, 0);
+    disc(dc, cx, cy, r, bg);
+    if (id == A_MPLAY) {
+        if (g_mplaying) { fill(dc, cx - 11, cy - 14, cx - 3, cy + 15, ic); fill(dc, cx + 4, cy - 14, cx + 12, cy + 15, ic); }
+        else tri_right(dc, cx - 8, cy, 22, 15, ic);
+    } else if (id == A_MNEXT) { tri_right(dc, cx - 11, cy, 14, 11, ic); fill(dc, cx + 4, cy - 11, cx + 9, cy + 12, ic); }
+    else { tri_left(dc, cx + 11, cy, 14, 11, ic); fill(dc, cx - 9, cy - 11, cx - 4, cy + 12, ic); }
+}
+static void paint_music(HANDLE dc) {
+    static const WCHAR *const tabs[3] = { L"SD card", L"Bluetooth", L"Radio" };
+    static const WCHAR *const L4[] = { L"Home", L"Up", L"Down", L"Shuffle: off" }, *const L4s[] = { L"Home", L"Up", L"Down", L"Shuffle: on" };
+    static const int I4[] = { A_HOME, A_MUP, A_MDOWN, A_MSHUF }, I1[] = { A_HOME };
+    static const WCHAR *const L1[] = { L"Home" };
+    WCHAR t[MAXP], a[24], b[24];
+    int i, tw = (g_sw - 24 - 2 * 12) / 3, top = music_top(), rows = music_rows(), x0 = 470, cy;
+    DWORD pos, dur;
+    header(dc, L"Music");
+    for (i = 0; i < 3; i++) button(dc, 12 + i * (tw + 12), HDR_H + 8, 12 + i * (tw + 12) + tw, HDR_H + 60, tabs[i], A_MSRC, i, i == g_msrc);
+    if (g_msrc != 0) {                                  /* Bluetooth / radio: the car's own player for now */
+        int y = top + 4;
+        text(dc, g_msrc == 1 ? L"Bluetooth music plays through the car's own player." : L"The radio is tuned by the car's controller, not by Windows.",
+             24, y, g_sw - 24, y + 30, f_text, T->text, DT_ONE);
+        text(dc, g_msrc == 1 ? L"Play / pause / next and the song title will come here once the" : L"Station buttons in Home need the car's controller protocol first;",
+             24, y + 34, g_sw - 24, y + 64, f_text, T->dim, DT_ONE);
+        text(dc, g_msrc == 1 ? L"Bluetooth memory step (CE Probe) is done. Until then:" : L"until then the car's radio screen does it.",
+             24, y + 64, g_sw - 24, y + 94, f_text, T->dim, DT_ONE);
+        button(dc, 24, y + 110, 420, y + 170, g_msrc == 1 ? L"Open the car's Bluetooth music" : L"Open the car's radio", A_MCAR, g_msrc, 1);
+        text(dc, L"pauses SD music; NAVI comes back", 440, y + 110, g_sw - 24, y + 170, f_small, T->dim, DT_ONE);
+        banner(dc, bar_y() - 56);
+        bar(dc, 1, L1, I1, -1);
+        return;
+    }
+    if (!g_nsong) text(dc, g_scanned ? L"No music (mp3, wma, wav) on the SD card." : L"Looking for music...", 24, top, x0 - 12, top + MROW, f_text, T->dim, DT_ONE);
+    for (i = 0; i < rows && g_mscroll + i < g_nsong; i++) {
+        int k = g_mscroll + i, y = top + i * MROW, pressed = g_press >= 0 && g_btn[g_press].id == A_SONG && g_btn[g_press].arg == k, cur = k == g_cur;
+        add_btn(12, y, x0 - 12, y + MROW - 6, A_SONG, k);
+        rrect(dc, 12, y, x0 - 12, y + MROW - 6, pressed || cur ? b_accent : b_tile, 12);
+        song_name(t, k, 80);
+        text(dc, t, 26, y, x0 - 24, y + 30, f_bold, pressed || cur ? T->on_accent : T->text, DT_ONE);
+        song_folder(t, k, 80);
+        text(dc, t, 26, y + 24, x0 - 24, y + MROW - 6, f_small, pressed || cur ? T->on_accent : T->dim, DT_ONE);
+    }
+    rrect(dc, x0, top, g_sw - 12, bar_y() - 8, b_panel, 16);
+    if (g_cur >= 0) {
+        song_name(t, g_cur, 80);
+        text(dc, t, x0 + 14, top + 8, g_sw - 26, top + 40, f_bold, T->text, DT_ONE);
+        song_folder(t, g_cur, 80);
+        text(dc, t, x0 + 14, top + 38, g_sw - 26, top + 62, f_small, T->dim, DT_ONE);
+    } else text(dc, L"Tap a song, or Play", x0 + 14, top + 8, g_sw - 26, top + 40, f_bold, T->dim, DT_ONE);
+    music_pos(&pos, &dur);
+    fmt_secs(a, pos); fmt_secs(b, dur);
+    __imp_wsprintfW(t, L"%s / %s", a, b);
+    text(dc, g_gb ? t : L"", x0 + 14, top + 64, g_sw - 26, top + 90, f_small, T->dim, DT_ONE);
+    add_btn(x0 + 14, top + 88, g_sw - 26, top + 112, A_MSEEK, 0);             /* tap the bar to jump */
+    rrect(dc, x0 + 14, top + 96, g_sw - 26, top + 104, b_tile2, 6);
+    if (dur) rrect(dc, x0 + 14, top + 96, x0 + 14 + (int)((g_sw - 40 - x0) * (pos > dur ? dur : pos) / dur), top + 104, b_accent, 6);
+    cy = top + 150;
+    round_btn(dc, x0 + 62, cy, 30, A_MPREV, 0);
+    round_btn(dc, (x0 + g_sw - 12) / 2, cy, 36, A_MPLAY, 1);
+    round_btn(dc, g_sw - 74, cy, 30, A_MNEXT, 0);
+    cy += 52;
+    button(dc, x0 + 14, cy, x0 + 84, cy + 40, L"-", A_MVOL, -1, 0);
+    __imp_wsprintfW(t, L"Volume %d", g_mvol);
+    text(dc, t, x0 + 84, cy, g_sw - 96, cy + 40, f_text, T->text, DT_C);
+    button(dc, g_sw - 96, cy, g_sw - 26, cy + 40, L"+", A_MVOL, 1, 0);
+    if (g_nsong > rows) { __imp_wsprintfW(t, L"%d songs", g_nsong); text(dc, t, 400, 0, g_sw - 140, HDR_H, f_small, T->dim, DT_R); }
+    banner(dc, bar_y() - 56);
+    bar(dc, 4, g_shuffle ? L4s : L4, I4, -1);
+}
 static void paint_video(HANDLE dc) {
     static const WCHAR *const L2[] = { L"Home", L"Show video" };
     static const int I2[] = { A_HOME, A_VSHOW };
@@ -486,9 +724,10 @@ static void paint(HANDLE dc) {
     case PG_TIMER: paint_timer(dc); break;
     case PG_SETTINGS: paint_settings(dc); break;
     case PG_VIDEO: paint_video(dc); break;
+    case PG_MUSIC: paint_music(dc); break;
     default: paint_home(dc); break;
     }
-    if (g_page != PG_TIMER && g_page != PG_SETTINGS && g_page != PG_VIDEO && g_page != PG_HOME) banner(dc, bar_y() - 56);
+    if (g_page == PG_APPS || g_page == PG_STOPWATCH) banner(dc, bar_y() - 56);
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;
@@ -630,6 +869,37 @@ static void action(int id, int arg) {
     case A_TIMER: g_page = PG_TIMER; break;
     case A_SETTINGS: g_page = PG_SETTINGS; break;
     case A_VIDEO: g_page = PG_VIDEO; break;
+    case A_MUSIC: g_page = PG_MUSIC; break;
+    case A_MSRC: g_msrc = arg; break;
+    case A_SONG: make_order(arg); music_play(arg); break;
+    case A_MPLAY: music_toggle(); break;
+    case A_MNEXT: if (g_cur < 0) music_toggle(); else music_step(1); break;
+    case A_MPREV: {
+        DWORD pos, dur;
+        if (music_pos(&pos, &dur) && pos > 3) music_seek(0);            /* like every player: restart first */
+        else if (g_cur >= 0) music_step(-1);
+        break;
+    }
+    case A_MVOL: g_mvol += arg; if (g_mvol < 0) g_mvol = 0; if (g_mvol > 10) g_mvol = 10; music_volume(); save_settings(); break;
+    case A_MSHUF: g_shuffle = !g_shuffle; make_order(g_cur >= 0 ? g_cur : 0); save_settings(); break;
+    case A_MSEEK: {
+        DWORD pos, dur;
+        int w = g_sw - 40 - 470;
+        if (music_pos(&pos, &dur) && dur && w > 0) {
+            int x = g_tap_x - 484;
+            if (x < 0) x = 0;
+            if (x > w) x = w;
+            music_seek(dur * (DWORD)x / (DWORD)w);
+        }
+        break;
+    }
+    case A_MUP: g_mscroll -= music_rows(); if (g_mscroll < 0) g_mscroll = 0; break;
+    case A_MDOWN: if (g_mscroll + music_rows() < g_nsong) g_mscroll += music_rows(); break;
+    case A_MCAR:
+        if (g_mplaying) music_toggle();
+        LOG(LV_INFO, L"Music: opening the car's %s", arg == 1 ? L"Bluetooth music" : L"radio");
+        hide(1, 0);
+        return;
     case A_VPORT: g_vport = arg; break;
     case A_VSHOW: video_start(); break;
     case A_CEPROBE:
@@ -672,7 +942,7 @@ static int hit(int x, int y) {
 }
 
 /* ---------------- window procedure ---------------- */
-static int g_down_y, g_down_scroll, g_dragged;
+static int g_down_y, g_down_x, g_down_scroll, g_dragged;
 static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int x = (short)(lp & 0xFFFF), y = (short)((unsigned)lp >> 16);
     switch (msg) {
@@ -680,12 +950,22 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case 0x000F: on_paint(hwnd); return 0;                 /* WM_PAINT */
     case 0x0201:                                           /* WM_LBUTTONDOWN */
         __imp_SetCapture(hwnd);
-        g_down_y = y; g_down_scroll = g_scroll; g_dragged = 0;
+        g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_MUSIC ? g_mscroll : g_scroll; g_dragged = 0;
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
         g_press = y >= HDR_H ? hit(x, y) : -1;
         redraw();
         return 0;
     case 0x0200:                                           /* WM_MOUSEMOVE: drag the app list */
+        if ((wp & 1) && g_page == PG_MUSIC && g_msrc == 0 && g_down_y >= music_top() && g_down_y < bar_y() && g_down_x < 460) {
+            int dy = y - g_down_y, s;
+            if (dy > 20 || dy < -20) { g_dragged = 1; g_press = -1; }
+            if (g_dragged) {
+                s = g_down_scroll - dy / MROW;
+                if (s > g_nsong - music_rows()) s = g_nsong - music_rows();
+                if (s < 0) s = 0;
+                if (s != g_mscroll) { g_mscroll = s; redraw(); }
+            }
+        }
         if ((wp & 1) && g_page == PG_APPS && g_down_y < bar_y()) {
             int dy = y - g_down_y, s;
             if (dy > 20 || dy < -20) { g_dragged = 1; g_press = -1; }
@@ -701,6 +981,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int i = g_press;
         __imp_ReleaseCapture();
         g_press = -1;
+        g_tap_x = x;
         if (i >= 0 && !g_dragged && hit(x, y) == i && y >= HDR_H) action(g_btn[i].id, g_btn[i].arg);
         else redraw();
         return 0;
@@ -728,6 +1009,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             static DWORD last_min = 99;
             SYSTEMTIME st;
             video_tick(now);
+            if (music_tick() && (g_page == PG_MUSIC || g_page == PG_HOME) && p_IsWindowVisible && p_IsWindowVisible(hwnd)) redraw();
             if ((int)(g_away_until - now) > 0 && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) __imp_ShowWindow(g_hwnd, 0);
             if (g_tm_run && !tm_left()) {                  /* timer done: come to the front, flash, beep */
                 g_tm_run = 0; g_tm_alarm = 1; g_tm_left = 0; g_tm_alarm_t = now;
@@ -748,6 +1030,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case 0x0002:                                           /* WM_DESTROY */
         if (g_vstate != V_IDLE) video_quit(tvd_window());
+        music_stop();
         g_hwnd = NULL;
         __imp_PostQuitMessage(0);
         return 0;
