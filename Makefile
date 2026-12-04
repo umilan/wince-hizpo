@@ -41,6 +41,7 @@ test: dist/CEProbe.exe
 	CEROOT=$(CURDIR)/build/fixtures build/host/harness
 	$(PY) tests/host/test_osdpack.py
 	$(PY) tests/host/test_mtkpatch.py
+	$(PY) tests/host/test_btmod.py
 
 package: dist/GOCE.exe dist/CEProbe.exe
 	@rm -rf build/pkg && mkdir -p build/pkg

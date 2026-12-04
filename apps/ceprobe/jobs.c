@@ -406,23 +406,25 @@ static void job_carfiles(int arg) {
     if (!g_cancel) g_carfiles_ok = 1;
 }
 
-/* ---------------- music screen without the guitar picture (Guide, owner's request) ----------------
- * A copy of the car app with two instructions changed (docs/device.md section 12, tools/mtkpatch.py):
- *   file 0x27664: the music screen's picture id 2891 -> 0 = no picture;
- *   file 0x28798: BT opened with a phone connected starts on the music page (4) instead of pairing (0).
- * It runs from <outdir>\mod until the next
- * power-off. The car app loads TgaOsd.bin and CarBelongData.bin from its own folder (GetModuleFileNameW), so
- * those are copied next to it. MMP.exe / BtServer.exe are NOT copied: the running ones stay, and the copy
+/* "One BT page" mod (docs/device.md section 12 "Bluetooth pages"; patch list and button art come from
+ * tools/btmod.py, generated into btmod.h). A copy of the car app and its image pack runs from <outdir>\mod
+ * until the next power-off:
+ *   - the BT music tab becomes one page: big connect + disconnect over a big prev / play / next row;
+ *   - BT always opens there (also with no phone); the pairing tab keeps the phone picture and Dev / PIN;
+ *   - no music picture (the guitar);
+ *   - 32 instruction words changed (9 of them a small routine in unused bytes after .text, whose
+ *     VirtualSize grows to cover it); 10 button pictures replaced in the pack copy (appended at its end).
+ * The car app loads TgaOsd.bin and CarBelongData.bin from its own folder (GetModuleFileNameW), so those
+ * are copied next to it. MMP.exe / BtServer.exe are NOT copied: the running ones stay, and the copy
  * can't start second instances. Nothing in \Windows or the registry changes: a power cycle starts the
  * original again. */
+#include "btmod.h"
 #define CAR_ROM   L"\\Windows\\MTK_v1.exe"
+#define CAR_PACK  L"\\Windows\\TgaOsd.bin"
 #define CAR_SIZE  3801600u
 #define CAR_CRC   0xA6E8DD38u               /* known build (2017-07-11) */
-#define MOD_CRC   0x01C4B84Au               /* the same with both patches */
-static const struct { DWORD off; BYTE orig[4], mod[4]; } g_patch[2] = {
-    { 0x27664u, { 0x4b, 0x30, 0x85, 0xe3 }, { 0x00, 0x30, 0xa0, 0xe3 } },   /* orr r3,r5,#75 -> mov r3,#0 */
-    { 0x28798u, { 0x07, 0x00, 0x00, 0x9a }, { 0x05, 0x00, 0x00, 0x9a } },   /* bls ->page 0 -> bls ->page 4 */
-};
+#define MOD_CRC   0x907F9268u               /* the same with all patches (checked with tools/btmod.py) */
+#define VSIZE_OFF 0x1F8u                    /* .text VirtualSize in the PE section table */
 static int g_mod_ready, g_mod_running;
 static DWORD g_crctab[256];
 static DWORD crc32_file(const WCHAR *path, DWORD *size) {
@@ -440,53 +442,101 @@ static DWORD crc32_file(const WCHAR *path, DWORD *size) {
     if (size) *size = n;
     return ~c;
 }
+static DWORD le32(const BYTE *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((DWORD)p[3] << 24); }
+static void put32(BYTE *p, DWORD v) { p[0] = (BYTE)v; p[1] = (BYTE)(v >> 8); p[2] = (BYTE)(v >> 16); p[3] = (BYTE)(v >> 24); }
 static void mod_path(WCHAR *o, const WCHAR *name) { path_join(o, g_outdir, L"mod"); if (name) path_join(o, o, name); }
+static DWORD file_size(const WCHAR *path) {
+    DWORD n = 0xFFFFFFFFu;
+    HANDLE f = fopen_r(path);
+    if (f != INVALID_HANDLE) { n = __imp_SetFilePointer(f, 0, NULL, 2 /*FILE_END*/); __imp_CloseHandle(f); }
+    return n;
+}
 static int mod_files_ok(void) {                        /* cheap check for the Guide (the job checks the CRC) */
     WCHAR p[MAXP];
     mod_path(p, L"MTK_v1.exe"); if (!exists(p)) return 0;
-    mod_path(p, L"TgaOsd.bin"); if (!exists(p)) return 0;
+    mod_path(p, L"TgaOsd.bin"); if (file_size(p) != BTMOD_PACK_SIZE + BTMOD_ART_BYTES) return 0;
     mod_path(p, L"CarBelongData.bin"); return exists(p);
+}
+static int patch_exe(const WCHAR *path) {              /* check every spot first, then write */
+    BYTE b[4];
+    DWORD w;
+    int i;
+    HANDLE f = __imp_CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, 3 /*OPEN_EXISTING*/, 0, NULL);
+    if (f == INVALID_HANDLE) { LOGERR(L"BT mod: open the copy"); return 0; }
+    for (i = 0; i < BTMOD_NPATCH; i++)
+        if (read_at(f, g_btpatch[i].off, b, 4) != 4 || le32(b) != g_btpatch[i].orig) break;
+    if (i < BTMOD_NPATCH || read_at(f, VSIZE_OFF, b, 4) != 4 || le32(b) != BTMOD_TEXT_VSIZE_OLD) {
+        __imp_CloseHandle(f);
+        LOG(LV_ERR, L"BT mod: unexpected bytes in the car app (spot %d): stopped", i + 1);
+        return 0;
+    }
+    for (i = 0; i < BTMOD_NPATCH; i++) {
+        put32(b, g_btpatch[i].mod);
+        __imp_SetFilePointer(f, (LONG)g_btpatch[i].off, NULL, 0);
+        __imp_WriteFile(f, b, 4, &w, NULL);
+    }
+    put32(b, BTMOD_TEXT_VSIZE_NEW);
+    __imp_SetFilePointer(f, (LONG)VSIZE_OFF, NULL, 0);
+    __imp_WriteFile(f, b, 4, &w, NULL);
+    __imp_CloseHandle(f);
+    return 1;
+}
+static int patch_pack(const WCHAR *path) {             /* new button pictures: data appended, 10 entries re-pointed */
+    BYTE e[16];
+    DWORD w, end;
+    int i;
+    HANDLE f = __imp_CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, 3 /*OPEN_EXISTING*/, 0, NULL);
+    if (f == INVALID_HANDLE) { LOGERR(L"BT mod: open the image pack copy"); return 0; }
+    end = __imp_SetFilePointer(f, 0, NULL, 2 /*FILE_END*/);
+    if (end != BTMOD_PACK_SIZE || read_at(f, 8, e, 4) != 4 || le32(e) != BTMOD_PACK_COUNT) {
+        __imp_CloseHandle(f); LOG(LV_ERR, L"BT mod: TgaOsd.bin is not the known pack (%u bytes): stopped", end); return 0;
+    }
+    for (i = 0; i < BTMOD_NIMG; i++)
+        if (read_at(f, 16 + g_btimg[i].id * 16u, e, 16) != 16 || (e[0] | e[1] << 8) != g_btimg[i].ow || (e[4] | e[5] << 8) != g_btimg[i].oh ||
+            le32(e + 8) != g_btimg[i].ooff || (le32(e + 12) & 0xFFFFFF) != g_btimg[i].osize) {
+            __imp_CloseHandle(f); LOG(LV_ERR, L"BT mod: image #%d is not the expected one: stopped", g_btimg[i].id); return 0;
+        }
+    for (i = 0; i < BTMOD_NIMG; i++) {
+        e[0] = (BYTE)g_btimg[i].w; e[1] = (BYTE)(g_btimg[i].w >> 8); e[2] = (BYTE)~e[0]; e[3] = (BYTE)~e[1];
+        e[4] = (BYTE)g_btimg[i].h; e[5] = (BYTE)(g_btimg[i].h >> 8); e[6] = (BYTE)~e[4]; e[7] = (BYTE)~e[5];
+        put32(e + 8, end); put32(e + 12, g_btimg[i].size | 0xB4000000u);
+        __imp_SetFilePointer(f, 0, NULL, 2);
+        __imp_WriteFile(f, g_btimg[i].data, g_btimg[i].size, &w, NULL);
+        if (w != g_btimg[i].size) { __imp_CloseHandle(f); LOGERR(L"BT mod: write the image pack copy"); return 0; }
+        __imp_SetFilePointer(f, 16 + g_btimg[i].id * 16u, NULL, 0);
+        __imp_WriteFile(f, e, 16, &w, NULL);
+        end += g_btimg[i].size;
+    }
+    __imp_CloseHandle(f);
+    return 1;
 }
 static void job_makemod(int arg) {
     WCHAR dst[MAXP], d[MAXP];
-    BYTE b[4];
-    DWORD size = 0, crc, w;
-    HANDLE f;
-    int i;
+    DWORD size = 0, crc;
     (void)arg;
     g_mod_ready = 0;
     STATUS(L"Checking the car app...");
     crc = crc32_file(CAR_ROM, &size);
     if (size != CAR_SIZE || crc != CAR_CRC) {
-        LOG(LV_ERR, L"Music mod: %s is not the known build (%u bytes, crc %08x): stopped, nothing changed", CAR_ROM, size, crc);
+        LOG(LV_ERR, L"BT mod: %s is not the known build (%u bytes, crc %08x): stopped, nothing changed", CAR_ROM, size, crc);
         return;
     }
     mod_path(d, NULL);
     make_dirs(d);
     g_copied = g_copyfail = 0;
     STATUS(L"Copying the car app and its image pack (31 MB)...");
-    mod_path(dst, L"TgaOsd.bin");        copy_one(L"\\Windows\\TgaOsd.bin", dst);
+    mod_path(dst, L"TgaOsd.bin");        copy_one(CAR_PACK, dst);
     mod_path(dst, L"CarBelongData.bin"); copy_one(L"\\Windows\\CarBelongData.bin", dst);
     mod_path(dst, L"MTK_v1.exe");        copy_one(CAR_ROM, dst);
-    if (g_copyfail || g_cancel) { LOG(LV_ERR, L"Music mod: copying failed"); return; }
-    f = __imp_CreateFileW(dst, GENERIC_READ | GENERIC_WRITE, 0, NULL, 3 /*OPEN_EXISTING*/, 0, NULL);
-    if (f == INVALID_HANDLE) { LOGERR(L"Music mod: open the copy"); return; }
-    for (i = 0; i < 2; i++)                             /* check both spots before writing anything */
-        if (!read_at(f, g_patch[i].off, b, 4) || b[0] != g_patch[i].orig[0] || b[1] != g_patch[i].orig[1] ||
-            b[2] != g_patch[i].orig[2] || b[3] != g_patch[i].orig[3]) {
-            __imp_CloseHandle(f);
-            LOG(LV_ERR, L"Music mod: unexpected bytes at patch spot %d: stopped", i + 1);
-            return;
-        }
-    for (i = 0; i < 2; i++) {
-        __imp_SetFilePointer(f, (LONG)g_patch[i].off, NULL, 0);
-        __imp_WriteFile(f, g_patch[i].mod, 4, &w, NULL);
-    }
-    __imp_CloseHandle(f);
+    if (g_copyfail || g_cancel) { LOG(LV_ERR, L"BT mod: copying failed"); return; }
+    STATUS(L"Changing the copies...");
+    if (!patch_exe(dst)) return;
     crc = crc32_file(dst, &size);
-    if (crc != MOD_CRC) { LOG(LV_ERR, L"Music mod: the patched copy doesn't check out (crc %08x)", crc); return; }
+    if (crc != MOD_CRC) { LOG(LV_ERR, L"BT mod: the patched copy doesn't check out (crc %08x)", crc); return; }
+    mod_path(dst, L"TgaOsd.bin");
+    if (!patch_pack(dst) || file_size(dst) != BTMOD_PACK_SIZE + BTMOD_ART_BYTES) { LOG(LV_ERR, L"BT mod: the image pack copy doesn't check out"); return; }
     g_mod_ready = 1;
-    LOG(LV_OK, L"Music mod: copy ready in %s (no music picture, BT opens on music; 2 instructions changed)", d);
+    LOG(LV_OK, L"BT mod: copy ready in %s (one BT page, %d instruction words, %d new button pictures)", d, BTMOD_NPATCH, BTMOD_NIMG);
 }
 static int car_pids(DWORD *pids, int max) {             /* every running MTK_v1.exe */
     static Proc pr[MAXPROC];
@@ -500,35 +550,35 @@ static void job_switchmod(int to_mod) {                 /* 1: run the copy, 0: b
     PROCESS_INFORMATION pi;
     int n, i;
     HANDLE h;
-    if (!p_OpenProcess || !p_TerminateProcess) { LOG(LV_ERR, L"Music mod: OpenProcess / TerminateProcess not available"); return; }
+    if (!p_OpenProcess || !p_TerminateProcess) { LOG(LV_ERR, L"BT mod: OpenProcess / TerminateProcess not available"); return; }
     if (to_mod) {
         mod_path(exe, L"MTK_v1.exe");
         STATUS(L"Checking the copy...");
-        if (!mod_files_ok() || crc32_file(exe, &size) != MOD_CRC) { LOG(LV_ERR, L"Music mod: the copy is missing or changed - make it again"); g_mod_ready = 0; return; }
+        if (!mod_files_ok() || crc32_file(exe, &size) != MOD_CRC) { LOG(LV_ERR, L"BT mod: the copy is missing or changed - make it again"); g_mod_ready = 0; return; }
     } else wcpy(exe, CAR_ROM, MAXP);
     n = car_pids(pids, 4);
-    LOG(LV_INFO, L"Music mod: stopping the car app (%d process%s)", n, n == 1 ? L"" : L"es");
+    LOG(LV_INFO, L"BT mod: stopping the car app (%d process%s)", n, n == 1 ? L"" : L"es");
     for (i = 0; i < n; i++) {
         h = p_OpenProcess(0x1F0FFF /*ALL_ACCESS*/, 0, pids[i]);
-        if (!h || !p_TerminateProcess(h, 0)) LOGERR(L"Music mod: stop the car app");
+        if (!h || !p_TerminateProcess(h, 0)) LOGERR(L"BT mod: stop the car app");
         if (h) __imp_CloseHandle(h);
     }
     STATUS(L"Waiting 3 s...");
     __imp_Sleep(3000);
     if (car_pids(pids, 4)) {                           /* something restarted it: never run two */
-        LOG(LV_WARN, L"Music mod: the car app is running again by itself - not starting a second one");
+        LOG(LV_WARN, L"BT mod: the car app is running again by itself - not starting a second one");
         g_mod_running = 0;
         return;
     }
     memset(&pi, 0, sizeof pi);
     if (!__imp_CreateProcessW(exe, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
-        LOG(LV_ERR, L"Music mod: start %s failed (error %u) - power the unit off and on", exe, __imp_GetLastError());
+        LOG(LV_ERR, L"BT mod: start %s failed (error %u) - power the unit off and on", exe, __imp_GetLastError());
         return;
     }
     if (pi.hThread) __imp_CloseHandle(pi.hThread);
     if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
     g_mod_running = to_mod;
-    LOG(LV_OK, L"Music mod: started %s", exe);
+    LOG(LV_OK, L"BT mod: started %s", exe);
 }
 
 /* ---------------- registry dump ---------------- */

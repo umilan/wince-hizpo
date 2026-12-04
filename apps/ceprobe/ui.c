@@ -179,7 +179,7 @@ static void build_guide(void) {
     int i, sdfree = -1, done = 0;
     static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Car wallpaper from a picture",
         L"The car's own screenshot", L"Logo and factory menus (look only)", L"Save the car's own files",
-        L"Bluetooth memory (phone needed)", L"BT music: no guitar, opens on music", L"Finish: check Home, bring results back" };
+        L"Bluetooth memory (phone needed)", L"One BT page with big buttons", L"Finish: check Home, bring results back" };
     HANDLE f;
     DWORD sz;
     __imp_wsprintfW(t, L"Step %d of %d:  %s", g_gstep + 1, G_COUNT, title[g_gstep]);
@@ -243,11 +243,11 @@ static void build_guide(void) {
         break;
     case G_MOD:
         if (!g_mod_ready && mod_files_ok()) g_mod_ready = 1;
-        add_line(K_TEXT, L"Runs a copy of the car app: no music picture, and BT", NULL, 0);
-        add_line(K_TEXT, L"opens on music when a phone is connected. Until off.", NULL, 0);
+        add_line(K_TEXT, L"Copy of the car app until off: BT music tab = connect,", NULL, 0);
+        add_line(K_TEXT, L"disconnect, prev/play/next, all big; BT opens there.", NULL, 0);
         add_line(K_TEXT, L"1. Make copy: puts it on the SD card (1-2 minutes).", NULL, 0);
         add_line(K_TEXT, L"2. Switch, then Tap again: the car screen restarts.", NULL, 0);
-        add_line(K_TEXT, L"3. Phone connected: open BT. Way back: ignition off/on.", NULL, 0);
+        add_line(K_TEXT, L"3. Open BT, try every button. Way back: ignition off/on.", NULL, 0);
         add_line(g_mod_running ? K_OK : g_mod_ready ? K_TEXT : K_DIM, g_mod_running ? L"The modified copy is running"
                  : g_mod_ready ? L"Copy ready: Switch, then Tap again" : L"No copy yet", NULL, 0);
         return;
@@ -279,10 +279,10 @@ static void guide_run(void) {
         case G_FILES: start_job(L"Car files", job_carfiles, 0); break;
         case G_BT: re_action(R_BT); break;
         case G_MOD:                                    /* switching asks for a second tap within 5 s */
-            if (!g_mod_ready) { start_job(L"Music mod: make the copy", job_makemod, 0); break; }
+            if (!g_mod_ready) { start_job(L"BT mod: make the copy", job_makemod, 0); break; }
             if (!g_mod_arm || __imp_GetTickCount() - g_mod_arm > 5000) { g_mod_arm = __imp_GetTickCount(); break; }
             g_mod_arm = 0;
-            start_job(g_mod_running ? L"Music mod: back to the original" : L"Music mod: switch", job_switchmod, !g_mod_running);
+            start_job(g_mod_running ? L"BT mod: back to the original" : L"BT mod: switch", job_switchmod, !g_mod_running);
             break;
         case G_SEND: LOG(LV_INFO, L"CE Probe closed"); __imp_DestroyWindow(g_hwnd); break;
     }

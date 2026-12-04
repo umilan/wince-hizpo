@@ -205,7 +205,7 @@ big red guitar (image #2890, 520×239) is built at VA 0x38200–0x38488:
 The car app finds `TgaOsd.bin` and `CarBelongData.bin` **in its own folder** (`GetModuleFileNameW` (ordinal 537), cut
 after the last `\`, + name; `\Windows\` only if that fails) and starts `MMP.EXE` / `BtServer.exe` from there too.
 So a copy run from the SD card uses the image pack next to it: a custom picture needs only an edited pack copy, no
-exe patch. CE Probe's Guide step "BT music: no guitar, opens on music" stops the ROM car app and runs a patched copy
+exe patch. CE Probe's Guide step "One BT page with big buttons" stops the ROM car app and runs a patched copy
 from `\SDMMC\CEProbe\mod` until the next power-off (exes are not copied, so the running MMP / BtServer stay).
 
 Ids are built in code (`mov r5, #2816` + `orr r3, r5, #75`), so a search for the number finds nothing. The
@@ -218,10 +218,20 @@ call log, music = pages 0–4; page 5 is the call screen. `0x351dc(page)` switch
 `0x1283c` fails) and stores the page at `0x5b0450+4`. Opening BT from the menu (`0x393d0` → `0x3936c(mode)`) picks:
 BT state byte (`0x32d508+0xb5a99`) below 7 → 0 pairing; mode 1 (opened as music source) → 4; state 7 (connected,
 idle) → **0 pairing**, via `bls` at VA 0x39398 (file 0x28798); above 7 → 5. Re-pointing that branch two instructions
-back (`0700009a` → `0500009a`) lands on `mov r0, #4`: a connected phone opens on music (`tools/mtkpatch.py --bt-start music`,
-part of the Guide's mod copy; CRC of the copy with both patches 0x01C4B84A). Pairing page elements (group 0x371d0):
+back (`0700009a` → `0500009a`) lands on `mov r0, #4`: a connected phone opens on music (`tools/mtkpatch.py --bt-start music`). Pairing page elements (group 0x371d0):
 phone picture #2833 at 253,91; connect #2835/#2834 at 449,321 and disconnect #2837/#2836 at 601,321 (144×72);
-info box (Dev / PIN) 273×172 at 456,126.
+info box (Dev / PIN) 273×172 at 456,126. Objects: connect 0x5afc30 (tap → `0x1280c`), disconnect 0x5afb88 (tap →
+`0x12824`; neither handler checks the page), phone 0x5afde8, info 0x5afcd8, 0x5afd60. Page 0 shows them by `strb 1` to
+byte 0 of each (VA 0x35434); page 4 shows 0x5a77e8 and the music buttons (VA 0x352d0); the switcher first clears
+every object listed at 0x2c6190.
+
+**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0x907F9268) [built and checked on the
+computer, not yet run on the unit]: 32 words + .text VirtualSize (file 0x1f8) 0x1a091c → 0x1a0944. Page 4 calls a
+9-word routine in the free bytes after .text (VA 0x1b1920, from VA 0x35324) that also shows connect + disconnect;
+page 0 no longer shows them; BT always opens on page 4 (VA 0x393bc `mov r0, #4`) and no-phone no longer forces page 0
+(VA 0x35200 `moveq r4, r4`); connect / disconnect 308×264 at 164,92 / 480,92; prev / play / next 202×108 at
+164 / 374 / 584, 364; no guitar. The ten button pictures (#2834–2837, #2881–2886) are replaced in the pack copy by
+pictures drawn by the tool (data appended at the end of the copy, entries re-pointed).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
 - **Picture wallpaper**: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`

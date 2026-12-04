@@ -121,16 +121,16 @@ Home's **CE Probe** tile (it comes back on the same step).
 5. **Save the car's own files** (Start): copies `\APP Disk\BackPic`, `APP Data`, `Media` and every
    car screenshot to `CEProbe\carfiles\`. Read-only for the unit.
 6. **Bluetooth memory** (Start, phone connected): as described above.
-7. **BT music: no guitar, opens on music** (your request; test until the next power-off):
-   - **Make copy** checks the car app is the known version, then copies it with its image pack
-     to `CEProbe\mod\` (≈ 35 MB, 1–2 minutes) and changes two instructions: the one that sets the
-     music picture, and the one that sends Bluetooth to the pairing page when a phone is connected
-     (it now goes to the music page). Nothing in `\Windows` or the registry changes.
+7. **One BT page with big buttons** (your request; test until the next power-off):
+   - **Make copy** checks the car app is the known version, copies it with its image pack to
+     `CEProbe\mod\` (≈ 35 MB, 1–2 minutes) and changes the copies: the BT music tab becomes one page with
+     big **connect** and **disconnect** buttons over big **previous / play / next**; BT always opens on it;
+     the pairing tab keeps only the phone picture and Dev / PIN; the guitar is gone. Nothing in
+     `\Windows` or the registry changes.
    - **Switch**, then **Tap again** within 5 s: CE Probe stops the car app and starts the copy. The car
-     screen goes away for a few seconds and comes back. With the phone connected, open BT from the
-     menu: it should open straight on the music page, without the guitar. With no phone connected it
-     still opens on pairing.
-     Also check radio, the camera and a phone call, and note anything that behaves differently.
+     screen goes away for a few seconds and comes back.
+   - Open BT: it should open on the new page. Try every button (with and without the phone connected),
+     the other tabs, radio, the camera and a phone call. Photograph anything that looks wrong.
    - **Way back:** switch the ignition off and on: the original car app starts as always. (Or
      **Original**, then **Tap again**, in this step.)
    - If the car app comes back by itself after it is stopped, CE Probe does not start the copy (never two).
