@@ -4,3 +4,4 @@ dist/
 ._*
 # device dumps can be large and may contain personal data (registry, logs); keep them out of git
 device-dumps/
+__pycache__/
