@@ -40,6 +40,7 @@ test: dist/CEProbe.exe
 	$(CC_HOST) -O1 -fshort-wchar -w -Iapps/ceprobe -Ibuild/host tests/host/harness.c -o build/host/harness
 	CEROOT=$(CURDIR)/build/fixtures build/host/harness
 	$(PY) tests/host/test_osdpack.py
+	$(PY) tests/host/test_mtkpatch.py
 
 package: dist/GOCE.exe dist/CEProbe.exe
 	@rm -rf build/pkg && mkdir -p build/pkg

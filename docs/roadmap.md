@@ -43,6 +43,7 @@ its interfaces.
 | Solitaire, Doom | **doable** | existing CE ARM ports run from the launcher |
 | Own small apps: big clock, stopwatch, timer | **ready** (Home v0.4: one Clock page with tabs) | Big clock with seconds + date; stopwatch with laps; timer with presets, comes to the front + flashes + beeps when done |
 | Settings: HW button mapping (panel + steering wheel) | depends on the keys test | see HW buttons |
+| Car UI: blank or swap the music screen picture (#2890) | **built, not run** | `tools/mtkpatch.py` patches one instruction in a copy of `MTK_v1.exe` (device.md §12); still needs a way to start the copy instead of the ROM car app |
 | Settings: own themes, button placement, navigation, backgrounds | **started**: 5 colour themes (incl. high-contrast black) + 12/24 h clock in Home | themes for our launcher/pages; the original car UI stays as it is (ROM) |
 
 ## Suggested order

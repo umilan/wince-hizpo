@@ -55,6 +55,11 @@ Ways to get a modified pack used, from least to most invasive:
    copy (HKLM\Init `Launch95`), with a fallback to the ROM program if the card is missing. Changes how
    the unit boots: only with the owner's go-ahead, after a registry backup.
 
+**Patching one picture without repacking:** a picture's image id is set in code, so a one-instruction patch in a
+copy of `MTK_v1.exe` can blank it (id 0) or point it at another pack image. Done for the music screen's guitar:
+`python3 tools/mtkpatch.py MTK_v1.exe MTK_v1_noart.exe --music-art blank` (layout and offsets in device.md §12).
+Never commit the car app or its images to the repo.
+
 ## 3. Modify (one small change at a time)
 
 **ROM can't be written.** Changing BT images inside `MTK_v1.exe` needs one of these, in order

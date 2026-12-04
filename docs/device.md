@@ -190,6 +190,23 @@ settings import), `CarBelongData.bin`, `ResidentFlash\Fiesta.bin` / `Prado.bin` 
 this unit), and the `\APP Disk\APP Data\*.bin` settings. `\Windows\easyconnected.zip` holds the phone-mirroring app
 with its own PNG skins (`skin.zip`, `skin480.zip`).
 
+**Music screen picture (Dec 2026, from `MTK_v1.exe` code)** [likely: not yet run on the unit]. Image ids in the
+code count from 1: **program id = TgaOsd.bin image number + 1** (osdpack names images from 0). The screen with the
+big red guitar (image #2890, 520×239) is built at VA 0x38200–0x38488:
+
+| Element | Function | x, y | w × h | Images (normal / pressed) |
+|---|---|---|---|---|
+| picture | `0xddef8` (picture element) | 190, 88 | 520 × 239 | #2890 (id 2891) |
+| previous | `0xddd64` (button) | 204, 376 | 160 × 69 | #2886 / #2885 |
+| play / pause | `0xddd64` | 386, 376 | 160 × 69 | #2882 / #2881 |
+| next | `0xddd64` | 567, 376 | 160 × 69 | #2884 / #2883 |
+| (empty picture) | `0xddef8` | 787, 180 | 12 × 300 | id 0 |
+
+Ids are built in code (`mov r5, #2816` + `orr r3, r5, #75`), so a search for the number finds nothing. The
+image draw routine (`0xdcbb4`, id in r0) returns at once for id 0. `tools/mtkpatch.py --music-art blank|N`
+changes only the instruction at file offset 0x27664 in a **copy** of `MTK_v1.exe`. The copy still has to be started
+instead of the ROM car app, which changes how the unit boots: not done.
+
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
 - **Picture wallpaper**: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`
   (`CreateTgaJpgFile`, `IsJpgFileOk`); without it the default image is drawn. Not set on this unit yet.
