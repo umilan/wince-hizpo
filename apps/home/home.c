@@ -200,11 +200,15 @@ static void grid_cell(HANDLE dc, int l, int t, int r, int b) {   /* line above t
     fill(dc, l - 6, t - 7, r + 7, t - 5, b_grid);
     if (r < g_sw - 20) fill(dc, r + 5, t - 6, r + 7, b + 6, b_grid);
 }
+/* a filled cell: rounded normally, square in the lines theme so it fits the table */
+static void box(HANDLE dc, int l, int t, int r, int b, HANDLE br, int rad) { if (LINES) fill(dc, l, t, r + 1, b + 1, br); else rrect(dc, l, t, r, b, br, rad); }
+/* a panel: filled normally, only divided by lines in the lines theme */
+static void panel(HANDLE dc, int l, int t, int r, int b, int rad) { if (LINES) grid_cell(dc, l, t, r, b); else rrect(dc, l, t, r, b, b_panel, rad); }
 static void button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, int id, int arg, int primary) {
     int pressed = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
     add_btn(l, t, r, b, id, arg);
     if (LINES) grid_cell(dc, l, t, r, b);
-    if (!LINES || pressed || primary) rrect(dc, l, t, r, b, pressed ? b_accent : primary ? b_accent : b_tile2, 14);
+    if (!LINES || pressed || primary) box(dc, l, t, r, b, pressed ? b_accent : primary ? b_accent : b_tile2, 14);
     text(dc, label, l, t, r, b, f_bold, (pressed || primary) ? T->on_accent : T->text, DT_C);
 }
 
@@ -493,7 +497,8 @@ static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, in
 }
 static void banner(HANDLE dc, int y) {
     if (!g_banner[0] || (int)(__imp_GetTickCount() - g_banner_until) > 0) { g_banner[0] = 0; return; }
-    rrect(dc, 12, y, g_sw - 12, y + 44, b_tile2, 12);
+    if (LINES) grid_cell(dc, 12, y, g_sw - 12, y + 44);
+    else rrect(dc, 12, y, g_sw - 12, y + 44, b_tile2, 12);
     text(dc, g_banner, 28, y, g_sw - 28, y + 44, f_text, T->text, DT_ONE);
 }
 
@@ -502,7 +507,7 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     HANDLE bg = pressed ? b_accent : b_tile, ic = pressed ? b_on : b_accent;
     add_btn(l, t, r, b, id, 0);
     if (LINES) grid_cell(dc, l, t, r, b);
-    if (!LINES || pressed) rrect(dc, l, t, r, b, bg, 22);
+    if (!LINES || pressed) box(dc, l, t, r, b, bg, 22);
     icon(dc, id, (l + r) / 2, t + (b - t - 66) / 2, ic, bg);
     text(dc, label, l + 6, b - 72, r - 6, b - 40, f_bold, pressed ? T->on_accent : T->text, DT_C);
     if (sub && sub[0]) text(dc, sub, l + 6, b - 42, r - 6, b - 14, f_small, pressed ? T->on_accent : T->dim, DT_C);
@@ -555,8 +560,8 @@ static void paint_apps(HANDLE dc) {
         int y = top + i * ROW_H, pressed = g_press >= 0 && g_btn[g_press].id == A_APP && g_btn[g_press].arg == g_scroll + i;
         add_btn(12, y, g_sw - 12, y + ROW_H - 8, A_APP, g_scroll + i);
         if (LINES) grid_cell(dc, 12, y, g_sw - 12, y + ROW_H - 8);
-        if (!LINES || pressed) rrect(dc, 12, y, g_sw - 12, y + ROW_H - 8, pressed ? b_accent : b_tile, 14);
-        rrect(dc, 24, y + 10, 60, y + ROW_H - 18, b_accent, 8);
+        if (!LINES || pressed) box(dc, 12, y, g_sw - 12, y + ROW_H - 8, pressed ? b_accent : b_tile, 14);
+        box(dc, 24, y + 10, 60, y + ROW_H - 18, b_accent, 8);
         text(dc, a->name, 76, y, 420, y + ROW_H - 8, f_bold, pressed ? T->on_accent : T->text, DT_ONE);
         wcpy(t, a->path, MAXP);
         path_parent(t);
@@ -592,7 +597,7 @@ static void paint_stopwatch(HANDLE dc) {
     fmt_ms(t, sw_ms(), 1);
     text(dc, t, 0, 16, g_nlap ? 520 : g_sw, ACT_Y - 12, f_huge, g_sw_run ? T->text : T->dim, DT_C);
     if (g_nlap) {                                       /* last laps, newest first */
-        rrect(dc, 530, 16, g_sw - 16, ACT_Y - 12, b_panel, 16);
+        panel(dc, 530, 16, g_sw - 16, ACT_Y - 12, 16);
         n = g_nlap < 6 ? g_nlap : 6;
         for (i = 0, y = 26; i < n; i++, y += 50) {
             int k = g_nlap - 1 - i;
@@ -653,9 +658,9 @@ static void paint_settings(HANDLE dc) {
         HANDLE b1 = __imp_CreateSolidBrush(th->tile), b2 = __imp_CreateSolidBrush(th->accent), b3 = __imp_CreateSolidBrush(th->bg);
         int l = 12 + i * (w + 12);
         add_btn(l, y, l + w, y + 96, A_THEME, i);
-        rrect(dc, l, y, l + w, y + 96, i == g_theme ? b_accent : b_tile2, 16);
-        rrect(dc, l + 5, y + 5, l + w - 5, y + 91, b3, 12);
-        rrect(dc, l + 14, y + 14, l + 50, y + 46, b1, 8);   /* tile swatch, accent dot and bar, name below */
+        box(dc, l, y, l + w, y + 96, i == g_theme ? b_accent : b_tile2, 16);
+        box(dc, l + 5, y + 5, l + w - 5, y + 91, b3, 12);
+        box(dc, l + 14, y + 14, l + 50, y + 46, b1, 8);   /* tile swatch, accent dot and bar, name below */
         disc(dc, l + 32, y + 30, 8, b2);
         fill(dc, l + 60, y + 26, l + w - 14, y + 34, b2);
         text(dc, th->name, l + 8, y + 52, l + w - 8, y + 86, f_small, th->text, DT_C);
@@ -720,13 +725,13 @@ static void paint_music(HANDLE dc) {
         int k = g_mscroll + i, y = top + i * MROW, pressed = g_press >= 0 && g_btn[g_press].id == A_SONG && g_btn[g_press].arg == k, cur = k == g_cur;
         add_btn(12, y, x0 - 12, y + MROW - 6, A_SONG, k);
         if (LINES) grid_cell(dc, 12, y + 3, x0 - 12, y + MROW - 6);
-        if (!LINES || pressed || cur) rrect(dc, 12, y, x0 - 12, y + MROW - 6, pressed || cur ? b_accent : b_tile, 12);
+        if (!LINES || pressed || cur) box(dc, 12, y + 3, x0 - 12, y + MROW - 6, pressed || cur ? b_accent : b_tile, 12);
         song_name(t, k, 80);
         text(dc, t, 26, y, x0 - 24, y + 30, f_bold, pressed || cur ? T->on_accent : T->text, DT_ONE);
         song_folder(t, k, 80);
         text(dc, t, 26, y + 24, x0 - 24, y + MROW - 6, f_small, pressed || cur ? T->on_accent : T->dim, DT_ONE);
     }
-    rrect(dc, x0, top, g_sw - 12, bar_y() - 8, b_panel, 16);
+    panel(dc, x0, top + 3, g_sw - 12, bar_y() - 8, 16);
     if (g_cur >= 0) {
         song_name(t, g_cur, 80);
         text(dc, t, x0 + 14, top + 8, g_sw - 26, top + 40, f_bold, T->text, DT_ONE);
@@ -738,8 +743,8 @@ static void paint_music(HANDLE dc) {
     __imp_wsprintfW(t, L"%s / %s", a, b);
     text(dc, g_gb ? t : L"", x0 + 14, top + 64, g_sw - 26, top + 90, f_small, T->dim, DT_ONE);
     add_btn(x0 + 14, top + 88, g_sw - 26, top + 112, A_MSEEK, 0);             /* tap the bar to jump */
-    rrect(dc, x0 + 14, top + 96, g_sw - 26, top + 104, LINES ? b_grid : b_tile2, 6);
-    if (dur) rrect(dc, x0 + 14, top + 96, x0 + 14 + (int)((g_sw - 40 - x0) * (pos > dur ? dur : pos) / dur), top + 104, b_accent, 6);
+    box(dc, x0 + 14, top + 96, g_sw - 26, top + 104, LINES ? b_grid : b_tile2, 6);
+    if (dur) box(dc, x0 + 14, top + 96, x0 + 14 + (int)((g_sw - 40 - x0) * (pos > dur ? dur : pos) / dur), top + 104, b_accent, 6);
     cy = top + 150;
     round_btn(dc, x0 + 62, cy, 30, A_MPREV, 0);
     round_btn(dc, (x0 + g_sw - 12) / 2, cy, 36, A_MPLAY, 1);
