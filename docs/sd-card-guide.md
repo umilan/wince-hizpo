@@ -101,7 +101,7 @@ let someone call you. It only reads; the files (`CEProbe\btmap\`) contain phone 
 Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
 *Processes → Export app*, registry or config export alone) is for repeating one part later.
 
-## 4b. Next run: the car UI's own files (Guide, 7 steps, ≈ 15 minutes)
+## 4b. Next run: the car UI's own files (Guide, 8 steps, ≈ 20 minutes)
 
 The Guide now walks through what's needed to change the **original car UI**. Its images are in ROM,
 so we look for what the car app reads from storage we *can* write. Keep the phone ready and
@@ -121,7 +121,17 @@ Home's **CE Probe** tile (it comes back on the same step).
 5. **Save the car's own files** (Start): copies `\APP Disk\BackPic`, `APP Data`, `Media` and every
    car screenshot to `CEProbe\carfiles\`. Read-only for the unit.
 6. **Bluetooth memory** (Start, phone connected): as described above.
-7. **Finish**: Exit, then in Home try **Video in** (which input shows a picture, does BT music keep
+7. **Music screen without the guitar** (your request; test until the next power-off):
+   - **Make copy** checks the car app is the known version, then copies it with its image pack
+     to `CEProbe\mod\` (≈ 35 MB, 1–2 minutes) and changes the one instruction that sets the picture.
+     Nothing in `\Windows` or the registry changes.
+   - **Switch**, then **Tap again** within 5 s: CE Probe stops the car app and starts the copy. The car
+     screen goes away for a few seconds and comes back. Open Bluetooth music: the guitar should be gone.
+     Also check radio, the camera and a phone call, and note anything that behaves differently.
+   - **Way back:** switch the ignition off and on: the original car app starts as always. (Or
+     **Original**, then **Tap again**, in this step.)
+   - If the car app comes back by itself after it is stopped, CE Probe does not start the copy (never two).
+8. **Finish**: Exit, then in Home try **Video in** (which input shows a picture, does BT music keep
    playing?) and **Music → SD card** (do you hear it with the radio or BT music on?). Then copy the
    `CEProbe` folder to the computer and send it with the photos and your notes.
 

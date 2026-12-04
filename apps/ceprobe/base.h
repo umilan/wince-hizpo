@@ -76,6 +76,8 @@ U64 __aeabi_idivmod(int n, int d) {
 #define DLL_OLE 2
 #define DYNLIST \
  X(DLL_CORE, BOOL, KernelIoControl, (DWORD, void *, DWORD, void *, DWORD, DWORD *)) \
+ X(DLL_CORE, HANDLE, OpenProcess, (DWORD, BOOL, DWORD)) \
+ X(DLL_CORE, BOOL, TerminateProcess, (HANDLE, DWORD)) \
  X(DLL_CORE, BOOL, SystemParametersInfoW, (UINT, UINT, void *, UINT)) \
  X(DLL_CORE, void, GetSystemInfo, (void *)) \
  X(DLL_CORE, DWORD, GetSystemPowerStatusEx2, (void *, DWORD, BOOL)) \

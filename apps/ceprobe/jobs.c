@@ -406,6 +406,122 @@ static void job_carfiles(int arg) {
     if (!g_cancel) g_carfiles_ok = 1;
 }
 
+/* ---------------- music screen without the guitar picture (Guide, owner's request) ----------------
+ * A copy of the car app with one instruction changed (file offset 0x27664: the music screen's picture id
+ * 2891 -> 0 = no picture; docs/device.md section 12, tools/mtkpatch.py) runs from <outdir>\mod until the next
+ * power-off. The car app loads TgaOsd.bin and CarBelongData.bin from its own folder (GetModuleFileNameW), so
+ * those are copied next to it. MMP.exe / BtServer.exe are NOT copied: the running ones stay, and the copy
+ * can't start second instances. Nothing in \Windows or the registry changes: a power cycle starts the
+ * original again. */
+#define CAR_ROM   L"\\Windows\\MTK_v1.exe"
+#define CAR_SIZE  3801600u
+#define CAR_CRC   0xA6E8DD38u               /* known build (2017-07-11) */
+#define MOD_CRC   0x15BCF95Au               /* the same with the patch */
+#define ART_OFF   0x27664u
+static const BYTE art_orig[4] = { 0x4b, 0x30, 0x85, 0xe3 }, art_blank[4] = { 0x00, 0x30, 0xa0, 0xe3 };
+static int g_mod_ready, g_mod_running;
+static DWORD g_crctab[256];
+static DWORD crc32_file(const WCHAR *path, DWORD *size) {
+    static BYTE buf[16384];
+    DWORD c = 0xFFFFFFFFu, got, n = 0, i, k;
+    HANDLE f = fopen_r(path);
+    if (f == INVALID_HANDLE) return 0;
+    if (!g_crctab[1]) for (i = 0; i < 256; i++) { c = i; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; g_crctab[i] = c; }
+    c = 0xFFFFFFFFu;
+    while (!g_cancel && __imp_ReadFile(f, buf, sizeof buf, &got, NULL) && got) {
+        for (i = 0; i < got; i++) c = g_crctab[(c ^ buf[i]) & 0xFF] ^ (c >> 8);
+        n += got;
+    }
+    __imp_CloseHandle(f);
+    if (size) *size = n;
+    return ~c;
+}
+static void mod_path(WCHAR *o, const WCHAR *name) { path_join(o, g_outdir, L"mod"); if (name) path_join(o, o, name); }
+static int mod_files_ok(void) {                        /* cheap check for the Guide (the job checks the CRC) */
+    WCHAR p[MAXP];
+    mod_path(p, L"MTK_v1.exe"); if (!exists(p)) return 0;
+    mod_path(p, L"TgaOsd.bin"); if (!exists(p)) return 0;
+    mod_path(p, L"CarBelongData.bin"); return exists(p);
+}
+static void job_makemod(int arg) {
+    WCHAR dst[MAXP], d[MAXP];
+    BYTE b[4];
+    DWORD size = 0, crc, w;
+    HANDLE f;
+    (void)arg;
+    g_mod_ready = 0;
+    STATUS(L"Checking the car app...");
+    crc = crc32_file(CAR_ROM, &size);
+    if (size != CAR_SIZE || crc != CAR_CRC) {
+        LOG(LV_ERR, L"Music mod: %s is not the known build (%u bytes, crc %08x): stopped, nothing changed", CAR_ROM, size, crc);
+        return;
+    }
+    mod_path(d, NULL);
+    make_dirs(d);
+    g_copied = g_copyfail = 0;
+    STATUS(L"Copying the car app and its image pack (31 MB)...");
+    mod_path(dst, L"TgaOsd.bin");        copy_one(L"\\Windows\\TgaOsd.bin", dst);
+    mod_path(dst, L"CarBelongData.bin"); copy_one(L"\\Windows\\CarBelongData.bin", dst);
+    mod_path(dst, L"MTK_v1.exe");        copy_one(CAR_ROM, dst);
+    if (g_copyfail || g_cancel) { LOG(LV_ERR, L"Music mod: copying failed"); return; }
+    f = __imp_CreateFileW(dst, GENERIC_READ | GENERIC_WRITE, 0, NULL, 3 /*OPEN_EXISTING*/, 0, NULL);
+    if (f == INVALID_HANDLE) { LOGERR(L"Music mod: open the copy"); return; }
+    if (!read_at(f, ART_OFF, b, 4) || b[0] != art_orig[0] || b[1] != art_orig[1] || b[2] != art_orig[2] || b[3] != art_orig[3]) {
+        __imp_CloseHandle(f);
+        LOG(LV_ERR, L"Music mod: unexpected bytes at the patch spot: stopped");
+        return;
+    }
+    __imp_SetFilePointer(f, (LONG)ART_OFF, NULL, 0);
+    __imp_WriteFile(f, art_blank, 4, &w, NULL);
+    __imp_CloseHandle(f);
+    crc = crc32_file(dst, &size);
+    if (crc != MOD_CRC) { LOG(LV_ERR, L"Music mod: the patched copy doesn't check out (crc %08x)", crc); return; }
+    g_mod_ready = 1;
+    LOG(LV_OK, L"Music mod: copy ready in %s (music picture removed, 1 instruction changed)", d);
+}
+static int car_pids(DWORD *pids, int max) {             /* every running MTK_v1.exe */
+    static Proc pr[MAXPROC];
+    int n = snap_procs(pr, MAXPROC), i, k = 0;
+    for (i = 0; i < n && k < max; i++) if (wieq(pr[i].name, L"MTK_v1.exe")) pids[k++] = pr[i].pid;
+    return k;
+}
+static void job_switchmod(int to_mod) {                 /* 1: run the copy, 0: back to the original */
+    WCHAR exe[MAXP];
+    DWORD pids[4], size;
+    PROCESS_INFORMATION pi;
+    int n, i;
+    HANDLE h;
+    if (!p_OpenProcess || !p_TerminateProcess) { LOG(LV_ERR, L"Music mod: OpenProcess / TerminateProcess not available"); return; }
+    if (to_mod) {
+        mod_path(exe, L"MTK_v1.exe");
+        STATUS(L"Checking the copy...");
+        if (!mod_files_ok() || crc32_file(exe, &size) != MOD_CRC) { LOG(LV_ERR, L"Music mod: the copy is missing or changed - make it again"); g_mod_ready = 0; return; }
+    } else wcpy(exe, CAR_ROM, MAXP);
+    n = car_pids(pids, 4);
+    LOG(LV_INFO, L"Music mod: stopping the car app (%d process%s)", n, n == 1 ? L"" : L"es");
+    for (i = 0; i < n; i++) {
+        h = p_OpenProcess(0x1F0FFF /*ALL_ACCESS*/, 0, pids[i]);
+        if (!h || !p_TerminateProcess(h, 0)) LOGERR(L"Music mod: stop the car app");
+        if (h) __imp_CloseHandle(h);
+    }
+    STATUS(L"Waiting 3 s...");
+    __imp_Sleep(3000);
+    if (car_pids(pids, 4)) {                           /* something restarted it: never run two */
+        LOG(LV_WARN, L"Music mod: the car app is running again by itself - not starting a second one");
+        g_mod_running = 0;
+        return;
+    }
+    memset(&pi, 0, sizeof pi);
+    if (!__imp_CreateProcessW(exe, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
+        LOG(LV_ERR, L"Music mod: start %s failed (error %u) - power the unit off and on", exe, __imp_GetLastError());
+        return;
+    }
+    if (pi.hThread) __imp_CloseHandle(pi.hThread);
+    if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
+    g_mod_running = to_mod;
+    LOG(LV_OK, L"Music mod: started %s", exe);
+}
+
 /* ---------------- registry dump ---------------- */
 static void job_registry(int arg) {
     WCHAR p[MAXP], st[32], path[1000];

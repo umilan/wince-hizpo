@@ -172,14 +172,14 @@ static void build_re(void) {
 }
 /* ---------------- Guide: what to do next, step by step ---------------- */
 /* next run: what the car app reads from writable storage (wallpaper, its own screenshots, menus) + BT memory */
-enum { G_CHECK, G_WALL, G_SNAP, G_MENUS, G_FILES, G_BT, G_SEND, G_COUNT };
+enum { G_CHECK, G_WALL, G_SNAP, G_MENUS, G_FILES, G_BT, G_MOD, G_SEND, G_COUNT };
 static int g_gstep;
 static void build_guide(void) {
     WCHAR t[160];
     int i, sdfree = -1, done = 0;
     static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Car wallpaper from a picture",
         L"The car's own screenshot", L"Logo and factory menus (look only)", L"Save the car's own files",
-        L"Bluetooth memory (phone needed)", L"Finish: check Home, bring results back" };
+        L"Bluetooth memory (phone needed)", L"Music screen without the guitar", L"Finish: check Home, bring results back" };
     HANDLE f;
     DWORD sz;
     __imp_wsprintfW(t, L"Step %d of %d:  %s", g_gstep + 1, G_COUNT, title[g_gstep]);
@@ -241,6 +241,16 @@ static void build_guide(void) {
         add_line(K_TEXT, L"Read-only; the files hold phone numbers (private).", NULL, 0);
         done = g_btmap_ok;
         break;
+    case G_MOD:
+        if (!g_mod_ready && mod_files_ok()) g_mod_ready = 1;
+        add_line(K_TEXT, L"Runs a copy of the car app without the music picture,", NULL, 0);
+        add_line(K_TEXT, L"only until the unit is switched off. Engine running.", NULL, 0);
+        add_line(K_TEXT, L"1. Make copy: puts it on the SD card (1-2 minutes).", NULL, 0);
+        add_line(K_TEXT, L"2. Switch, then Tap again: the car screen restarts.", NULL, 0);
+        add_line(K_TEXT, L"3. Open BT music. Way back: ignition off and on.", NULL, 0);
+        add_line(g_mod_running ? K_OK : g_mod_ready ? K_TEXT : K_DIM, g_mod_running ? L"The copy without the picture is running"
+                 : g_mod_ready ? L"Copy ready: Switch, then Tap again" : L"No copy yet", NULL, 0);
+        return;
     case G_SEND:
         add_line(K_TEXT, L"1. Tap Exit below; NAVI then opens Home.", NULL, 0);
         add_line(K_TEXT, L"2. Video in: try each input. BT music still playing?", NULL, 0);
@@ -257,10 +267,23 @@ static void build_guide(void) {
 }
 static void re_action(int a);
 static void run_test(int t);
+static DWORD g_mod_arm;                                /* first tap on Start in the music mod step */
+static const WCHAR *mod_label(void) {
+    int armed = g_mod_arm && __imp_GetTickCount() - g_mod_arm <= 5000;
+    if (!g_mod_ready) return L"Make copy";
+    if (armed) return L"Tap again";
+    return g_mod_running ? L"Original" : L"Switch";
+}
 static void guide_run(void) {
     switch (g_gstep) {
         case G_FILES: start_job(L"Car files", job_carfiles, 0); break;
         case G_BT: re_action(R_BT); break;
+        case G_MOD:                                    /* switching asks for a second tap within 5 s */
+            if (!g_mod_ready) { start_job(L"Music mod: make the copy", job_makemod, 0); break; }
+            if (!g_mod_arm || __imp_GetTickCount() - g_mod_arm > 5000) { g_mod_arm = __imp_GetTickCount(); break; }
+            g_mod_arm = 0;
+            start_job(g_mod_running ? L"Music mod: back to the original" : L"Music mod: switch", job_switchmod, !g_mod_running);
+            break;
         case G_SEND: LOG(LV_INFO, L"CE Probe closed"); __imp_DestroyWindow(g_hwnd); break;
     }
 }
@@ -352,7 +375,8 @@ static void build_bar(void) {
             break;
         case P_GUIDE:
             bar_add(B_GPREV, L"Back", g_gstep > 0);
-            bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : L"Start", g_gstep == G_FILES || g_gstep == G_BT || g_gstep == G_SEND);
+            bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : g_gstep == G_MOD ? mod_label() : L"Start",
+                    g_gstep == G_FILES || g_gstep == G_BT || g_gstep == G_MOD || g_gstep == G_SEND);
             bar_add(B_GNEXT, L"Next", g_gstep < G_COUNT - 1);
             return;                                        /* one screen per step: no scroll buttons */
         case P_RE: bar_add(B_EXPAPP, L"Export app", g_re_view == 2 && g_re_sel != 0); break;

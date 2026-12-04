@@ -202,6 +202,12 @@ big red guitar (image #2890, 520×239) is built at VA 0x38200–0x38488:
 | next | `0xddd64` | 567, 376 | 160 × 69 | #2884 / #2883 |
 | (empty picture) | `0xddef8` | 787, 180 | 12 × 300 | id 0 |
 
+The car app finds `TgaOsd.bin` and `CarBelongData.bin` **in its own folder** (`GetModuleFileNameW` (ordinal 537), cut
+after the last `\`, + name; `\Windows\` only if that fails) and starts `MMP.EXE` / `BtServer.exe` from there too.
+So a copy run from the SD card uses the image pack next to it: a custom picture needs only an edited pack copy, no
+exe patch. CE Probe's Guide step "Music screen without the guitar" stops the ROM car app and runs a patched copy
+from `\SDMMC\CEProbe\mod` until the next power-off (exes are not copied, so the running MMP / BtServer stay).
+
 Ids are built in code (`mov r5, #2816` + `orr r3, r5, #75`), so a search for the number finds nothing. The
 image draw routine (`0xdcbb4`, id in r0) returns at once for id 0. `tools/mtkpatch.py --music-art blank|N`
 changes only the instruction at file offset 0x27664 in a **copy** of `MTK_v1.exe`. The copy still has to be started
