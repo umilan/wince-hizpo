@@ -773,14 +773,19 @@ static void job_video(int arg) {
     static const WCHAR *const extra[] = { L"CAM1:", L"CAM2:", L"VIN1:", L"TVD1:", L"CIF1:", L"AVI1:", L"VDI1:", L"CAP1:", 0 };
     WCHAR names[32][24];
     Proc procs[MAXPROC];
-    int n = 0, i, open_ok = 0, np;
+    int n = 0, i, open_ok = 0, np, nd;
     (void)arg;
     for (i = 0; i < g_ndev && n < 24; i++) if (g_dev[i].cat == C_VIDEO) wcpy(names[n++], g_dev[i].name, 24);
-    for (i = 0; extra[i] && n < 32; i++) wcpy(names[n++], extra[i], 24);
+    nd = n;
+    for (i = 0; extra[i] && n < 32; i++) {
+        int j, dup = 0;
+        for (j = 0; j < n; j++) if (wieq(names[j], extra[i])) dup = 1;   /* already listed as a running driver */
+        if (!dup) wcpy(names[n++], extra[i], 24);
+    }
     for (i = 0; i < n; i++) {
         HANDLE h = __imp_CreateFileW(names[i], 0, 3, NULL, 3, 0, NULL);   /* no read/write: just ask the driver */
         if (h != INVALID_HANDLE) { __imp_CloseHandle(h); open_ok++; LOG(LV_OK, L"Video candidate %s answers", names[i]); set_probe(names[i], L"driver answers"); }
-        else if (i < n - 8 || __imp_GetLastError() != 2) LOG(LV_INFO, L"Video candidate %s: error %u", names[i], __imp_GetLastError());
+        else if (i < nd || __imp_GetLastError() != 2) LOG(LV_INFO, L"Video candidate %s: error %u", names[i], __imp_GetLastError());
     }
     g_vhint = 0;
     np = snap_procs(procs, MAXPROC);

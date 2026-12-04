@@ -35,8 +35,9 @@ Factory-settings password.
 ## 3. Runtime environment
 
 - **OS:** Windows CE 6.0, `GetVersionEx` reports build 0 [confirmed]
-- **Screen:** 800 × 480, touch [confirmed]. **Taps along the top edge (about the top 50 px) don't reach
-  our window** [confirmed: Exit in the touch test could not be tapped]. Keep every button out of the top strip.
+- **Screen:** 800 × 480, touch [confirmed]. **Taps along the top edge (the top 70 px) don't reach
+  our window** [confirmed: Exit in the touch test could not be tapped; second run: the highest touch the
+  touch test saw was y = 70, after many tries along the top]. Keep every button below y = 72.
 - **RAM:** 143,120 KB total (139 MB); ~92–96 MB free with the car app running [confirmed]
 - **Display:** 16 bits per pixel, 96 DPI [confirmed]
 - **System language:** 0x0804 (Chinese, simplified); fonts `tahoma.ttf`, `msyh.ttf` only [confirmed].
@@ -119,11 +120,18 @@ FW_NK     = "A10.2.0 / 2017-08-15"
 - [x] `explorer.exe` runs (pid seen, owns a full-screen `SysListView32` behind the car UI) [confirmed]
 - [x] Car programs (§11): `MTK_v1.exe` (main HMI), `fastcameraui.exe`, `MMP.EXE`, `BtServer.exe`, all in ROM
 - [ ] Their DLLs: toolhelp's module list came back empty on the unit; read the import tables of the exported exe instead
-- [~] UI images: not loose files (§5); resources inside `MTK_v1.exe` or a packed file — check `files_<date>.txt`
+- [x] ROM programs **can be copied as files**: `MTK_v1.exe` (3,801,600 bytes, dated 2017-07-11), `MMP.exe` (512,000),
+  `BtServer.exe` (131,072), `fastcameraui.exe` (18,432) all copied [confirmed, second run]. Many other `\Windows`
+  modules fail with error 5 (execute-in-place) or 2.
+- [~] UI images: not loose files (§5) and **not PE resources** either: none of the four car programs has a
+  resource section [confirmed, second run]. They are packed inside the program (most likely raw/RLE/PNG data in
+  `MTK_v1.exe`'s 1 MB `.data`; the unit has hardware `PNG1:`/`JPG1:`/`GIF1:` decoders and an `RLE1:` driver).
+  Next: scan the copied `MTK_v1.exe` on the Mac for image data.
 - [ ] How button positions are defined: dialog resources, config files (ini/xml), or hard-coded
 - [~] Serial ports (§11): GPS on COM1/COM2; MCU is one of the busy ports COM3/4/5/9
 - [x] Video input drivers: `TVD1:` (`tvd_drv.dll`), `FSC1:` (`fastcamera.dll`) answer [confirmed]
-- [ ] Do steering-wheel / panel keys reach normal Windows key messages, or only the car app?
+- [~] Do steering-wheel / panel keys reach normal Windows key messages? The keys test logged **no key at all** [second run]:
+  they seem to go only to the car app (via `adckey.dll`/`knob.dll` or the MCU). Retry the keys test once to be sure.
 - [x] Bluetooth: `BlueCastle.dll` stack (`BCT1:`), `btd.dll`, A2DP + AVRCP, `BtServer.exe` [confirmed]
 - [ ] Can the car UI be captured? GDI screenshots of the navi screen (`MtkGps` window) were black
 
@@ -155,6 +163,13 @@ taking screenshots; press the car's HOME / MENU key after it hides to reach the 
 `CAM1:`/`VIN1:` etc. don't exist (error 55). `quartz.dll` (DirectShow) is present.
 **Other notable drivers:** `adckey.dll` (keys, AKB1:), `knob.dll` (KOB1:), `MTKMiscDrv.dll`,
 `mtk_ImgDec_drv.dll` (hardware GIF/PNG/JPG decode), `vdec.dll`, `demuxer.dll`, `dvpagent_drv.dll` (DVP1:).
+**Files on the internal disks** [confirmed, second run]:
+`\APP Disk\BackPic\TgaJpg.bin` (1,920,032 bytes, locked while the car app runs: probably the boot/background
+picture), `\APP Disk\APP Data\*.bin` (settings, tuner, volume, navi path), `\BT Disk\Phone.bin` (2.4 MB,
+a GBK-text phone-number → city table, no images), `\BT Disk\gps\` (GPS almanac), `\BT Disk\BthData\` (paired
+phones, phone book: personal data), `\Windows\MTKProtocol.ini` (Bluetooth phone compatibility table, not the MCU
+protocol), `\Windows\BlueTooth.ini` (BT name `CAR_KIT`, PIN 0000), `\Windows\i2c_touch.cfg`, `\Windows\version.txt`
+(= NKV string). Registry hive files in `\Registry\` are locked (use CE Probe's registry dump).
 **Audio:** 1 output, 1 input; speaker tone and microphone recording work (peak ~9–11k of 32767).
 
 ## History
@@ -165,3 +180,6 @@ taking screenshots; press the car's HOME / MENU key after it hides to reach the 
   Found: arrows drawn as boxes (fixed: shapes), CE Probe re-shown during screenshots (fixed),
   copy error 5 on a second export (read-only ROM attributes, fixed), car app not exported because it
   is in ROM (fixed: ROM programs included), toolhelp module lists empty on the unit (open).
+- 2026-12-04 second run (Guide, Full RE pack, exports). ROM car programs copied fine but contain no
+  resources; dead top strip is 70 px (header raised to 72 px); keys test saw no keys; video probe listed
+  `TVD1:` twice (fixed).

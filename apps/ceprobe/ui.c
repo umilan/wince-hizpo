@@ -22,7 +22,7 @@
 #define C_IMGC    RGBc(80, 170, 255)
 
 #define NAV_W 150
-#define HDR_H 52
+#define HDR_H 72   /* the unit ignores touches above y = 70 (touch test, Dec 2026) */
 #define BAR_H 66
 #define LH 44
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */

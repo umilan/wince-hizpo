@@ -40,6 +40,12 @@ them: the Full RE pack does it for every car program, and Files → tap any `.ex
 `dialog_<id>.bin` (screen layouts), `string_<id>.bin`. If a ROM module can't be read as a
 file, CE Probe loads it as data and asks for numbered BITMAP / RCDATA / ICON / DIALOG ids 1–4000.
 
+**Second run result:** the car programs copied fine but have **no resource section at all**, so
+resource extraction finds nothing. The graphics are stored as plain data inside the program
+(most likely `MTK_v1.exe`, 3.8 MB, whose `.data` section is 1 MB) or in a packed file. Next step
+is offline: scan the copied `apps\Windows\MTK_v1.exe` for PNG/JPG/GIF signatures and for raw
+RGB565 / RLE pixel blocks, and turn them into a gallery.
+
 ## 3. Modify (one small change at a time)
 
 **ROM can't be written.** Changing BT images inside `MTK_v1.exe` needs one of these, in order
