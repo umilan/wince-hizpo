@@ -225,7 +225,7 @@ info box (Dev / PIN) 273×172 at 456,126. Objects: connect 0x5afc30 (tap → `0x
 byte 0 of each (VA 0x35434); page 4 shows 0x5a77e8 and the music buttons (VA 0x352d0); the switcher first clears
 every object listed at 0x2c6190.
 
-**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC MODCRC) [built and every original
+**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0x0E03ED94) [built and every original
 word checked against the owner's exe on the computer, not yet run on the unit]. The owner's Frame 23 / 24 design.
 78 words + .text VirtualSize (file 0x1f8) 0x1a091c → 0x1a098c:
 - A routine in the free bytes after .text (VA 0x1b1920, 19 words + 6 literals + "%s") runs after every page switch
