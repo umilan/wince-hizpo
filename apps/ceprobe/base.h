@@ -101,6 +101,7 @@ U64 __aeabi_idivmod(int n, int d) {
  X(DLL_CORE, void *, MapViewOfFile, (HANDLE, DWORD, DWORD, DWORD, DWORD)) \
  X(DLL_CORE, BOOL, UnmapViewOfFile, (const void *)) \
  X(DLL_CORE, BOOL, SetFileAttributesW, (const WCHAR *, DWORD)) \
+ X(DLL_CORE, BOOL, FlushFileBuffers, (HANDLE)) \
  X(DLL_CORE, DWORD, GetWindowThreadProcessId, (HANDLE, DWORD *)) \
  X(DLL_CORE, LONG, GetWindowLongW, (HANDLE, int)) \
  X(DLL_CORE, HANDLE, GetForegroundWindow, (void)) \
@@ -292,7 +293,10 @@ static void logw(int lv, const WCHAR *msg) {
     else g_log_count++;
     wcpy(g_log[slot], line, LOGW);
     g_loglv[slot] = (BYTE)lv;
-    if (g_logf != INVALID_HANDLE) fputln(g_logf, line);
+    if (g_logf != INVALID_HANDLE) {                    /* flushed every line: the unit may lose power any time */
+        fputln(g_logf, line);
+        if (p_FlushFileBuffers) p_FlushFileBuffers(g_logf);
+    }
     __imp_LeaveCriticalSection(g_cs);
     g_log_dirty = 1;
 }

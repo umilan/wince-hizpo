@@ -225,6 +225,7 @@ const CEPreview = (() => {
       images.delete(n); fsChanged();
       return 1;
     },
+    FlushFileBuffers() { return 1; },
     SetFileAttributesW(pp) { return lookup(wstr(pp)) ? 1 : fail(2); },
     GetFileAttributesW(pp) {
       const n = lookup(wstr(pp));

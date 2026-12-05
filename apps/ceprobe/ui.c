@@ -192,7 +192,7 @@ static void build_guide(void) {
         add_line(K_TEXT, L"1. Keep the engine running so the unit stays on.", NULL, 0);
         add_line(K_TEXT, L"2. Don't turn the ignition off while a step is running.", NULL, 0);
         add_line(K_TEXT, L"3. Phone ready: photograph every car menu you open.", NULL, 0);
-        add_line(K_TEXT, L"4. Tap Next. Each step says what to do; Start runs it.", NULL, 0);
+        add_line(K_TEXT, L"4. Tap Next. Steps 2-4 are done in car menus (no Start).", NULL, 0);
         done = g_logf != INVALID_HANDLE;
         break;
     case G_WALL:
@@ -375,8 +375,8 @@ static void build_bar(void) {
             break;
         case P_GUIDE:
             bar_add(B_GPREV, L"Back", g_gstep > 0);
-            bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : g_gstep == G_MOD ? mod_label() : L"Start",
-                    g_gstep == G_FILES || g_gstep == G_BT || g_gstep == G_MOD || g_gstep == G_SEND);
+            if (g_gstep >= G_FILES)                        /* steps 1-4 are done in the car menus: no Start there */
+                bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : g_gstep == G_MOD ? mod_label() : L"Start", 1);
             bar_add(B_GNEXT, L"Next", g_gstep < G_COUNT - 1);
             return;                                        /* one screen per step: no scroll buttons */
         case P_RE: bar_add(B_EXPAPP, L"Export app", g_re_view == 2 && g_re_sel != 0); break;
