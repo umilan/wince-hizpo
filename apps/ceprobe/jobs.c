@@ -577,9 +577,23 @@ static void job_switchmod(int to_mod) {                 /* 1: run the copy, 0: b
         return;
     }
     if (pi.hThread) __imp_CloseHandle(pi.hThread);
-    if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
     g_mod_running = to_mod;
     LOG(LV_OK, L"BT mod: started %s", exe);
+    /* Two car apps fight over the screen and the touch panel (the car app reads the touch chip itself): screens
+       flash between them and taps get lost. If something starts the ROM car app again in the next 90 s, stop ours. */
+    for (i = 0; i < 90 && !g_cancel; i++) {
+        STATUS(L"Watching for a second car app (%d s)", 90 - i);
+        __imp_Sleep(1000);
+        n = car_pids(pids, 4);
+        if (n > 1) {
+            LOG(LV_WARN, L"BT mod: %d car apps running (something restarted the original) - stopping ours", n);
+            if (pi.hProcess && !p_TerminateProcess(pi.hProcess, 0)) LOGERR(L"BT mod: stop the copy");
+            g_mod_running = 0;
+            break;
+        }
+    }
+    if (i == 90) LOG(LV_OK, L"BT mod: one car app running after 90 s");
+    if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
 }
 
 /* ---------------- registry dump ---------------- */
