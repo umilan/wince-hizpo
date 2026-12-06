@@ -23,8 +23,7 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 2. If the card already has a `GOCE.exe` in its root (CE Probe or the Hello test app),
    rename it to `GOCE_old.exe` so you can go back to it.
 3. Copy **`GOCE.exe`** and **`CEProbe.exe`** to the **root** of the card (not into a folder).
-   The names must be exactly these. Also copy the **`Wallpaper`** folder from the zip to the card
-   root (a test picture for the Guide's wallpaper step).
+   The names must be exactly these.
 4. Optional: other Windows CE programs for ARM (Navit, games, ...) can go anywhere on the card;
    Home's **Apps** tile finds them. Navit is found by its name (`navit.exe`).
 5. Eject the card safely and put it back in the unit's GPS/nav slot.
@@ -47,7 +46,7 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 | **Video in** | Shows the camera / AV-in picture full screen, while Bluetooth music keeps playing. Pick **Input 0–4** (try them once to find yours; Home remembers it), then **Show video**. Tap the picture or press **NAVI** to come back. |
 | **CE Probe** | Starts `CEProbe.exe` (section 3). |
 | **Settings** | Five colour themes (one is high contrast: white on black, tiles and buttons divided by thin grey lines), 24 / 12 hour clock, **Close Home**. Saved in `\SDMMC\Home\settings.txt`. |
-| **Car UI** | Steps aside for the car's own screens. The car app usually shows its NAVI screen again after ~2 s, so press the car's **HOME / MENU** key to reach radio, phone and setup. |
+| **Car UI** | Steps aside for the car's own screens. The car app usually shows its NAVI screen again after ~2 s, so press the car's **MENU** key to reach radio, phone and setup. |
 
 Nothing along the top strip of the screen reacts to touch (the unit ignores the top 70 px), so
 every button is below it: on the start screen it shows the time and the date. Home writes a log to `\SDMMC\Home\log.txt`.
@@ -80,7 +79,7 @@ Everything here only reads from the unit and writes to the SD card.
 
 1. **RE tools → Full RE pack.** One tap does it all:
    - **First minute:** CE Probe hides and takes a screenshot every 5 s. The black navi screen
-     shows first: press the car's **HOME / MENU** key, then tap through the car screens: main menu,
+     shows first: press the car's **MENU** key, then tap through the car screens: main menu,
      **Bluetooth**, radio, media, settings. CE Probe stays hidden for the whole minute (pressing
      NAVI doesn't bring it back early) and returns by itself.
    - **Then** CE Probe comes back and exports on its own: windows and processes, the car app
@@ -101,7 +100,7 @@ let someone call you. It only reads; the files (`CEProbe\btmap\`) contain phone 
 Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
 *Processes → Export app*, registry or config export alone) is for repeating one part later.
 
-## 4b. Next run: the car UI's own files (Guide, 8 steps, ≈ 20 minutes)
+## 4b. Next run: the car UI's own files (Guide, 6 steps, ≈ 15 minutes)
 
 The Guide now walks through what's needed to change the **original car UI**. Its images are in ROM,
 so we look for what the car app reads from storage we *can* write. Keep the phone ready and
@@ -109,19 +108,13 @@ so we look for what the car app reads from storage we *can* write. Keep the phon
 Home's **CE Probe** tile (it comes back on the same step).
 
 1. **Before you start**: SD card check.
-2. **Car wallpaper from a picture**: car Setup → Wallpaper. If it can take a picture from the SD
-   card, choose `Wallpaper\test.jpg`. The car saves it as `\APP Disk\BackPic\TgaJpg.bin`; the step
-   shows when that file appears. From it we learn to make wallpapers of our own design.
-3. **The car's own screenshot**: the car app has a screenshot function (`ScreenNap*.bmp`); look
-   for it in Setup or try long presses on HOME / MENU / MUTE. Our screenshots of the car UI are black,
-   so these would show where each of its images is used.
-4. **Logo and factory menus (look only)**: photograph Logo option (password likely `9981`),
+2. **Logo and factory menus (look only)**: photograph Logo option (password likely `9981`),
    the Factory settings password screen, and any menu that mentions update, SD or USB. Don't change
    or save anything there.
-5. **Save the car's own files** (Start): copies `\APP Disk\BackPic`, `APP Data`, `Media` and every
-   car screenshot to `CEProbe\carfiles\`. Read-only for the unit.
-6. **Bluetooth memory** (Start, phone connected): as described above.
-7. **One BT page (new design)** (your request; test until the next power-off):
+3. **Save the car's own files** (Start): copies `\APP Disk\BackPic`, `APP Data`, `Media` and every
+   car screenshot (if any) to `CEProbe\carfiles\`. Read-only for the unit.
+4. **Bluetooth memory** (Start, phone connected): as described above.
+5. **One BT page (new design)** (your request; test until the next power-off):
    - **Make copy** checks the car app is the known version, copies it with its image pack to
      `CEProbe\mod\` (≈ 35 MB, 1–2 minutes) and changes the copies: the BT music tab becomes one page with
      **BLUETOOTH**, the unit's name and PIN, a **pill** (green with a link = phone connected, red with a broken
@@ -135,7 +128,7 @@ Home's **CE Probe** tile (it comes back on the same step).
    - **Way back:** switch the ignition off and on: the original car app starts as always. (Or
      **Original**, then **Tap again**, in this step.)
    - If the car app comes back by itself after it is stopped, CE Probe does not start the copy (never two).
-8. **Finish**: Exit, then in Home try **Video in** (which input shows a picture, does BT music keep
+6. **Finish**: Exit, then in Home try **Video in** (which input shows a picture, does BT music keep
    playing?) and **Music → SD card** (do you hear it with the radio or BT music on?). Then copy the
    `CEProbe` folder to the computer and send it with the photos and your notes.
 

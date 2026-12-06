@@ -172,13 +172,12 @@ static void build_re(void) {
 }
 /* ---------------- Guide: what to do next, step by step ---------------- */
 /* next run: what the car app reads from writable storage (wallpaper, its own screenshots, menus) + BT memory */
-enum { G_CHECK, G_WALL, G_SNAP, G_MENUS, G_FILES, G_BT, G_MOD, G_SEND, G_COUNT };
+enum { G_CHECK, G_MENUS, G_FILES, G_BT, G_MOD, G_SEND, G_COUNT };
 static int g_gstep;
 static void build_guide(void) {
     WCHAR t[160];
     int i, sdfree = -1, done = 0;
-    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Car wallpaper from a picture",
-        L"The car's own screenshot", L"Logo and factory menus (look only)", L"Save the car's own files",
+    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Logo and factory menus (look only)", L"Save the car's own files",
         L"Bluetooth memory (phone needed)", L"One BT page (new design)", L"Finish: check Home, bring results back" };
     HANDLE f;
     DWORD sz;
@@ -192,29 +191,8 @@ static void build_guide(void) {
         add_line(K_TEXT, L"1. Keep the engine running so the unit stays on.", NULL, 0);
         add_line(K_TEXT, L"2. Don't turn the ignition off while a step is running.", NULL, 0);
         add_line(K_TEXT, L"3. Phone ready: photograph every car menu you open.", NULL, 0);
-        add_line(K_TEXT, L"4. Tap Next. Steps 2-4 are done in car menus (no Start).", NULL, 0);
+        add_line(K_TEXT, L"4. Tap Next. Step 2 is done in car menus (no Start).", NULL, 0);
         done = g_logf != INVALID_HANDLE;
-        break;
-    case G_WALL:
-        add_line(K_TEXT, L"1. Car: HOME/MENU key, Setup - Wallpaper.", NULL, 0);
-        add_line(K_TEXT, L"2. Photograph the options. If one takes a picture", NULL, 0);
-        add_line(K_TEXT, L"   from SD, pick SDMMC\\Wallpaper\\test.jpg.", NULL, 0);
-        add_line(K_TEXT, L"3. Back here: NAVI, then the CE Probe tile.", NULL, 0);
-        f = fopen_r(BACKPIC);
-        if (f != INVALID_HANDLE) {
-            sz = __imp_GetFileSize(f, NULL); __imp_CloseHandle(f);
-            __imp_wsprintfW(t, L"Car saved a picture wallpaper: TgaJpg.bin, %u KB", sz / 1024);
-            add_line(K_OK, t, NULL, 0);
-            done = 1;
-        } else add_line(K_DIM, L"No picture wallpaper on the unit yet (TgaJpg.bin)", NULL, 0);
-        break;
-    case G_SNAP:
-        add_line(K_TEXT, L"The car app can save its own screenshots.", NULL, 0);
-        add_line(K_TEXT, L"1. Look in Setup for snap / capture / screenshot.", NULL, 0);
-        add_line(K_TEXT, L"2. Try a long press on HOME, MENU and MUTE.", NULL, 0);
-        add_line(K_TEXT, L"3. If one works, capture home, BT and radio.", NULL, 0);
-        add_line(K_TEXT, L"4. Not found? Fine. Step 5 looks for the files.", NULL, 0);
-        done = g_nnap > 0 ? 1 : 2;
         break;
     case G_MENUS:
         add_line(K_TEXT, L"Look and photograph only: don't change or save.", NULL, 0);
@@ -257,8 +235,8 @@ static void build_guide(void) {
         add_line(K_TEXT, L"3. Music - SD card: do you hear it (radio / BT on)?", NULL, 0);
         add_line(K_TEXT, L"4. Copy the SD card's CEProbe folder to the computer;", NULL, 0);
         add_line(K_TEXT, L"   send it with the photos and your notes.", NULL, 0);
-        __imp_wsprintfW(t, L"Car files %s, BT memory %s, wallpaper %s", g_carfiles_ok ? L"done" : L"NOT done",
-                        g_btmap_ok ? L"done" : L"NOT done", exists(BACKPIC) ? L"set" : L"not set");
+        __imp_wsprintfW(t, L"Car files %s, BT memory %s", g_carfiles_ok ? L"done" : L"NOT done",
+                        g_btmap_ok ? L"done" : L"NOT done");
         add_line(g_carfiles_ok && g_btmap_ok ? K_OK : K_WARN, t, NULL, 0);
         return;
     }
@@ -375,7 +353,7 @@ static void build_bar(void) {
             break;
         case P_GUIDE:
             bar_add(B_GPREV, L"Back", g_gstep > 0);
-            if (g_gstep >= G_FILES)                        /* steps 1-4 are done in the car menus: no Start there */
+            if (g_gstep >= G_FILES)                        /* steps 1-2: nothing to run (car menus) - no Start there */
                 bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : g_gstep == G_MOD ? mod_label() : L"Start", 1);
             bar_add(B_GNEXT, L"Next", g_gstep < G_COUNT - 1);
             return;                                        /* one screen per step: no scroll buttons */

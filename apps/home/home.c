@@ -1061,7 +1061,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             LOG(LV_INFO, L"Video: closed by NAVI");
         }
         if (g_away_for_car && now - g_hidden_at < 5000)
-            say(L"To reach the car screens, press the car's HOME or MENU key.");
+            say(L"To reach the car screens, press the car's MENU key.");
         g_away_for_car = 0;
         show_again();
         return 0;
