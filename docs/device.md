@@ -150,7 +150,7 @@ FW_NK     = "A10.2.0 / 2017-08-15"
 
 **Navi screen behaviour:** when `GOCE.exe` hides, the black `MtkGps` navi screen comes to the front and
 the HMI **re-launches / re-shows the navi program within ~2 s**. CE Probe ≥ this version ignores that while
-taking screenshots; press the car's HOME / MENU key after it hides to reach the car screens.
+taking screenshots; press the car's MENU key after it hides to reach the car screens.
 
 | Ports | Driver | Seen |
 |---|---|---|
