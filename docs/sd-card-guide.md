@@ -23,7 +23,8 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 2. If the card already has a `GOCE.exe` in its root (CE Probe or the Hello test app),
    rename it to `GOCE_old.exe` so you can go back to it.
 3. Copy **`GOCE.exe`** and **`CEProbe.exe`** to the **root** of the card (not into a folder).
-   The names must be exactly these.
+   The names must be exactly these. Also copy the **`Wallpaper`** folder from the zip to the card
+   root (a test picture for the Guide's wallpaper step).
 4. Optional: other Windows CE programs for ARM (Navit, games, ...) can go anywhere on the card;
    Home's **Apps** tile finds them. Navit is found by its name (`navit.exe`).
 5. Eject the card safely and put it back in the unit's GPS/nav slot.
@@ -100,7 +101,7 @@ let someone call you. It only reads; the files (`CEProbe\btmap\`) contain phone 
 Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
 *Processes → Export app*, registry or config export alone) is for repeating one part later.
 
-## 4b. Next run: the car UI's own files (Guide, 6 steps, ≈ 15 minutes)
+## 4b. Next run: car settings, files, BT (Guide, 6 steps, ≈ 15 minutes)
 
 The Guide now walks through what's needed to change the **original car UI**. Its images are in ROM,
 so we look for what the car app reads from storage we *can* write. Keep the phone ready and
@@ -108,13 +109,15 @@ so we look for what the car app reads from storage we *can* write. Keep the phon
 Home's **CE Probe** tile (it comes back on the same step).
 
 1. **Before you start**: SD card check.
-2. **Logo and factory menus (look only)**: photograph Logo option (password likely `9981`).
-   Then Setup → About → **Factory Settings**, PIN **5839**: open each item (Main icon, Display, Others,
-   MP, ATV, Can type, …) and photograph its options. Don't change anything and don't tap **Import** or
-   **Save**.
+2. **Car settings: wallpaper, logo, icons** (in the car menus): MENU → Setup → About → **Factory Settings**,
+   PIN **5839**. In **Others**, set **Wallpaper option** and **Logo option** to **Enable**; optionally turn
+   **DTV** off in **Main icon**. Leave with the back arrow (don't tap Import or Save). Then look in Setup for new
+   Wallpaper / Logo items and photograph them; if Wallpaper can take a picture from the SD card, pick
+   `Wallpaper\test.jpg`. The step shows when the car has saved it (`\APP Disk\BackPic\TgaJpg.bin`).
 3. **Save the car's own files** (Start): copies `\APP Disk\BackPic`, `APP Data`, `Media` and every
    car screenshot (if any) to `CEProbe\carfiles\`. Read-only for the unit.
-4. **Bluetooth memory** (Start, phone connected): as described above.
+4. **Bluetooth memory** (Start, phone connected): as described above. Stay on the screen until it says
+   Done (about 3 minutes, 8 snapshots); last time it stopped after 2.
 5. **One BT page (new design)** (your request; test until the next power-off):
    - **Make copy** checks the car app is the known version, copies it with its image pack to
      `CEProbe\mod\` (≈ 35 MB, 1–2 minutes) and changes the copies: the BT music tab becomes one page with
@@ -128,9 +131,10 @@ Home's **CE Probe** tile (it comes back on the same step).
      the other tabs, radio, the camera and a phone call. Photograph anything that looks wrong.
    - **Way back:** switch the ignition off and on: the original car app starts as always. (Or
      **Original**, then **Tap again**, in this step.)
-   - If the car app comes back by itself after it is stopped, CE Probe does not start the copy (never two).
-6. **Finish**: Exit, then in Home try **Video in** (which input shows a picture, does BT music keep
-   playing?) and **Music → SD card** (do you hear it with the radio or BT music on?). Then copy the
+   - If the car app comes back by itself, CE Probe does not start the copy; and for 90 s after starting
+     the copy it watches for a second car app and stops the copy if one appears (two car apps fight over the
+     screen and the touch panel). Stay in this step until it says "one car app running after 90 s".
+6. **Finish**: Exit; switch the ignition off and on and check whether step 2's settings stayed; then in Home try **Music → SD card** (do you hear it with the radio or BT music on?). Then copy the
    `CEProbe` folder to the computer and send it with the photos and your notes.
 
 ## 5. Bring the results back
