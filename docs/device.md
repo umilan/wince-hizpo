@@ -83,8 +83,12 @@ Next step: the file list from the Full RE pack (`files_<date>.txt`) and the expo
 
 ## 6. Access and passwords
 
-- **Factory Settings PIN:** [unknown]. Generic codes failed (3368, 8888, 1234, 0000, 1617,
-  8288, 888888, …); set per batch in the MCU.
+- **Factory Settings PIN: `5839`** [confirmed by the owner, Dec 2026] (Setup → About → Factory Settings). Generic
+  codes failed earlier (3368, 8888, 1234, 0000, 1617, 8288, 888888, …).
+- **Factory Set menu** [confirmed, owner's photo Dec 2026]: language buttons 简 / 繁 / EN, **Import**, **Save**, back;
+  items Radio, Language, Vol gain, Time zone, Others (left), Can type, **Main icon**, ATV, Display, MP (right).
+  Not changed yet. Import is probably the `factoryset.bin` import from SD / USB (§5); what Save writes is unknown
+  (don't press either without a backup plan). Main icon may pick the main-menu icon set: photograph its options.
 - **Boot-logo password:** `9981` [likely, from a manual for the same interface]
 - Factory Settings controls CAN bus / amp / boot logo only; it does **not** touch the BT
   screen graphics (those are files, see §5).

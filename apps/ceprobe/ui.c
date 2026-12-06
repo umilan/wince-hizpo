@@ -198,8 +198,9 @@ static void build_guide(void) {
         add_line(K_TEXT, L"Look and photograph only: don't change or save.", NULL, 0);
         add_line(K_TEXT, L"1. Setup - Logo option: any logo from SD / USB?", NULL, 0);
         add_line(K_TEXT, L"   If it asks a password, try 9981.", NULL, 0);
-        add_line(K_TEXT, L"2. Factory settings: photograph the password screen.", NULL, 0);
-        add_line(K_TEXT, L"3. Any menu with update, SD or USB: photograph it.", NULL, 0);
+        add_line(K_TEXT, L"2. Setup-About-Factory Settings, PIN 5839: open each", NULL, 0);
+        add_line(K_TEXT, L"   item (Main icon, Display, Others...), photograph it.", NULL, 0);
+        add_line(K_TEXT, L"   Don't tap Import or Save.", NULL, 0);
         add_line(K_TEXT, L"4. Back here: NAVI, then the CE Probe tile.", NULL, 0);
         done = 2;
         break;

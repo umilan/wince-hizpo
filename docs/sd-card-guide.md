@@ -108,9 +108,10 @@ so we look for what the car app reads from storage we *can* write. Keep the phon
 Home's **CE Probe** tile (it comes back on the same step).
 
 1. **Before you start**: SD card check.
-2. **Logo and factory menus (look only)**: photograph Logo option (password likely `9981`),
-   the Factory settings password screen, and any menu that mentions update, SD or USB. Don't change
-   or save anything there.
+2. **Logo and factory menus (look only)**: photograph Logo option (password likely `9981`).
+   Then Setup → About → **Factory Settings**, PIN **5839**: open each item (Main icon, Display, Others,
+   MP, ATV, Can type, …) and photograph its options. Don't change anything and don't tap **Import** or
+   **Save**.
 3. **Save the car's own files** (Start): copies `\APP Disk\BackPic`, `APP Data`, `Media` and every
    car screenshot (if any) to `CEProbe\carfiles\`. Read-only for the unit.
 4. **Bluetooth memory** (Start, phone connected): as described above.
