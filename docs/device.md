@@ -88,7 +88,25 @@ Next step: the file list from the Full RE pack (`files_<date>.txt`) and the expo
 - **Factory Set menu** [confirmed, owner's photo Dec 2026]: language buttons 简 / 繁 / EN, **Import**, **Save**, back;
   items Radio, Language, Vol gain, Time zone, Others (left), Can type, **Main icon**, ATV, Display, MP (right).
   Not changed yet. Import is probably the `factoryset.bin` import from SD / USB (§5); what Save writes is unknown
-  (don't press either without a backup plan). Main icon may pick the main-menu icon set: photograph its options.
+  (don't press either without a backup plan).
+- **Factory Set contents** [owner's photos, Dec 2026; read from small photos, some words uncertain (?)]:
+  - *Radio*: radio IC, RDS, radio area, bands, FM / AM sensitivity, car load.
+  - *ATV*: TV mode (TV_PAL_I selected; PAL_BG, PAL_N, SECAM_BG, PAL_DK, PAL_M, SECAM_DK, NTSC_M).
+  - *Main icon*: a grid that picks which icons the car's main menu shows: Navi, Radio, Disc, USB, SD, USB2,
+    Mobile C(onnect), Explorer, AV IN, Setup, DAB, TPMS, VMCD, F-CAM, Service, Car Info, Car Radio, AUX, **DTV**,
+    CarPlayer, TV, DVR, iPod, APPS, … plus a side list (Clock, Calendar, Game, Photo, Light, Chess, …).
+  - *Can type*: CANBUS number with a list of car makes (00 none, 01 Volkswagen, …, 06 Camry 2012, …).
+  - *Others* (6 pages): CW fixed type 0, frame setting 4, external UART 5, BL color 2, DVR / DTV / MCU type 0;
+    default wallpaper 1, reverse camera On, Auto NAVI Off, park mode Off, **Logo option Disable**, SWC option
+    Enable, boot warning Enable, last memory Remember; USB1 / USB2 speed USB 2.0, USB navi Off, DVD swap Normal,
+    **Debug output On**, GPS COM2, **Wallpaper option Disable**; touch option Enable, FM sort Freq, USB NAVI swap,
+    video out PAL, left driver, TouchXY 0, 24 hours, beep Off; SD/MCU swap Normal, door / hood / trunk display,
+    CTP type 0, door swaps none; SW swap none, track type, camera line 2.
+  - *Display*: "Tune for user" Disable; brightness / contrast / hue / saturation per source (ARM, camera, DVD, USB,
+    AUX; TV, FCAM).
+  - *MP*: a single button picture (gear → file); probably copies the settings to a file. Not pressed.
+  - Likely meaning: the user Setup has no wallpaper or logo item because **Wallpaper option** and **Logo option**
+    are disabled here; **Main icon** decides the car home screen icons (DTV can be removed there).
 - **Boot-logo password:** `9981` [likely, from a manual for the same interface]
 - Factory Settings controls CAN bus / amp / boot logo only; it does **not** touch the BT
   screen graphics (those are files, see §5).
