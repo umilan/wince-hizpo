@@ -12,7 +12,7 @@ without flashing firmware. Read `docs/device.md` before changing anything device
   safe vs risky, open questions. Keep everything device-related in this one file.
 - `docs/sd-card-guide.md`: owner's guide; rendered to `release/CEProbe-instructions.pdf`.
 - `docs/ceprobe.md`, `docs/reverse-engineering.md`, `docs/toolchain.md`.
-- `docs/roadmap.md`: the owner's goals for the unit (launcher, music, navigation, button mapping...) with feasibility; check it before planning features.
+- `docs/roadmap.md` (Status section first): what the owner is focused on now; the owner's goals for the unit (launcher, music, navigation, button mapping...) with feasibility; check it before planning features.
 - Where notes disagree, trust the newest on-device observation and update the tag.
 
 ## Build & test
@@ -58,6 +58,15 @@ without flashing firmware. Read `docs/device.md` before changing anything device
 - The car app runs full-screen and topmost: our windows must be `WS_EX_TOPMOST` to be seen.
 - The unit ignores taps along the top ~70 px of the screen: put nothing interactive above y = 72 (no buttons in headers).
 - Home UI: buttons go along the bottom of a page, with **Home / Back always the leftmost** button.
+- The car UI is drawn on an **OSD layer above every window**. A window of ours left on top underneath it is
+  invisible but takes every tap meant for the car. Our apps hide when the car takes the foreground
+  (`car_took_over` in base.h) and CE Probe hides after starting the car app copy. Keep it that way.
+- When NAVI starts `GOCE.exe` while Home already runs, the second copy must stay alive while Home is visible
+  (the car watches that process and takes the screen back when it ends).
+- Car-app patches (`tools/btmod.py`, `tools/mtkpatch.py`) only ever change **copies**; every original word is
+  checked first. After changing `btmod.py`: regenerate `apps/ceprobe/btmod.h` (`--header`), run `--apply` on the
+  owner's dump on the Mac and put the new exe CRC in `MOD_CRC` (apps/ceprobe/jobs.c). Car-app facts and addresses:
+  device.md §12.
 
 ## Layout
 

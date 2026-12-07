@@ -227,7 +227,7 @@ big red guitar (image #2890, 520×239) is built at VA 0x38200–0x38488:
 The car app finds `TgaOsd.bin` and `CarBelongData.bin` **in its own folder** (`GetModuleFileNameW` (ordinal 537), cut
 after the last `\`, + name; `\Windows\` only if that fails) and starts `MMP.EXE` / `BtServer.exe` from there too.
 So a copy run from the SD card uses the image pack next to it: a custom picture needs only an edited pack copy, no
-exe patch. CE Probe's Guide step "One BT page with big buttons" stops the ROM car app and runs a patched copy
+exe patch. CE Probe's Guide step "Start the new BT page" stops the ROM car app and runs a patched copy
 from `\SDMMC\CEProbe\mod` until the next power-off (exes are not copied, so the running MMP / BtServer stay).
 
 Ids are built in code (`mov r5, #2816` + `orr r3, r5, #75`), so a search for the number finds nothing. The
@@ -246,6 +246,11 @@ info box (Dev / PIN) 273×172 at 456,126. Objects: connect 0x5afc30 (tap → `0x
 `0x12824`; neither handler checks the page), phone 0x5afde8, info 0x5afcd8, 0x5afd60. Page 0 shows them by `strb 1` to
 byte 0 of each (VA 0x35434); page 4 shows 0x5a77e8 and the music buttons (VA 0x352d0); the switcher first clears
 every object listed at 0x2c6190.
+
+**Working files (owner's Mac, not in git):** the unit's export is in Dropbox `CODE/WinCE rav4/CEProbe/export/Windows/`
+(`MTK_v1.exe`, `TgaOsd.bin`, extracted pictures in `TgaOsd_extract/ui_images/`); RE scratch in `/tmp/vin` (`mtk.asm`
+full disassembly, `sheet.py` contact sheets; temporary). The car SD card mounts as `/Volumes/2GB`. Bluetooth memory
+snapshots hold phone numbers: analyse them on the Mac only, print offsets, not contents.
 
 **One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0xC44781E0) [built and every original
 word checked against the owner's exe on the computer, not yet run on the unit]. The owner's Frame 23 / 24 design.

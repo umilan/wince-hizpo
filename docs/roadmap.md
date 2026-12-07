@@ -4,6 +4,18 @@ The owner's wish list, with how feasible each item looks after the first CE Prob
 (`device.md` §1, §3, §5, §11). Feasibility: **ready** (exists in CE Probe) · **doable** (known APIs,
 no unknowns) · **needs RE** (depends on reverse engineering a car program or the MCU) · **unknown**.
 
+## Status (Dec 7 2026)
+
+- Owner's focus: **the car's own BT screen** in their design (Frame 23 / 24: tile tabs, BLUETOOTH header, green /
+  red link pill, prev / play / next pills, black background). Done by patching a *copy* of `MTK_v1.exe` +
+  `TgaOsd.bin` that CE Probe starts instead of the ROM car app until the next power-off. Not interested in
+  wallpapers or networking (3G stick / Wi-Fi dongle pages exist in Setup; no adapter driver seen; dropped).
+- Works on the unit: the patched copy starts (one car app), header / tabs / media pills draw, prev / play / next
+  work with pressed pictures. Being tested: pill state + taps, see the next run below.
+- Unit facts learned the hard way (device.md): the car UI is on an OSD layer above all windows, so our topmost
+  windows must step aside when the car takes the foreground; the car watches the `GOCE.exe` it starts for NAVI;
+  its title bar is opaque down to y ≈ 72; its volume popup covers y ≈ 342–460.
+
 ## Big picture
 
 The car UI (`MTK_v1.exe`) and its graphics live in ROM (`\Windows`), which can't be written, so
@@ -49,9 +61,12 @@ its interfaces.
 ## Suggested order
 
 1. ~~Next car run (Guide page): Full RE pack with `MTK_v1.exe` + file list, touch edge, keys test.~~ done (2nd run)
-1. Next car run (Guide page, 7 steps, sd-card-guide §4b): picture wallpaper (`TgaJpg.bin`), the car's own
-   screenshot function, photos of the logo / factory / update menus, copy of the car's writable files,
-   Bluetooth memory snapshots, Video in + SD music checks in Home.
+1. ~~Car settings / files run~~ done Dec 7: Factory Settings PIN 5839, wallpaper from SD works (owner doesn't
+   want one), car files copied, two full sets of Bluetooth memory snapshots (8 each) on the 2 GB card.
+1. **Now (owner's priority): the original car BT screen restyled** (`tools/btmod.py`, device.md §12 "One BT page
+   mod"). Next car run = Guide (sd-card-guide §4b): test list A–E (pill after reconnect, pill taps, media after
+   radio round trip, Home after NAVI, name / PIN). Open: pill state after Switch, name / PIN texts not drawn, the
+   design's BACK tile, the car's title bar (home / "BT" / back) still on top.
 2. ~~Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.~~ **Home v0.1** (`apps/home`), waiting for its first device run.
 3. Mic level meter, SD music player, two-pane file manager.
 4. Button mapping (if keys reach us), then network: BT tethering → updater, browser.
