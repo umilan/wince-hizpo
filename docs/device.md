@@ -273,7 +273,7 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   #2862/#2863, call log #2876/#2877, music #2874/#2875 (selected / normal).
 - 23 pictures are drawn by the tool (Inter Bold, flat #1b1b1b tiles, green #34c759 / red #ff3b30 pill) and appended
   to the pack copy, entries re-pointed.
-- First unit run (Dec 7): the pill showed and switched colour, but nothing on the page took taps: CE Probe's own
+- First unit run (Dec 7): the red pill (no phone) and the media row showed, but nothing on the page took taps: CE Probe's own
   window was still topmost under the car's OSD and got them (its log shows the taps). CE Probe now hides after
   Switch, and both apps hide when the car screen takes the foreground.
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
