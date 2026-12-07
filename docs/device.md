@@ -280,7 +280,7 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   is not found yet.
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
-- **Picture wallpaper** [Dec 7 2026: after Factory Set → Others → Wallpaper option Enable, `TgaJpg.bin` appeared; the car app keeps it open (CopyFile error 32, sharing violation), so CE Probe now copies it with a shared read]: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`
+- **Picture wallpaper** [confirmed Dec 7 2026: with Factory Set → Others → Wallpaper option Enable, Setup offers a wallpaper from the SD card; `\SDMMC\Wallpaper\test.jpg` (800×480 JPEG) became the car home screen background, drawn under the clock, date and icons.  after Factory Set → Others → Wallpaper option Enable, `TgaJpg.bin` appeared; the car app keeps it open (CopyFile error 32, sharing violation), so CE Probe now copies it with a shared read]: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`
   (`CreateTgaJpgFile`, `IsJpgFileOk`); without it the default image is drawn. Not set on this unit yet.
 - **Own screenshots** [owner, Dec 2026: no way found to trigger it; the panel has no HOME or MUTE key, only MENU, BAND/CALL ▲▼, NAVI, eject, ▶▶| / |◀◀, ▶‖ and the two knobs]: `CopyScreen2mem` writes `%s\ScreenNap%08d.bmp`: captures the OSD layer that GDI can't.
   How it is triggered is unknown.
