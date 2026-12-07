@@ -172,15 +172,13 @@ static void build_re(void) {
 }
 /* ---------------- Guide: what to do next, step by step ---------------- */
 /* next run: what the car app reads from writable storage (wallpaper, its own screenshots, menus) + BT memory */
-enum { G_CHECK, G_MENUS, G_FILES, G_BT, G_MOD, G_SEND, G_COUNT };
+enum { G_CHECK, G_ORIG, G_PLAN, G_MOD, G_SEND, G_COUNT };
 static int g_gstep;
-static void build_guide(void) {
+static void build_guide(void) {                        /* next run: test the new BT page (owner, Dec 2026) */
     WCHAR t[160];
     int i, sdfree = -1, done = 0;
-    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Car settings: wallpaper, logo, icons", L"Save the car's own files",
-        L"Bluetooth memory (phone needed)", L"One BT page (new design)", L"Finish: check Home, bring results back" };
-    HANDLE f;
-    DWORD sz;
+    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Look at the original BT page", L"Read the test list (photo it)",
+        L"Start the new BT page", L"Finish: bring the results back" };
     __imp_wsprintfW(t, L"Step %d of %d:  %s", g_gstep + 1, G_COUNT, title[g_gstep]);
     add_line(K_HEAD, t, NULL, 0);
     switch (g_gstep) {
@@ -188,66 +186,41 @@ static void build_guide(void) {
         for (i = 0; i < g_nvol; i++) if (g_outroot[0] && wieq(g_vol[i].name, g_outroot)) sdfree = (int)g_vol[i].freeMB;
         add_line(g_logf != INVALID_HANDLE ? K_OK : K_ERR, g_logf != INVALID_HANDLE ? L"SD card is writable: results go to \\SDMMC\\CEProbe" : L"SD card is NOT writable: check the card", NULL, 0);
         if (sdfree >= 0) { __imp_wsprintfW(t, L"Free space on the SD card: %d MB (need about 50 MB)", sdfree); add_line(sdfree >= 50 ? K_OK : K_WARN, t, NULL, 0); }
-        add_line(K_TEXT, L"1. Keep the engine running so the unit stays on.", NULL, 0);
-        add_line(K_TEXT, L"2. Don't turn the ignition off while a step is running.", NULL, 0);
-        add_line(K_TEXT, L"3. Phone ready: photograph every car menu you open.", NULL, 0);
-        add_line(K_TEXT, L"4. Tap Next. Step 2 is done in car menus (no Start).", NULL, 0);
+        add_line(K_TEXT, L"1. Engine running; phone connected to the car (BT).", NULL, 0);
+        add_line(K_TEXT, L"2. Phone camera ready: a video of each test is best.", NULL, 0);
+        add_line(K_TEXT, L"3. Tap Next.", NULL, 0);
         done = g_logf != INVALID_HANDLE;
         break;
-    case G_MENUS:                                      /* Factory Set PIN 5839 (owner); options seen in his photos */
-        add_line(K_TEXT, L"1. MENU - Setup - About - Factory Settings, PIN 5839.", NULL, 0);
-        add_line(K_TEXT, L"2. Others: Wallpaper option and Logo option -> Enable.", NULL, 0);
-        add_line(K_TEXT, L"   Optional: Main icon - DTV off. Back arrow, no Save.", NULL, 0);
-        add_line(K_TEXT, L"3. Setup: new Wallpaper / Logo items? Photograph them.", NULL, 0);
-        add_line(K_TEXT, L"   Wallpaper from SD: pick SDMMC\\Wallpaper\\test.jpg.", NULL, 0);
-        add_line(K_TEXT, L"4. Back here: NAVI, then the CE Probe tile.", NULL, 0);
-        f = fopen_r(BACKPIC);
-        if (f != INVALID_HANDLE) {
-            sz = __imp_GetFileSize(f, NULL); __imp_CloseHandle(f);
-            __imp_wsprintfW(t, L"Car saved a picture wallpaper: TgaJpg.bin, %u KB", sz / 1024);
-            add_line(K_OK, t, NULL, 0);
-        } else add_line(K_DIM, L"No picture wallpaper yet (TgaJpg.bin)", NULL, 0);
+    case G_ORIG:
+        add_line(K_TEXT, L"Still the original car app (before the switch):", NULL, 0);
+        add_line(K_TEXT, L"1. MENU key, then BT. Open the PAIRING tab.", NULL, 0);
+        add_line(K_TEXT, L"2. Photograph it: are Dev: ... and PIN: ... shown?", NULL, 0);
+        add_line(K_TEXT, L"3. Back here: NAVI, then the CE Probe tile.", NULL, 0);
         done = 2;
         break;
-    case G_FILES:
-        add_line(K_TEXT, L"Copies to the SD (nothing on the unit changes):", NULL, 0);
-        add_line(K_TEXT, L"   APP Disk BackPic (wallpaper), APP Data, Media", NULL, 0);
-        add_line(K_TEXT, L"   and the car's screenshots (ScreenNap*.bmp).", NULL, 0);
-        add_line(K_TEXT, L"1. Tap Start and wait for Done (about 1 minute).", NULL, 0);
-        add_line(K_TEXT, L"   (After step 2 it also picks up a new wallpaper.)", NULL, 0);
-        if (g_carfiles_ok) { __imp_wsprintfW(t, L"Copied %d files, %d car screenshots", g_copied, g_nnap); add_line(K_OK, t, NULL, 0); }
-        done = g_carfiles_ok;
-        break;
-    case G_BT:
-        add_line(K_TEXT, L"1. Connect the phone to the car (music + calls).", NULL, 0);
-        add_line(K_TEXT, L"2. Tap Start. Every 20 s the header says what to do:", NULL, 0);
-        add_line(K_TEXT, L"   play, pause, next, call out, hang up, call in.", NULL, 0);
-        add_line(K_TEXT, L"3. Stay on this screen until Done (about 3 minutes);", NULL, 0);
-        add_line(K_TEXT, L"   last time it stopped after 2 of 8 snapshots.", NULL, 0);
-        add_line(K_TEXT, L"Read-only; the files hold phone numbers (private).", NULL, 0);
-        done = g_btmap_ok;
-        break;
+    case G_PLAN:
+        add_line(K_TEXT, L"After the switch, in the car's BT (photograph this):", NULL, 0);
+        add_line(K_TEXT, L"A. Pill colour? (green = connected). Phone BT off, on.", NULL, 0);
+        add_line(K_TEXT, L"B. Pill colour now? Name and PIN under BLUETOOTH?", NULL, 0);
+        add_line(K_TEXT, L"C. Tap pill LEFT half (disconnect), then RIGHT (connect).", NULL, 0);
+        add_line(K_TEXT, L"D. Prev / play / next. MENU, radio, MENU, BT: again.", NULL, 0);
+        add_line(K_TEXT, L"E. NAVI: Home works? MENU, BT: buttons still work?", NULL, 0);
+        return;
     case G_MOD:
         if (!g_mod_ready && mod_files_ok()) g_mod_ready = 1;
-        add_line(K_TEXT, L"Copy of the car app until off: BT music tab = BLUETOOTH", NULL, 0);
-        add_line(K_TEXT, L"header, link pill (tap halves), PREV/PLAY/NEXT pills.", NULL, 0);
-        add_line(K_TEXT, L"1. Make copy: puts it on the SD card (1-2 minutes).", NULL, 0);
-        add_line(K_TEXT, L"2. Switch, then Tap again: the car screen restarts.", NULL, 0);
-        add_line(K_TEXT, L"3. Wait 90 s here: it checks only one car app runs.", NULL, 0);
-        add_line(K_TEXT, L"4. Open BT, try every button. Way back: ignition off/on.", NULL, 0);
-        add_line(K_TEXT, L"   Pill wrong colour? Phone Bluetooth off and on again.", NULL, 0);
+        add_line(K_TEXT, L"1. Make copy if asked (1-2 minutes).", NULL, 0);
+        add_line(K_TEXT, L"2. Switch, then Tap again: the car screen restarts and", NULL, 0);
+        add_line(K_TEXT, L"   CE Probe hides by itself. Wait 10 s.", NULL, 0);
+        add_line(K_TEXT, L"3. Do the test list A-E (previous step).", NULL, 0);
+        add_line(K_TEXT, L"4. NAVI, CE Probe tile, Next. Way back: ignition off/on.", NULL, 0);
         add_line(g_mod_running ? K_OK : g_mod_ready ? K_TEXT : K_DIM, g_mod_running ? L"The modified copy is running"
-                 : g_mod_ready ? L"Copy ready: Switch, then Tap again" : L"No copy yet", NULL, 0);
+                 : g_mod_ready ? L"Copy ready: Switch, then Tap again" : L"No copy yet: Make copy", NULL, 0);
         return;
     case G_SEND:
-        add_line(K_TEXT, L"1. Tap Exit below; NAVI then opens Home.", NULL, 0);
-        add_line(K_TEXT, L"2. Ignition off/on: are step 2's settings still there?", NULL, 0);
-        add_line(K_TEXT, L"3. Music - SD card: do you hear it (radio / BT on)?", NULL, 0);
-        add_line(K_TEXT, L"4. Copy the SD card's CEProbe folder to the computer;", NULL, 0);
-        add_line(K_TEXT, L"   send it with the photos and your notes.", NULL, 0);
-        __imp_wsprintfW(t, L"Car files %s, BT memory %s", g_carfiles_ok ? L"done" : L"NOT done",
-                        g_btmap_ok ? L"done" : L"NOT done");
-        add_line(g_carfiles_ok && g_btmap_ok ? K_OK : K_WARN, t, NULL, 0);
+        add_line(K_TEXT, L"1. Tap Exit below.", NULL, 0);
+        add_line(K_TEXT, L"2. Ignition off (the original car app is back next time).", NULL, 0);
+        add_line(K_TEXT, L"3. Bring the SD card to the computer, with the videos", NULL, 0);
+        add_line(K_TEXT, L"   and your answers to A-E.", NULL, 0);
         return;
     }
     if (done == 2) add_line(K_DIM, L"Nothing to run here - tap Next when you're done", NULL, 0);   /* look-only steps */
@@ -264,8 +237,6 @@ static const WCHAR *mod_label(void) {
 }
 static void guide_run(void) {
     switch (g_gstep) {
-        case G_FILES: start_job(L"Car files", job_carfiles, 0); break;
-        case G_BT: re_action(R_BT); break;
         case G_MOD:                                    /* switching asks for a second tap within 5 s */
             if (!g_mod_ready) { start_job(L"BT mod: make the copy", job_makemod, 0); break; }
             if (!g_mod_arm || __imp_GetTickCount() - g_mod_arm > 5000) { g_mod_arm = __imp_GetTickCount(); break; }
@@ -363,7 +334,7 @@ static void build_bar(void) {
             break;
         case P_GUIDE:
             bar_add(B_GPREV, L"Back", g_gstep > 0);
-            if (g_gstep >= G_FILES)                        /* steps 1-2: nothing to run (car menus) - no Start there */
+            if (g_gstep >= G_MOD)                          /* earlier steps: nothing to run - no Start there */
                 bar_add(B_GRUN, g_gstep == G_SEND ? L"Exit" : g_gstep == G_MOD ? mod_label() : L"Start", 1);
             bar_add(B_GNEXT, L"Next", g_gstep < G_COUNT - 1);
             return;                                        /* one screen per step: no scroll buttons */

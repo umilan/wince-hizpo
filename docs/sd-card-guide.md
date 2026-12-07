@@ -101,41 +101,26 @@ let someone call you. It only reads; the files (`CEProbe\btmap\`) contain phone 
 Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
 *Processes → Export app*, registry or config export alone) is for repeating one part later.
 
-## 4b. Next run: car settings, files, BT (Guide, 6 steps, ≈ 15 minutes)
+## 4b. Next run: test the new BT page (Guide, 5 steps, ≈ 15 minutes)
 
-The Guide now walks through what's needed to change the **original car UI**. Its images are in ROM,
-so we look for what the car app reads from storage we *can* write. Keep the phone ready and
-**photograph every car menu you open**. To get back to CE Probe from a car screen: **NAVI**, then
-Home's **CE Probe** tile (it comes back on the same step).
+Open CE Probe (NAVI, then Home's **CE Probe** tile); it opens on the Guide. To get back to CE Probe from a car
+screen: **NAVI**, then the **CE Probe** tile (it comes back on the same step). A phone video of each test is best.
 
-1. **Before you start**: SD card check.
-2. **Car settings: wallpaper, logo, icons** (in the car menus): MENU → Setup → About → **Factory Settings**,
-   PIN **5839**. In **Others**, set **Wallpaper option** and **Logo option** to **Enable**; optionally turn
-   **DTV** off in **Main icon**. Leave with the back arrow (don't tap Import or Save). Then look in Setup for new
-   Wallpaper / Logo items and photograph them; if Wallpaper can take a picture from the SD card, pick
-   `Wallpaper\test.jpg`. The step shows when the car has saved it (`\APP Disk\BackPic\TgaJpg.bin`).
-3. **Save the car's own files** (Start): copies `\APP Disk\BackPic`, `APP Data`, `Media` and every
-   car screenshot (if any) to `CEProbe\carfiles\`. Read-only for the unit.
-4. **Bluetooth memory** (Start, phone connected): as described above. Stay on the screen until it says
-   Done (about 3 minutes, 8 snapshots); last time it stopped after 2.
-5. **One BT page (new design)** (your request; test until the next power-off):
-   - **Make copy** checks the car app is the known version, copies it with its image pack to
-     `CEProbe\mod\` (≈ 35 MB, 1–2 minutes) and changes the copies: the BT music tab becomes one page with
-     **BLUETOOTH**, the unit's name and PIN, a **pill** (green with a link = phone connected, red with a broken
-     link = not; tap its right half to connect, its left half to disconnect) and **PREV / PLAY / NEXT** pills;
-     the tabs become plain text tiles; BT always opens on music; the guitar is gone. Nothing in
-     `\Windows` or the registry changes.
-   - **Switch**, then **Tap again** within 5 s: CE Probe stops the car app and starts the copy. The car
-     screen goes away for a few seconds and comes back.
-   - Open BT: it should open on the new page. Try every button (with and without the phone connected),
-     the other tabs, radio, the camera and a phone call. Photograph anything that looks wrong.
-   - **Way back:** switch the ignition off and on: the original car app starts as always. (Or
-     **Original**, then **Tap again**, in this step.)
-   - If the car app comes back by itself, CE Probe does not start the copy; and for 90 s after starting
-     the copy it watches for a second car app and stops the copy if one appears (two car apps fight over the
-     screen and the touch panel). Stay in this step until it says "one car app running after 90 s".
-6. **Finish**: Exit; switch the ignition off and on and check whether step 2's settings stayed; then in Home try **Music → SD card** (do you hear it with the radio or BT music on?). Then copy the
-   `CEProbe` folder to the computer and send it with the photos and your notes.
+1. **Before you start**: engine running, phone connected to the car over Bluetooth. Tap **Next**.
+2. **Look at the original BT page** (still the original car app): MENU key → **BT** → **PAIRING** tab.
+   Photograph it: are "Dev: …" and "PIN: …" shown? Back to CE Probe (NAVI, CE Probe tile), **Next**.
+3. **Read the test list** and photograph it; you do it after the switch:
+   - **A.** MENU → BT. Pill colour? (green = connected). Then on the phone: Bluetooth off, wait 5 s, on.
+   - **B.** Pill colour now? Are the name and PIN shown under BLUETOOTH?
+   - **C.** Tap the pill's **left** half (should disconnect), then its **right** half (should connect).
+   - **D.** Prev / play / next. Then MENU → radio → MENU → BT, and try them again.
+   - **E.** NAVI: does Home work? Then MENU → BT: do the buttons still work?
+4. **Start the new BT page**: **Make copy** if it asks (1–2 minutes; nothing in `\Windows` changes), then
+   **Switch** and **Tap again** within 5 s. The car screen restarts and CE Probe hides by itself. Wait 10 s,
+   then do the test list A–E. Afterwards NAVI → CE Probe tile → **Next**. CE Probe watches for 90 s that only
+   one car app runs and stops the copy if a second one appears.
+   **Way back:** ignition off and on: the original car app starts as always.
+5. **Finish**: **Exit**, ignition off. Bring the SD card to the computer with the videos and your answers to A–E.
 
 ## 5. Bring the results back
 
