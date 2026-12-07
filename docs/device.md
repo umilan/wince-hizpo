@@ -247,7 +247,7 @@ info box (Dev / PIN) 273×172 at 456,126. Objects: connect 0x5afc30 (tap → `0x
 byte 0 of each (VA 0x35434); page 4 shows 0x5a77e8 and the music buttons (VA 0x352d0); the switcher first clears
 every object listed at 0x2c6190.
 
-**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0x0E03ED94) [built and every original
+**One BT page mod** (`tools/btmod.py`, applied by the Guide's mod copy; copy CRC 0xC44781E0) [built and every original
 word checked against the owner's exe on the computer, not yet run on the unit]. The owner's Frame 23 / 24 design.
 78 words + .text VirtualSize (file 0x1f8) 0x1a091c → 0x1a098c:
 - A routine in the free bytes after .text (VA 0x1b1920, 19 words + 6 literals + "%s") runs after every page switch
@@ -256,23 +256,26 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   ("⇄ Not connected") on the others.
 - Opens on page 4 (VA 0x393bc `mov r0, #4`); no-phone no longer forces page 0 (VA 0x35200 `moveq r4, r4`); no guitar.
 - Pill: the phone picture 0x5afde8 (created by `0xddef8` at VA 0x37410–0x37438 at 253,91 162×354; draw callback
-  0x36708 draws id 2833 = #2832 if `0x1283c` says connected, else id 2834 = #2833) moved to 340,146 280×112; #2832 /
+  0x36708 draws id 2833 = #2832 if `0x1283c` says connected, else id 2834 = #2833) moved to 340,144 280×96; #2832 /
   #2833 replaced by the green / red pills. 0x5afd60 (callback 0x3673c, id 0, shares the height register) sits at the
-  same spot. Connect (right half, 480,146) and disconnect (left half, 340,146) become 140×112 tap areas: normal
+  same spot. Connect (right half, 480,144) and disconnect (left half, 340,144) become 140×96 tap areas: normal
   picture 1×1 clear, pressed a light veil over that half.
 - Header: the info box (0x5afcd8, draw routine 0x36630: frame id 2839 at 0,0, then `wsprintf(buf, "%s: %s", "Dev",
   name)` + text draw `0xdb738(buf, x, y, colour r3, [sp] size)` at 40,45, then "PIN: %s" at 40,95, size 32, colour
-  `mvn r3, #0xff000000`) moved to 160,30 640×90. Its frame #2838 becomes "BLUETOOTH" + a grey bar. The name goes in r2
+  `mvn r3, #0xff000000`) moved to 160,76 640×60 (below the car's title bar, which is opaque down to y ≈ 72 and hid "BLUETOOTH" at y 30 on the unit). Its frame #2838 becomes "BLUETOOTH" + a grey bar. The name goes in r2
   (`add r2, r5, r3` at VA 0x3666c, the `ldr r2, ="Dev"` at 0x36660 a nop), both formats point at "%s", the freed "Dev"
   literal (VA 0x366f8) holds grey 0x8c8c8c, loaded as the colour of both texts (VA 0x36684, 0x366c0); size 24, name at
-  241,54, PIN at 336,54 (box-relative). The name x assumes "BT0045" is about 64 px wide at size 24.
-- Prev / play / next 178×112 at 199 / 391 / 584, 332.
+  241,34, PIN at 336,34 (box-relative; not seen on the unit yet). The name x assumes "BT0045" is about 64 px wide at size 24.
+- Prev / play / next 178×84 at 199 / 391 / 584, 252 (above the car's volume popup, y ≈ 342–460).
 - Tabs: objects 0x5b0118 + k·164, drawn by 0x365ec from the id tables at VA 0x2c652c (normal) / 0x2c6538 (selected)
   at 0,0 of each tab's rectangle; the rectangles come from the table at VA 0x2c63d8 (file 0x2b51d8), now
   0,80 / 0,161 / 0,241 / 0,322 / 0,402, 157×77. Tab pictures: pairing #2866/#2867, keypad #2868/#2869, contacts
   #2862/#2863, call log #2876/#2877, music #2874/#2875 (selected / normal).
 - 23 pictures are drawn by the tool (Inter Bold, flat #1b1b1b tiles, green #34c759 / red #ff3b30 pill) and appended
   to the pack copy, entries re-pointed.
+- First unit run (Dec 7): the pill showed and switched colour, but nothing on the page took taps: CE Probe's own
+  window was still topmost under the car's OSD and got them (its log shows the taps). CE Probe now hides after
+  Switch, and both apps hide when the car screen takes the foreground.
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
   is not found yet.
 
