@@ -1065,11 +1065,12 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (g_away_for_car && now - g_hidden_at < 5000)
             say(L"To reach the car screens, press the car's MENU key.");
         g_away_for_car = 0;
+        LOG(LV_INFO, L"Shown again (NAVI)");
         show_again();
         return 0;
     }
     case 0x0113:                                           /* WM_TIMER */
-        if (wp == 1 && car_took_over(g_hwnd, __imp_GetTickCount() - g_shown_at > 4000)) {   /* not right after showing: the car app grabs the front then */           /* car screen in front: get out of the way of its taps */
+        if (wp == 1 && car_took_over(g_hwnd, 1)) {           /* car screen in front: get out of the way of its taps */
             LOG(LV_INFO, L"Car screen came to the front - Home hidden");
             hide(1, 0);
             return 0;
@@ -1128,7 +1129,15 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     resolve_apis();
     other = __imp_FindWindowW(L"CarHomeWnd", NULL);
     if (other) {                                           /* already running (maybe hidden): ask it to come back */
-        if (p_PostMessageW && p_PostMessageW(other, WM_COMEBACK, 0, 0)) return 0;
+        if (p_PostMessageW && p_PostMessageW(other, WM_COMEBACK, 0, 0)) {
+            /* The car app started us for its NAVI key and watches this process: if it ends at once, the car takes
+               the screen back (its UI drawn over Home while Home still gets the taps; seen on the unit, Dec 2026).
+               So this second copy stays alive for as long as Home is on screen. */
+            int k;
+            for (k = 0; k < 8; k++) __imp_Sleep(250);    /* let Home show itself */
+            while (p_IsWindowVisible && p_IsWindowVisible(other)) __imp_Sleep(500);
+            return 0;
+        }
         __imp_ShowWindow(other, 5);
         __imp_SetForegroundWindow(other);
         return 0;

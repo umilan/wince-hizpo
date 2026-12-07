@@ -235,6 +235,7 @@ static void build_guide(void) {
         add_line(K_TEXT, L"2. Switch, then Tap again: the car screen restarts.", NULL, 0);
         add_line(K_TEXT, L"3. Wait 90 s here: it checks only one car app runs.", NULL, 0);
         add_line(K_TEXT, L"4. Open BT, try every button. Way back: ignition off/on.", NULL, 0);
+        add_line(K_TEXT, L"   Pill wrong colour? Phone Bluetooth off and on again.", NULL, 0);
         add_line(g_mod_running ? K_OK : g_mod_ready ? K_TEXT : K_DIM, g_mod_running ? L"The modified copy is running"
                  : g_mod_ready ? L"Copy ready: Switch, then Tap again" : L"No copy yet", NULL, 0);
         return;
@@ -1116,7 +1117,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (!g_snap_reshown++) LOG(LV_INFO, L"Something showed CE Probe during screenshots - hidden again");
                 __imp_ShowWindow(g_hwnd, 0);
             }
-        } else if (wp == 1 && car_took_over(g_hwnd, __imp_GetTickCount() - g_shown_at > 4000)) {   /* not right after showing: the car app grabs the front then */     /* car screen in front: get out of the way of its taps */
+        } else if (wp == 1 && car_took_over(g_hwnd, 1)) {     /* car screen in front: get out of the way of its taps */
             LOG(LV_INFO, L"Car screen came to the front - CE Probe hidden (NAVI, then the CE Probe tile, to come back)");
             __imp_ShowWindow(g_hwnd, 0);
         } else if (wp == 1) {                               /* UI refresh */

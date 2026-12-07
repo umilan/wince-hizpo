@@ -276,6 +276,14 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
 - First unit run (Dec 7): the red pill (no phone) and the media row showed, but nothing on the page took taps: CE Probe's own
   window was still topmost under the car's OSD and got them (its log shows the taps). CE Probe now hides after
   Switch, and both apps hide when the car screen takes the foreground.
+- Second unit run (Dec 7, 19:22): BLUETOOTH header, tabs and the media pills show; prev / play / next work with
+  their pressed pictures. The pill showed "not connected" (red, knob left) while the phone was connected and
+  playing, and a tap on it did not disconnect. Likely the restarted car app never got the connect event (the
+  connection was made before it started); to be checked by reconnecting the phone while the copy runs. Name and
+  PIN texts under BLUETOOTH did not show (only the bar).
+- NAVI and a running Home: the car starts `GOCE.exe` and apparently watches that process; our second copy ended at
+  once (it only wakes the running Home), the car then took the screen back ~2 s later and Home, still on top
+  underneath, caught the car's taps. The second copy now stays alive while Home is visible.
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
   is not found yet.
 
