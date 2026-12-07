@@ -837,7 +837,9 @@ static void on_paint(HANDLE hwnd) {
 }
 
 /* ---------------- actions ---------------- */
+static DWORD g_shown_at;                               /* when CE Probe was last shown */
 static void show_window_again(void) {
+    g_shown_at = __imp_GetTickCount();
     __imp_ShowWindow(g_hwnd, 5);
     if (p_SetWindowPos) p_SetWindowPos(g_hwnd, (HANDLE)-1, 0, 0, 0, 0, 0x43 /* NOMOVE|NOSIZE|SHOWWINDOW */);
     __imp_SetForegroundWindow(g_hwnd);
@@ -1114,7 +1116,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (!g_snap_reshown++) LOG(LV_INFO, L"Something showed CE Probe during screenshots - hidden again");
                 __imp_ShowWindow(g_hwnd, 0);
             }
-        } else if (wp == 1 && car_took_over(g_hwnd, 1)) {     /* car screen in front: get out of the way of its taps */
+        } else if (wp == 1 && car_took_over(g_hwnd, __imp_GetTickCount() - g_shown_at > 4000)) {   /* not right after showing: the car app grabs the front then */     /* car screen in front: get out of the way of its taps */
             LOG(LV_INFO, L"Car screen came to the front - CE Probe hidden (NAVI, then the CE Probe tile, to come back)");
             __imp_ShowWindow(g_hwnd, 0);
         } else if (wp == 1) {                               /* UI refresh */
@@ -1234,6 +1236,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     g_hwnd = __imp_CreateWindowExW(0x8 /*TOPMOST*/, L"CEProbeWnd", L"CE Probe", 0x90000000u /*POPUP|VISIBLE*/,
                                    0, 0, g_sw, g_sh, NULL, NULL, inst, NULL);
     if (!g_hwnd) { LOGERR(L"CreateWindow"); return 1; }
+    g_shown_at = __imp_GetTickCount();
     __imp_ShowWindow(g_hwnd, 5);
     __imp_UpdateWindow(g_hwnd);
     __imp_SetForegroundWindow(g_hwnd);

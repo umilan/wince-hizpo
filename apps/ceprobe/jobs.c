@@ -91,18 +91,20 @@ static int copy_shared(const WCHAR *src, const WCHAR *dst) {   /* plain read/wri
 }
 static int copy_one(const WCHAR *src, const WCHAR *dst) {
     WCHAR dir[MAXP];
+    DWORD err;
     wcpy(dir, dst, MAXP);
     path_parent(dir);
     make_dirs(dir);
     /* files from ROM keep their read-only attribute on the SD: clear it so a second run can overwrite them */
     if (p_SetFileAttributesW && exists(dst)) p_SetFileAttributesW(dst, 0x80 /*NORMAL*/);
     if (__imp_CopyFileW(src, dst, 0)) { if (p_SetFileAttributesW) p_SetFileAttributesW(dst, 0x80); g_copied++; return 1; }
-    if (__imp_GetLastError() == 32 && copy_shared(src, dst)) {   /* in use by the car app: read it while it stays open */
-        LOG(LV_INFO, L"Copied while in use: %s", src);
+    err = __imp_GetLastError();
+    if (copy_shared(src, dst)) {                       /* e.g. in use by the car app (errors 32, 87): plain shared read */
+        LOG(LV_INFO, L"Copied by a shared read (CopyFile error %u): %s", err, src);
         g_copied++;
         return 1;
     }
-    LOG(LV_ERR, L"Copy failed (error %u): %s", __imp_GetLastError(), src);
+    LOG(LV_ERR, L"Copy failed (error %u, shared read error %u): %s", err, __imp_GetLastError(), src);
     g_copyfail++;
     return 0;
 }
