@@ -75,6 +75,20 @@ static void walk(const WCHAR *dir, int depth, WalkFn fn) {
 }
 
 static int g_copied, g_copyfail;
+static int copy_shared(const WCHAR *src, const WCHAR *dst) {   /* plain read/write copy, sharing read + write + delete */
+    static BYTE buf[16384];
+    HANDLE in = __imp_CreateFileW(src, GENERIC_READ, 7, NULL, 3 /*OPEN_EXISTING*/, 0, NULL), out;
+    DWORD got, put;
+    int ok = 1;
+    if (in == INVALID_HANDLE) return 0;
+    out = fopen_w(dst, 0);
+    if (out == INVALID_HANDLE) { __imp_CloseHandle(in); return 0; }
+    while (__imp_ReadFile(in, buf, sizeof buf, &got, NULL) && got)
+        if (!__imp_WriteFile(out, buf, got, &put, NULL) || put != got) { ok = 0; break; }
+    __imp_CloseHandle(in);
+    __imp_CloseHandle(out);
+    return ok;
+}
 static int copy_one(const WCHAR *src, const WCHAR *dst) {
     WCHAR dir[MAXP];
     wcpy(dir, dst, MAXP);
@@ -83,6 +97,11 @@ static int copy_one(const WCHAR *src, const WCHAR *dst) {
     /* files from ROM keep their read-only attribute on the SD: clear it so a second run can overwrite them */
     if (p_SetFileAttributesW && exists(dst)) p_SetFileAttributesW(dst, 0x80 /*NORMAL*/);
     if (__imp_CopyFileW(src, dst, 0)) { if (p_SetFileAttributesW) p_SetFileAttributesW(dst, 0x80); g_copied++; return 1; }
+    if (__imp_GetLastError() == 32 && copy_shared(src, dst)) {   /* in use by the car app: read it while it stays open */
+        LOG(LV_INFO, L"Copied while in use: %s", src);
+        g_copied++;
+        return 1;
+    }
     LOG(LV_ERR, L"Copy failed (error %u): %s", __imp_GetLastError(), src);
     g_copyfail++;
     return 0;
@@ -389,8 +408,10 @@ static void job_carfiles(int arg) {
         export_dst(d, L"carfiles", dirs[i]);
         copy_tree(dirs[i], d, 0);
     }
-    LOG(exists(BACKPIC) ? LV_OK : LV_WARN, exists(BACKPIC) ? L"Car files: wallpaper file TgaJpg.bin found and copied"
-                                                           : L"Car files: no TgaJpg.bin - no picture wallpaper set in the car's Setup");
+    export_dst(p, L"carfiles", BACKPIC);
+    if (!exists(BACKPIC)) LOG(LV_WARN, L"Car files: no TgaJpg.bin - no picture wallpaper set in the car's Setup");
+    else LOG(exists(p) ? LV_OK : LV_WARN, exists(p) ? L"Car files: wallpaper file TgaJpg.bin copied"
+                                                  : L"Car files: TgaJpg.bin exists but could not be copied (see above)");
     STATUS(L"Looking for the car's screenshots (ScreenNap*.bmp)...");
     h = __imp_FindFirstFileW(L"\\*", &fd);               /* every volume except ROM \Windows */
     if (h != INVALID_HANDLE) {
