@@ -53,17 +53,17 @@ STATUS_OBJ, INFO_OBJ, PHONE_OBJ, PAGE_VAR = 0x5AFE70, 0x5AFCD8, 0x5AFDE8, 0x5B04
 
 # layout (screen pixels), the owner's Frame 23 / 24 design (936 x 563 scaled to 800 x 480); every value fits one ARM
 # instruction (281 does not: 280)
-TOGGLE = (340, 146, 280, 112)                # the phone picture becomes the pill: green + link (connected), red + unlink
-BIG_W, BIG_H, BIG_Y = 140, 112, 146          # connect / disconnect: tap areas over the right / left half of the pill
+TOGGLE = (340, 144, 280, 96)                 # the phone picture becomes the pill: green + link (connected), red + unlink
+BIG_W, BIG_H, BIG_Y = 140, 96, 144           # connect / disconnect: tap areas over the right / left half of the pill
 BIG_X = (480, 340)                           # connect (right half), disconnect (left half)
-SMALL_W, SMALL_H, SMALL_Y = 178, 112, 332
+SMALL_W, SMALL_H, SMALL_Y = 178, 84, 252   # above the car's volume popup (y ~342-460, seen on the unit)
 SMALL_X = (199, 391, 584)                    # prev, play/pause, next
 FONT = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'   # Inter (SIL OFL); pictures only
 GREEN, RED, TILE, TILE_SEL, TILE_PRESSED = (52, 199, 89), (255, 59, 48), 27, 74, 48
 # header: the pairing info box moved above the pill; its frame picture (#2838) becomes "BLUETOOTH" and the "|"
-INFO_BOX = (160, 30, 640, 90)                # x, y, w, h (screen); its texts and frame are drawn relative to it
+INFO_BOX = (160, 76, 640, 60)                # x, y, w, h (screen); below the car's title bar (opaque to y ~72 on the unit)
 HEAD_CX = 481 - INFO_BOX[0]                  # content centre (x 160..800 minus the margin), in the box
-TEXT_SIZE, TEXT_Y = 24, 54                   # car text size (its 32 = "Dev: BT0045" 148 px wide), top of the texts
+TEXT_SIZE, TEXT_Y = 24, 34                   # car text size (its 32 = "Dev: BT0045" 148 px wide), top of the texts
 NAME_W = 64                                  # estimated width of "BT0045" at size 24 (the car can't right-align)
 TEXT_X = (HEAD_CX - 16 - NAME_W, HEAD_CX + 15)   # name left of the bar, PIN right of it (337 is not an ARM immediate)
 TEXT_GREY = 0x8C8C8C
@@ -224,9 +224,9 @@ def draw_header():
     W, H = INFO_BOX[2], INFO_BOX[3]
     img = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    f = _font(30 * S)
+    f = _font(26 * S)
     tb = d.textbbox((0, 0), 'BLUETOOTH', font=f)
-    d.text((HEAD_CX * S - (tb[2] - tb[0]) / 2 - tb[0], 22 * S - (tb[3] - tb[1]) / 2 - tb[1]), 'BLUETOOTH', font=f,
+    d.text((HEAD_CX * S - (tb[2] - tb[0]) / 2 - tb[0], 15 * S - (tb[3] - tb[1]) / 2 - tb[1]), 'BLUETOOTH', font=f,
            fill=(255, 255, 255, 255))
     d.rectangle([HEAD_CX * S - S, (TEXT_Y + 2) * S, HEAD_CX * S + S, (TEXT_Y + 22) * S], fill=(140, 140, 140, 255))
     return img.resize((W, H), Image.LANCZOS)
@@ -347,6 +347,9 @@ def screen(connected, pressed=False):
     d = ImageDraw.Draw(s)
     d.text((12, 20), '(car: home, BT)', fill=(110, 110, 110, 255))
     d.text((700, 20), '(car: back)', fill=(110, 110, 110, 255))
+    d.line([(0, 72), (800, 72)], fill=(70, 20, 20, 255))                     # the car's title bar is opaque above this
+    d.rectangle([75, 342, 795, 460], outline=(60, 60, 60, 255))              # where the car's volume popup appears
+    d.text((80, 446), "(car's volume popup)", fill=(80, 80, 80, 255))
     for k, r in enumerate(TAB_RECTS):
         s.alpha_composite(imgs[('tab%d' % k, int(k == 4))], r[:2])
     s.alpha_composite(imgs[('header', 0)], INFO_BOX[:2])

@@ -302,6 +302,21 @@ static void logw(int lv, const WCHAR *msg) {
 }
 #define LOG(lv, ...) do { WCHAR _lb[700]; __imp_wsprintfW(_lb, __VA_ARGS__); logw(lv, _lb); } while (0)
 #define LOGERR(what) LOG(LV_ERR, L"%s failed (error %u)", what, __imp_GetLastError())
+/* The car app draws on the display's OSD layer, above every window. When it takes the foreground over us (MENU key,
+   a call, a reverse camera), our window stays topmost underneath, invisible, and keeps getting the taps meant for
+   the car screen (seen on the unit, Dec 2026). Returns 1 once when that happens, so the caller hides its window. */
+static int car_took_over(HANDLE me, int armed) {    /* armed 0: watch, but don't report (e.g. just shown) */
+    static int had;                                    /* we had the foreground at the last check */
+    HANDLE fg;
+    WCHAR c[16];
+    int was = had;
+    if (!me || !p_GetForegroundWindow || !p_GetClassNameW || !p_IsWindowVisible || !p_IsWindowVisible(me)) { had = 0; return 0; }
+    fg = p_GetForegroundWindow();
+    had = fg == me;
+    if (!armed || !was || had || !fg) return 0;        /* only the moment the foreground goes from us to the car */
+    c[0] = 0;
+    return p_GetClassNameW(fg, c, 16) && wieq(c, L"MtkGps");
+}
 
 /* ---------------- list model (what the UI shows) + report sink ---------------- */
 #define K_TEXT 0

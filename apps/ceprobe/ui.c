@@ -1114,6 +1114,9 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (!g_snap_reshown++) LOG(LV_INFO, L"Something showed CE Probe during screenshots - hidden again");
                 __imp_ShowWindow(g_hwnd, 0);
             }
+        } else if (wp == 1 && car_took_over(g_hwnd, 1)) {     /* car screen in front: get out of the way of its taps */
+            LOG(LV_INFO, L"Car screen came to the front - CE Probe hidden (NAVI, then the CE Probe tile, to come back)");
+            __imp_ShowWindow(g_hwnd, 0);
         } else if (wp == 1) {                               /* UI refresh */
             SYSTEMTIME st;
             __imp_GetLocalTime(&st);

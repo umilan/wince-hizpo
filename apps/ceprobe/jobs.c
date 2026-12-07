@@ -600,6 +600,16 @@ static void job_switchmod(int to_mod) {                 /* 1: run the copy, 0: b
     if (pi.hThread) __imp_CloseHandle(pi.hThread);
     g_mod_running = to_mod;
     LOG(LV_OK, L"BT mod: started %s", exe);
+    /* The car UI is drawn on the display's OSD layer, above every window: CE Probe's topmost window would stay
+       invisible under it and keep taking every tap (seen on the unit, Dec 7). Hide it and hand the car app the
+       foreground; NAVI + the CE Probe tile bring CE Probe back. */
+    if (g_hwnd) __imp_ShowWindow(g_hwnd, 0);
+    for (i = 0; i < 20; i++) {
+        HANDLE w = __imp_FindWindowW(L"MtkGps", NULL);
+        if (w) { __imp_SetForegroundWindow(w); break; }
+        __imp_Sleep(250);
+    }
+    LOG(LV_INFO, L"BT mod: CE Probe hidden - NAVI, then the CE Probe tile, to come back");
     /* Two car apps fight over the screen and the touch panel (the car app reads the touch chip itself): screens
        flash between them and taps get lost. If something starts the ROM car app again in the next 90 s, stop ours. */
     for (i = 0; i < 90 && !g_cancel; i++) {

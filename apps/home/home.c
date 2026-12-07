@@ -812,7 +812,9 @@ static void on_paint(HANDLE hwnd) {
 /* ---------------- showing / hiding ---------------- */
 static DWORD g_hidden_at, g_away_until;                 /* when we hid; ignore NAVI re-launches until (programs) */
 static int g_away_for_car;
+static DWORD g_shown_at;                               /* when Home was last shown */
 static void show_again(void) {
+    g_shown_at = __imp_GetTickCount();
     __imp_ShowWindow(g_hwnd, 5);
     if (p_SetWindowPos) p_SetWindowPos(g_hwnd, (HANDLE)-1, 0, 0, 0, 0, 0x43 /* NOMOVE|NOSIZE|SHOWWINDOW */);
     __imp_SetForegroundWindow(g_hwnd);
@@ -1067,6 +1069,11 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case 0x0113:                                           /* WM_TIMER */
+        if (wp == 1 && car_took_over(g_hwnd, __imp_GetTickCount() - g_shown_at > 4000)) {   /* not right after showing: the car app grabs the front then */           /* car screen in front: get out of the way of its taps */
+            LOG(LV_INFO, L"Car screen came to the front - Home hidden");
+            hide(1, 0);
+            return 0;
+        }
         if (wp == 1) {
             DWORD now = __imp_GetTickCount();
             static DWORD last_min = 99;
@@ -1161,6 +1168,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     g_hwnd = __imp_CreateWindowExW(0x8 /*TOPMOST*/, L"CarHomeWnd", L"Home", 0x90000000u /*POPUP|VISIBLE*/,
                                    0, 0, g_sw, g_sh, NULL, NULL, inst, NULL);
     if (!g_hwnd) { LOGERR(L"CreateWindow"); return 1; }
+    g_shown_at = __imp_GetTickCount();
     __imp_ShowWindow(g_hwnd, 5);
     __imp_UpdateWindow(g_hwnd);
     __imp_SetForegroundWindow(g_hwnd);
