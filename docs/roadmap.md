@@ -11,7 +11,7 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   `TgaOsd.bin` that CE Probe starts instead of the ROM car app until the next power-off. Not interested in
   wallpapers or networking (3G stick / Wi-Fi dongle pages exist in Setup; no adapter driver seen; dropped).
 - Works on the unit: the patched copy starts (one car app), header / tabs / media pills draw, prev / play / next
-  work with pressed pictures. Being tested: pill state + taps, see the next run below.
+  work with pressed pictures. Dec 8: media works after the switch, but the copy misses the "phone connected" message (red pill, "Not connected"); next run tests a reconnect.
 - Unit facts learned the hard way (device.md): the car UI is on an OSD layer above all windows, so our topmost
   windows must step aside when the car takes the foreground; the car watches the `GOCE.exe` it starts for NAVI;
   its title bar is opaque down to y ≈ 72; its volume popup covers y ≈ 342–460.
@@ -64,9 +64,11 @@ its interfaces.
 1. ~~Car settings / files run~~ done Dec 7: Factory Settings PIN 5839, wallpaper from SD works (owner doesn't
    want one), car files copied, two full sets of Bluetooth memory snapshots (8 each) on the 2 GB card.
 1. **Now (owner's priority): the original car BT screen restyled** (`tools/btmod.py`, device.md §12 "One BT page
-   mod"). Next car run = Guide (sd-card-guide §4b): test list A–E (pill after reconnect, pill taps, media after
-   radio round trip, Home after NAVI, name / PIN). Open: pill state after Switch, name / PIN texts not drawn, the
-   design's BACK tile, the car's title bar (home / "BT" / back) still on top.
+   mod"). Next car run = Guide (sd-card-guide §4b): phone Bluetooth off / on after the
+   switch (does the pill turn green, do its halves work), Home after NAVI, CALL key. If the reconnect fixes it: restart
+   `BtServer.exe` after the switch (owner's OK needed). Open: name / PIN texts not drawn, the design's BACK tile, the
+   car's title bar (home / "BT" / back) still on top. Owner wants a quicker way into BT (no BT key): Home tile or
+   "NAVI opens BT" option, not decided.
 2. ~~Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.~~ **Home v0.1** (`apps/home`), waiting for its first device run.
 3. Mic level meter, SD music player, two-pane file manager.
 4. Button mapping (if keys reach us), then network: BT tethering → updater, browser.

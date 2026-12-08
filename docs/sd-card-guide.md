@@ -101,26 +101,26 @@ let someone call you. It only reads; the files (`CEProbe\btmap\`) contain phone 
 Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
 *Processes → Export app*, registry or config export alone) is for repeating one part later.
 
-## 4b. Next run: test the new BT page (Guide, 5 steps, ≈ 15 minutes)
+## 4b. Next run: does a reconnect fix the new BT page? (Guide, 4 steps, ≈ 10 minutes)
 
-Open CE Probe (NAVI, then Home's **CE Probe** tile); it opens on the Guide. To get back to CE Probe from a car
-screen: **NAVI**, then the **CE Probe** tile (it comes back on the same step). A phone video of each test is best.
+Last run (Dec 8): the new BT page draws and prev / play / next control the music, but after the switch the car app
+didn't know the phone was connected (red pill, title only "BT", pill taps said "Not connected"). This run checks
+whether reconnecting the phone fixes that. Open CE Probe (NAVI, then Home's **CE Probe** tile); it opens on the Guide.
+To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile. A phone video is best.
 
-1. **Before you start**: engine running, phone connected to the car over Bluetooth. Tap **Next**.
-2. **Look at the original BT page** (still the original car app): MENU key → **BT** → **PAIRING** tab.
-   Photograph it: are "Dev: …" and "PIN: …" shown? Back to CE Probe (NAVI, CE Probe tile), **Next**.
-3. **Read the test list** and photograph it; you do it after the switch:
-   - **A.** MENU → BT. Pill colour? (green = connected). Then on the phone: Bluetooth off, wait 5 s, on.
-   - **B.** Pill colour now? Are the name and PIN shown under BLUETOOTH?
-   - **C.** Tap the pill's **left** half (should disconnect), then its **right** half (should connect).
-   - **D.** Prev / play / next. Then MENU → radio → MENU → BT, and try them again.
-   - **E.** NAVI: does Home work? Then MENU → BT: do the buttons still work?
-4. **Start the new BT page**: **Make copy** if it asks (1–2 minutes; nothing in `\Windows` changes), then
-   **Switch** and **Tap again** within 5 s. The car screen restarts and CE Probe hides by itself. Wait 10 s,
-   then do the test list A–E. Afterwards NAVI → CE Probe tile → **Next**. CE Probe watches for 90 s that only
-   one car app runs and stops the copy if a second one appears.
+1. **Before you start**: phone connected to the car, music playing over Bluetooth. Press the car's **CALL** key
+   (BAND / CALL) once: does the BT page open? Back with NAVI: does Home stay on screen? CE Probe tile, **Next**.
+2. **Read the test list** and photograph it; you do it after the switch:
+   - **A.** Pill red, title only "BT"? Do the music buttons work?
+   - **B.** On the phone: Bluetooth **off**, wait 5 s, **on**. Wait until the car reconnects.
+   - **C.** Now: is the pill green? Does the title say "Connected"? Are name and PIN shown under BLUETOOTH?
+   - **D.** Tap the pill's **left** half (should disconnect), then its **right** half (should connect).
+   - **E.** NAVI: does Home stay on screen (count 10 s)? Then MENU → BT again.
+3. **Start the new BT page**: **Make copy** if it asks, then **Switch** and **Tap again** within 5 s. The car screen
+   restarts (the Windows CE desktop flashes for a second: normal) and CE Probe hides by itself. Wait 10 s, MENU → BT,
+   do A–E. Afterwards NAVI → CE Probe tile → **Next**.
    **Way back:** ignition off and on: the original car app starts as always.
-5. **Finish**: **Exit**, ignition off. Bring the SD card to the computer with the videos and your answers to A–E.
+4. **Finish**: **Exit**, ignition off. Bring the SD card to the computer with the video and what the CALL key did.
 
 ## 5. Bring the results back
 

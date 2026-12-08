@@ -1070,10 +1070,27 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case 0x0113:                                           /* WM_TIMER */
-        if (wp == 1 && car_took_over(g_hwnd, 1)) {           /* car screen in front: get out of the way of its taps */
-            LOG(LV_INFO, L"Car screen came to the front - Home hidden");
-            hide(1, 0);
-            return 0;
+        if (wp == 1) {
+            /* Right after NAVI the car brings its own (navi host) screen to the front once, while the copy it started
+               is still running; hiding then lost Home 2 s after NAVI (unit, Dec 8 2026). For the first 4 s after
+               showing, take the front back instead; later a car screen in front (MENU key, call, camera) means the
+               user went to the car: hide, so its taps reach it. */
+            DWORD now = __imp_GetTickCount();
+            int grace = now - g_shown_at < 4000;
+            if (car_took_over(g_hwnd, !grace)) {             /* car screen in front: get out of the way of its taps */
+                LOG(LV_INFO, L"Car screen came to the front - Home hidden");
+                hide(1, 0);
+                return 0;
+            }
+            if (grace && p_GetForegroundWindow && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) {
+                HANDLE fg = p_GetForegroundWindow();
+                if (fg && fg != g_hwnd) {
+                    static DWORD last_log;
+                    if (now - last_log > 4000) { last_log = now; LOG(LV_INFO, L"Car screen came to the front right after NAVI - taking it back"); }
+                    if (p_SetWindowPos) p_SetWindowPos(g_hwnd, (HANDLE)-1, 0, 0, 0, 0, 0x43);
+                    __imp_SetForegroundWindow(g_hwnd);
+                }
+            }
         }
         if (wp == 1) {
             DWORD now = __imp_GetTickCount();

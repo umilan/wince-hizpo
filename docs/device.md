@@ -289,6 +289,17 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
 - NAVI and a running Home: the car starts `GOCE.exe` and apparently watches that process; our second copy ended at
   once (it only wakes the running Home), the car then took the screen back ~2 s later and Home, still on top
   underneath, caught the car's taps. The second copy now stays alive while Home is visible.
+- Third unit run (Dec 8, 09:39): same picture. The original page (photo before the switch) shows "Connected" in the title
+  bar and "Dev: BT2943 / PIN: 0000" in the info box. After the switch the copy's title shows only "BT", the pill is
+  red and both pill halves answer the car's own "Not connected" message, while prev / play / next **do** control
+  the phone's music (the owner heard it). So `BtServer.exe` (never restarted) still has the link, and only the car
+  app's own connected flag (`0x1283c(0x32d508)`) is unset: the copy missed the connect message. Fix candidates:
+  reconnect the phone after the switch (next run tests it), or restart `BtServer.exe` after the switch (needs the
+  owner's OK), or read the state from `BT_MAP` (§13). Name / PIN still not drawn (only the grey bar). After NAVI
+  (09:47:29) Home was shown, the car's `MtkGps` came to the front at :31 while the NAVI copy was still alive, Home
+  hid: Home now takes the front back during the first 4 s after it is shown. The panel has no BT key (owner);
+  whether CALL opens BT is asked in the next run. The Windows CE desktop shows for ~1 s during the switch (between
+  the original app ending and the copy drawing): expected.
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
   is not found yet.
 
