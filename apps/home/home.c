@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.5"
+#define VERSION L"v0.6"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -146,11 +146,12 @@ static void scan_apps(void) {
 }
 
 /* ---------------- pages, buttons ---------------- */
-enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC };
+enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT };
 enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
        A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW,
-       A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR };
+       A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR,
+       A_BT, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_HOME, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
@@ -267,6 +268,11 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         rrect(dc, cx - 33, cy - 21, cx + 33, cy + 19, bg, 6);
         for (i = 0; i < 22; i++) fill(dc, cx - 9 + i, cy - 12 + i / 2, cx - 8 + i, cy + 10 - i / 2, ic);
         fill(dc, cx - 14, cy + 30, cx + 15, cy + 36, ic);
+        break;
+    case A_BT:                                             /* phone with a screen */
+        rrect(dc, cx - 22, cy - 38, cx + 22, cy + 38, ic, 12);
+        rrect(dc, cx - 16, cy - 28, cx + 16, cy + 22, bg, 4);
+        disc(dc, cx, cy + 30, 4, bg);
         break;
     case A_CAR:
         rrect(dc, cx - 40, cy - 6, cx + 40, cy + 18, ic, 12);
@@ -511,8 +517,8 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     if (LINES) grid_cell(dc, l, t, r, b);
     if (!LINES || pressed) box(dc, l, t, r, b, bg, 22);
     icon(dc, id, (l + r) / 2, t + (b - t - 66) / 2, ic, bg);
-    text(dc, label, l + 6, b - 72, r - 6, b - 40, f_bold, pressed ? T->on_accent : T->text, DT_C);
-    if (sub && sub[0]) text(dc, sub, l + 6, b - 42, r - 6, b - 14, f_small, pressed ? T->on_accent : T->dim, DT_C);
+    text(dc, label, l + 2, b - 72, r - 2, b - 40, f_bold, pressed ? T->on_accent : T->text, DT_C);
+    if (sub && sub[0]) text(dc, sub, l + 2, b - 42, r - 2, b - 14, f_small, pressed ? T->on_accent : T->dim, DT_C);
 }
 static void paint_home(HANDLE dc) {
     WCHAR s1[40], s2[40], s3[40], t[40], d[60];
@@ -531,15 +537,21 @@ static void paint_home(HANDLE dc) {
     if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
     else if (g_tm_run) { fmt_ms(s1, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", s1); }
     else if (g_sw_run || g_sw_acc) { fmt_ms(s1, sw_ms(), 0); __imp_wsprintfW(s3, L"stopwatch %s", s1); }
-    else wcpy(s3, L"stopwatch, timer", 40);
+    else wcpy(s3, L"timer, stopwatch", 40);
     if (!g_scanned) wcpy(s1, L"looking...", 40);
     else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
     else wcpy(s1, L"not on SD card", 40);
-    if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"SD, BT, radio", 48);
-    tile(dc, g, top, g + w4, top + h, A_NAV, L"Navigation", s1);
-    tile(dc, g + (w4 + g), top, g + (w4 + g) + w4, top + h, A_MUSIC, L"Music", s4);
-    tile(dc, g + 2 * (w4 + g), top, g + 2 * (w4 + g) + w4, top + h, A_VIDEO, L"Video in", L"camera / AV-in");
-    tile(dc, g + 3 * (w4 + g), top, g_sw - g, top + h, A_CLOCKS, L"Clock", s3);
+    if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"SD card, radio", 48);
+    {
+        int w5 = (g_sw - 2 * g - 4 * g) / 5, k;
+        static const int ids[5] = { A_NAV, A_MUSIC, A_BT, A_VIDEO, A_CLOCKS };
+        for (k = 0; k < 5; k++) {
+            int l = g + k * (w5 + g), r = k == 4 ? g_sw - g : l + w5;
+            const WCHAR *lab = k == 0 ? L"Navigation" : k == 1 ? L"Music" : k == 2 ? L"Phone" : k == 3 ? L"Video in" : L"Clock";
+            const WCHAR *sub = k == 0 ? s1 : k == 1 ? s4 : k == 2 ? L"Bluetooth" : k == 3 ? L"camera / AV-in" : s3;
+            tile(dc, l, top, r, top + h, ids[k], lab, sub);
+        }
+    }
     i = top + h + g;
     tile(dc, g, i, g + w4, fy - 10, A_APPS, L"Apps", g_scanned ? s2 : L"");
     tile(dc, g + (w4 + g), i, g + (w4 + g) + w4, fy - 10, A_SETTINGS, L"Settings", T->name);
@@ -782,6 +794,7 @@ static void paint_video(HANDLE dc) {
     bar(dc, 2, L2, I2, 1);
 }
 static void vol_strip(HANDLE dc);
+static void paint_bt(HANDLE dc);
 static void paint(HANDLE dc) {
     g_nbtn = 0;
     __imp_SelectObject(dc, __imp_GetStockObject(8));    /* NULL_PEN: shapes without outlines */
@@ -792,6 +805,7 @@ static void paint(HANDLE dc) {
     case PG_SETTINGS: paint_settings(dc); break;
     case PG_VIDEO: paint_video(dc); break;
     case PG_MUSIC: paint_music(dc); break;
+    case PG_BT: paint_bt(dc); break;
     default: paint_home(dc); break;
     }
     if (g_page == PG_APPS) banner(dc, bar_y() - 56);
@@ -938,7 +952,7 @@ static void video_tick(DWORD now) {                    /* 100 ms timer */
 #define CAR_CHECK 0x1D920u                                  /* ldr r5, =0x31CD770 in the key handler */
 static HANDLE g_carproc;
 static DWORD g_carpid, g_vsent, g_vwant_t;
-static int g_vlev = -1, g_vmax, g_vmute, g_vok, g_vwant = -1, g_vdrag;
+static int g_vlev = -1, g_vmax, g_vmute, g_vok, g_vwant = -1, g_vdrag, g_carknown;
 static int car_read(DWORD at, void *out, DWORD n) {
     DWORD got = 0;
     return g_carproc && p_ReadProcessMemory && p_ReadProcessMemory(g_carproc, (const void *)at, out, n, &got) && got == n;
@@ -949,11 +963,12 @@ static void car_open(void) {                           /* find the car app, (re)
     if (w && p_GetWindowThreadProcessId) p_GetWindowThreadProcessId(w, &pid);
     if (pid == g_carpid && g_carproc) return;
     if (g_carproc) __imp_CloseHandle(g_carproc);
-    g_carproc = NULL; g_carpid = pid; g_vok = 0; g_vwant = -1;
+    g_carproc = NULL; g_carpid = pid; g_vok = 0; g_vwant = -1; g_carknown = 0;
     if (!pid || !p_OpenProcess) return;
     g_carproc = p_OpenProcess(0x1F0FFF, 0, pid);
     if (!g_carproc) { LOGERR(L"Car volume: opening the car app"); return; }
-    g_vok = car_read(CAR_CHECK, &lit, 4) && lit == CAR_KEYS && p_WriteProcessMemory;
+    g_carknown = car_read(CAR_CHECK, &lit, 4) && lit == CAR_KEYS;
+    g_vok = g_carknown && p_WriteProcessMemory;
     LOG(LV_INFO, L"Car volume: car app %x found, volume keys %s", pid, g_vok ? L"on" : L"off (not the known car app: level read only)");
 }
 static int car_vol_read(void) {                         /* 1 when what is shown changed */
@@ -1007,6 +1022,288 @@ static void vol_strip(HANDLE dc) {
     text(dc, t, vs_r() + 16, y0, g_sw - 100, g_sh, f_bold, g_vlev >= 0 ? T->text : T->dim, DT_C);
 }
 
+/* ---------------- Bluetooth page ----------------
+   Everything the car app knows about the phone, read with ReadProcessMemory from its object at 0x32D508 (in its
+   .data, the same in every run; only once the key-handler check above says it is the known car app). Worked out
+   from MTK_v1.exe and BtServer.exe (Dec 9 2026, docs/device.md 13):
+     +0xB5A98  state block: +1 state (7 connected, above 7 in a call)
+     +0xB5B50  phone: +0x48 its name;  +0xB5BD8  this unit: +0x48 name, +0x88 PIN
+     +0xB61A4  play info: +4 length ms, +8 position ms, +0xC status (1 playing, 2 paused)
+     +0xB61B4  ID3: title / artist / album, WCHAR[128] each at +0x10 / +0x110 / +0x210
+     +0x0      phonebook (BtServer's PBAP download): +4 count, up to 3000 records of 0xF8 from +0x58,
+               name at +0x58, number at +0xA8 (WCHAR[40] each)
+     +0xB65D4  call-list counts (3), lists at +0xB65EC: 30 records of 0x80 each, newest first,
+               number at +0, "yyyy/mm/dd hh:mm" at +0x50; list 0 / 1 incoming (0 = still ringing at the end:
+               missed [likely]), 2 dialled. The car app keeps them itself (bt.bin).
+   Commands go to BtServer like the car app's own (0x125DC): a 60-byte slot at BT_MAP +0x2C {size 60, cmd, tick,
+   WCHAR params[24]} written under the map's mutex, only when BtServer took the last one (size back to 0).
+   Home opens the map and the mutex only if they already exist (BtServer quits when it finds its mutex). Names and
+   numbers are shown, never logged. */
+#define CAR_OBJ   0x32D508u
+#define BT_NAME   L"BT_MAP_2EB00746-AE23-431b-A241-B6BA8151BD38"
+#define PB_MAX    3000
+#define PB_REC    0xF8
+#define CL_REC    0x80
+enum { BT_MUSIC, BT_CALLS, BT_CONTACTS, BT_PHONE };
+static int g_btab, g_clist, g_bscroll, g_bst = -1, g_npb, g_ncall[3], g_dial_i = -1;
+static DWORD g_blen, g_bpos, g_bplay, g_bread_t, g_binfo_t, g_dial_t;
+static DWORD g_id3w[0x410 / 4], g_phonew[0x88 / 4], g_localw[0xC0 / 4];
+static DWORD g_pbw[PB_MAX * PB_REC / 4], g_clw[3 * 30 * CL_REC / 4];
+static HANDLE g_btmap, g_btmtx;
+static BYTE *g_btview;
+#define ID3_STR(o) ((WCHAR *)((BYTE *)g_id3w + (o)))
+static WCHAR *pb_name(int i) { return (WCHAR *)((BYTE *)g_pbw + i * PB_REC + 0x58); }
+static WCHAR *pb_num(int i) { return (WCHAR *)((BYTE *)g_pbw + i * PB_REC + 0xA8); }
+static WCHAR *cl_num(int l, int i) { return (WCHAR *)((BYTE *)g_clw + (l * 30 + i) * CL_REC); }
+static WCHAR *cl_time(int l, int i) { return (WCHAR *)((BYTE *)g_clw + (l * 30 + i) * CL_REC + 0x50); }
+static void wterm(WCHAR *s, int n) { s[n - 1] = 0; }
+static int bt_connected(void) { return g_bst >= 7; }
+static void bt_read(DWORD now, int all) {           /* state + song often, the rest every 2 s (or now) */
+    DWORD st = 0, pl[4], n = 0, cn[3];
+    int i;
+    car_open();
+    if (!g_carknown) { g_bst = -1; return; }
+    if (!car_read(CAR_OBJ + 0xB5A98, &st, 4)) { g_bst = -1; return; }
+    g_bst = (int)((st >> 8) & 0xFF);
+    if (car_read(CAR_OBJ + 0xB61A4, pl, 16)) { g_blen = pl[1]; g_bpos = pl[2]; g_bplay = pl[3]; }
+    if (car_read(CAR_OBJ + 0xB61B4, g_id3w, sizeof g_id3w)) { wterm(ID3_STR(0x10), 128); wterm(ID3_STR(0x110), 128); wterm(ID3_STR(0x210), 128); }
+    if (!all && now - g_binfo_t < 2000) return;
+    g_binfo_t = now;
+    if (car_read(CAR_OBJ + 0xB5B50, g_phonew, sizeof g_phonew)) wterm((WCHAR *)((BYTE *)g_phonew + 0x48), 32);
+    if (car_read(CAR_OBJ + 0xB5BD8, g_localw, sizeof g_localw)) { wterm((WCHAR *)((BYTE *)g_localw + 0x48), 32); wterm((WCHAR *)((BYTE *)g_localw + 0x88), 28); }
+    if (car_read(CAR_OBJ + 4, &n, 4) && n <= PB_MAX && ((int)n != g_npb || all)) {
+        if (!n || car_read(CAR_OBJ + 0x58, g_pbw, n * PB_REC)) {
+            g_npb = (int)n;
+            for (i = 0; i < g_npb; i++) { wterm(pb_name(i), 40); wterm(pb_num(i), 40); }
+            LOG(LV_INFO, L"Bluetooth: %d contacts", g_npb);
+        }
+    }
+    if (car_read(CAR_OBJ + 0xB65D4, cn, 12) && car_read(CAR_OBJ + 0xB65EC, g_clw, sizeof g_clw))
+        for (i = 0; i < 3; i++) {
+            int k;
+            g_ncall[i] = cn[i] <= 30 ? (int)cn[i] : 0;
+            for (k = 0; k < 30; k++) { wterm(cl_num(i, k), 40); wterm(cl_time(i, k), 24); }
+        }
+}
+static int digits_tail(const WCHAR *s, WCHAR *o) {     /* last 9 digits of a number, for matching */
+    WCHAR d[48];
+    int n = 0, k;
+    for (; *s && n < 47; s++) if (*s >= '0' && *s <= '9') d[n++] = *s;
+    d[n] = 0;
+    k = n > 9 ? n - 9 : 0;
+    wcpy(o, d + k, 10);
+    return n - k;
+}
+static const WCHAR *pb_lookup(const WCHAR *num) {      /* contact name for a number, or NULL */
+    WCHAR a[12], b[12];
+    int i, n = digits_tail(num, a);
+    if (n < 6) return NULL;
+    for (i = 0; i < g_npb; i++) if (digits_tail(pb_num(i), b) == n && !wicmp(a, b) && pb_name(i)[0]) return pb_name(i);
+    return NULL;
+}
+static int bt_open_map(void) {                         /* the car app's BT_MAP and its mutex, never created by us */
+    WCHAR m[80];
+    if (g_btview && g_btmtx) return 1;
+    if (!p_CreateFileMappingW || !p_MapViewOfFile || !p_CreateMutexW || !p_WaitForSingleObject || !p_ReleaseMutex) return 0;
+    if (!g_btmap) {
+        g_btmap = p_CreateFileMappingW((HANDLE)-1, NULL, 4, 0, 0xB66B0, BT_NAME);
+        if (g_btmap && __imp_GetLastError() != 183) { __imp_CloseHandle(g_btmap); g_btmap = NULL; }   /* we made it: not ours */
+        if (!g_btmap) return 0;
+        g_btview = (BYTE *)p_MapViewOfFile(g_btmap, 2, 0, 0, 0xB66B0);
+        if (!g_btview) { __imp_CloseHandle(g_btmap); g_btmap = NULL; return 0; }
+    }
+    if (!g_btmtx) {
+        wcpy(m, BT_NAME, 80);
+        wcpy(m + wlen(m), L"_Mutex", 10);
+        g_btmtx = p_CreateMutexW(NULL, 0, m);
+        if (g_btmtx && __imp_GetLastError() != 183) { __imp_CloseHandle(g_btmtx); g_btmtx = NULL; }
+        if (!g_btmtx) return 0;
+    }
+    return 1;
+}
+static int bt_cmd(DWORD cmd, const WCHAR *param) {
+    DWORD *slot;
+    int ok = 0, i;
+    if (!g_carknown || !bt_open_map()) { say(L"Bluetooth: the car's Bluetooth service is not running."); return 0; }
+    slot = (DWORD *)(g_btview + 0x2C);
+    if (p_WaitForSingleObject(g_btmtx, 300) != 0) { say(L"Bluetooth: busy, try again."); return 0; }
+    if (!slot[0]) {
+        for (i = 1; i < 15; i++) slot[i] = 0;
+        slot[1] = cmd;
+        slot[2] = __imp_GetTickCount();
+        if (param) wcpy((WCHAR *)(slot + 3), param, 24);
+        slot[0] = 60;
+        ok = 1;
+    }
+    p_ReleaseMutex(g_btmtx);
+    if (ok) LOG(LV_INFO, L"Bluetooth: command %u", cmd);
+    else say(L"Bluetooth: the last command is still pending, try again.");
+    return ok;
+}
+#define BT_ROW 54
+static int bt_top(void) { return g_btab == BT_CALLS ? HDR_H + 64 : HDR_H + 8; }
+static int bt_rows(void) { return (bar_y() - 8 - bt_top()) / BT_ROW; }
+static int bt_count(void) { return g_btab == BT_CALLS ? g_ncall[g_clist] : g_btab == BT_CONTACTS ? g_npb : 0; }
+static void link_icon(HANDLE dc, int cx, int cy, int on) {   /* two chain links; red and struck through when off */
+    HANDLE c = __imp_CreateSolidBrush(on ? RGBc(40, 220, 80) : RGBc(140, 30, 30));
+    rrect(dc, cx - 30, cy - 11, cx - 2, cy + 11, c, 22); rrect(dc, cx - 25, cy - 6, cx - 7, cy + 6, b_panel, 12);
+    rrect(dc, cx + 2, cy - 11, cx + 30, cy + 11, c, 22); rrect(dc, cx + 7, cy - 6, cx + 25, cy + 6, b_panel, 12);
+    if (on) fill(dc, cx - 14, cy - 3, cx + 15, cy + 3, c);
+    else for (int i = 0; i < 40; i++) fill(dc, cx - 20 + i, cy - 20 + i, cx - 16 + i, cy - 16 + i, c);
+    __imp_DeleteObject(c);
+}
+static void media_tile(HANDLE dc, int l, int t, int r, int b, int id) {
+    int pressed = g_press >= 0 && g_btn[g_press].id == id, cx = (l + r) / 2, cy = (t + b) / 2;
+    HANDLE ic = pressed ? b_on : b_text;
+    add_btn(l, t, r, b, id, 0);
+    if (LINES) grid_cell(dc, l, t, r, b);
+    if (!LINES || pressed) box(dc, l, t, r, b, pressed ? b_accent : b_tile, 18);
+    if (id == A_BPLAY) {
+        if (g_bplay == 1) { fill(dc, cx - 14, cy - 20, cx - 4, cy + 21, ic); fill(dc, cx + 5, cy - 20, cx + 15, cy + 21, ic); }
+        else tri_right(dc, cx - 12, cy, 32, 21, ic);
+    } else if (id == A_BNEXT) { tri_right(dc, cx - 16, cy, 24, 17, ic); fill(dc, cx + 9, cy - 17, cx + 16, cy + 18, ic); }
+    else { tri_left(dc, cx + 16, cy, 24, 17, ic); fill(dc, cx - 16, cy - 17, cx - 9, cy + 18, ic); }
+}
+static void bt_header(HANDLE dc) {
+    WCHAR t[40], u[90];
+    const WCHAR *ph = (const WCHAR *)((BYTE *)g_phonew + 0x48), *ln = (const WCHAR *)((BYTE *)g_localw + 0x48), *pin = (const WCHAR *)((BYTE *)g_localw + 0x88);
+    fill(dc, 0, 0, g_sw, HDR_H, b_panel);
+    fill(dc, 0, HDR_H - 2, g_sw, HDR_H, b_tile);
+    link_icon(dc, 56, HDR_H / 2, bt_connected());
+    if (g_banner[0] && (int)(__imp_GetTickCount() - g_banner_until) < 0) {   /* messages go here: nothing to tap up here */
+        text(dc, g_banner, 104, 0, g_sw - 24, HDR_H, f_text, T->text, DT_ONE);
+        return;
+    }
+    text(dc, !g_carknown ? L"Bluetooth: car app not found" : bt_connected() ? (ph[0] ? ph : L"Phone connected") : L"No phone connected",
+         104, 0, 470, HDR_H, f_title, bt_connected() ? T->text : T->dim, DT_ONE);
+    u[0] = 0;
+    if (ln[0]) { wcpy(u, ln, 40); if (pin[0]) { wcpy(u + wlen(u), L"   PIN ", 10); wcpy(u + wlen(u), pin, 20); } }
+    text(dc, u, 470, 0, 680, HDR_H, f_small, T->dim, DT_R);
+    clock_text(t);
+    text(dc, t, 680, 0, g_sw - 24, HDR_H, f_title, T->text, DT_R);
+}
+static void bt_music(HANDLE dc) {
+    WCHAR t[80], a[24], b[24];
+    const WCHAR *ti = ID3_STR(0x10), *ar = ID3_STR(0x110), *al = ID3_STR(0x210);
+    int y = HDR_H + 12, w = (g_sw - 24 - 2 * 16) / 3, ty = bar_y() - 8 - 110, i;
+    if (!bt_connected()) {
+        text(dc, L"No phone connected", 24, y + 20, g_sw - 24, y + 80, f_clock, T->dim, DT_C);
+        text(dc, L"Connect the phone in the Phone tab, or from the phone itself.", 24, y + 90, g_sw - 24, y + 120, f_text, T->dim, DT_C);
+        return;
+    }
+    text(dc, ti[0] ? ti : L"Bluetooth music", 24, y, g_sw - 24, y + 60, f_clock, T->text, DT_C);
+    text(dc, ar[0] ? ar : L"", 24, y + 60, g_sw - 24, y + 96, f_title, T->text, DT_C);
+    t[0] = 0;
+    if (al[0]) { wcpy(t, al, 50); wcpy(t + wlen(t), L"   ", 4); }
+    if (g_blen && g_blen < 36000000u) { fmt_secs(a, g_bpos / 1000); fmt_secs(b, g_blen / 1000); __imp_wsprintfW(t + wlen(t), L"%s / %s", a, b); }
+    text(dc, t, 24, y + 96, g_sw - 24, y + 122, f_small, T->dim, DT_C);
+    if (g_blen && g_blen < 36000000u) {
+        int x = 24 + (int)((DWORD)(g_sw - 48) * (g_bpos > g_blen ? g_blen : g_bpos) / g_blen);
+        box(dc, 24, y + 128, g_sw - 24, y + 134, LINES ? b_grid : b_tile2, 6);
+        box(dc, 24, y + 128, x, y + 134, b_dim, 6);
+    }
+    for (i = 0; i < 3; i++) media_tile(dc, 12 + i * (w + 16), ty, 12 + i * (w + 16) + w, ty + 102, i == 0 ? A_BPREV : i == 1 ? A_BPLAY : A_BNEXT);
+}
+static void bt_list(HANDLE dc) {
+    static const WCHAR *const cl[3] = { L"Missed", L"Received", L"Dialled" };
+    WCHAR t[80];
+    int top = bt_top(), rows = bt_rows(), n = bt_count(), i;
+    if (g_btab == BT_CALLS) {
+        int w = (g_sw - 24 - 2 * 12) / 3;
+        for (i = 0; i < 3; i++) {
+            __imp_wsprintfW(t, L"%s (%d)", cl[i], g_ncall[i]);
+            button(dc, 12 + i * (w + 12), HDR_H + 8, 12 + i * (w + 12) + w, HDR_H + 56, t, A_BCLIST, i, i == g_clist);
+        }
+    }
+    if (!n) {
+        text(dc, g_btab == BT_CALLS ? L"No calls in this list yet (the car keeps calls made while the phone is connected)." :
+                 !bt_connected() ? L"Connect the phone to see its contacts." : L"No contacts from the phone yet.",
+             24, top, g_sw - 24, top + 40, f_text, T->dim, DT_ONE);
+        if (g_btab == BT_CONTACTS && bt_connected())
+            button(dc, 24, top + 56, 440, top + 116, L"Download contacts from the phone", A_BPBSYNC, 0, 1);
+        return;
+    }
+    if (g_bscroll > n - 1) g_bscroll = n > rows ? n - rows : 0;
+    for (i = 0; i < rows && g_bscroll + i < n; i++) {
+        int k = g_bscroll + i, y = top + i * BT_ROW, armed = g_dial_i == k && __imp_GetTickCount() - g_dial_t < 4000;
+        int pressed = (g_press >= 0 && g_btn[g_press].id == A_BROW && g_btn[g_press].arg == k) || armed;
+        const WCHAR *name, *num, *when = L"";
+        if (g_btab == BT_CALLS) { num = cl_num(g_clist, k); name = pb_lookup(num); when = cl_time(g_clist, k); }
+        else { num = pb_num(k); name = pb_name(k); }
+        add_btn(12, y, g_sw - 12, y + BT_ROW - 6, A_BROW, k);
+        if (LINES) grid_cell(dc, 12, y, g_sw - 12, y + BT_ROW - 6);
+        if (!LINES || pressed) box(dc, 12, y, g_sw - 12, y + BT_ROW - 6, pressed ? b_accent : b_tile, 12);
+        text(dc, name && name[0] ? name : num[0] ? num : L"Unknown number", 28, y, 430, y + BT_ROW - 6, f_bold, pressed ? T->on_accent : T->text, DT_ONE);
+        if (armed) wcpy(t, L"tap again to call", 40);
+        else if (g_btab == BT_CALLS) wcpy(t, when, 40);
+        else wcpy(t, name && name[0] ? num : L"", 40);
+        if (g_btab == BT_CALLS && !armed && name && name[0]) { wcpy(t, num, 40); wcpy(t + wlen(t), L"   ", 4); wcpy(t + wlen(t), when, 24); }
+        text(dc, t, 430, y, g_sw - 28, y + BT_ROW - 6, f_small, pressed ? T->on_accent : T->dim, DT_R);
+    }
+    if (n > rows) { __imp_wsprintfW(t, L"%d-%d of %d", g_bscroll + 1, g_bscroll + i, n); text(dc, t, 480, bar_y() - 34, g_sw - 24, bar_y() - 8, f_small, T->dim, DT_R); }
+}
+static void bt_phone(HANDLE dc) {
+    const WCHAR *ph = (const WCHAR *)((BYTE *)g_phonew + 0x48), *ln = (const WCHAR *)((BYTE *)g_localw + 0x48), *pin = (const WCHAR *)((BYTE *)g_localw + 0x88);
+    WCHAR t[60];
+    int y = HDR_H + 16;
+    text(dc, L"Phone", 24, y, 220, y + 34, f_text, T->dim, DT_ONE);
+    text(dc, ph[0] ? ph : L"-", 220, y, g_sw - 24, y + 34, f_bold, T->text, DT_ONE);
+    y += 38;
+    text(dc, L"Status", 24, y, 220, y + 34, f_text, T->dim, DT_ONE);
+    __imp_wsprintfW(t, L"%s (state %d)", g_bst < 0 ? L"unknown" : g_bst > 7 ? L"in a call" : g_bst == 7 ? L"connected" : L"not connected", g_bst);
+    text(dc, t, 220, y, g_sw - 24, y + 34, f_bold, T->text, DT_ONE);
+    y += 38;
+    text(dc, L"This unit", 24, y, 220, y + 34, f_text, T->dim, DT_ONE);
+    __imp_wsprintfW(t, L"%s   PIN %s", ln[0] ? ln : L"-", pin[0] ? pin : L"-");
+    text(dc, t, 220, y, g_sw - 24, y + 34, f_bold, T->text, DT_ONE);
+    y += 38;
+    __imp_wsprintfW(t, L"Contacts: %d    Calls: %d / %d / %d", g_npb, g_ncall[0], g_ncall[1], g_ncall[2]);
+    text(dc, t, 220, y, g_sw - 24, y + 34, f_text, T->dim, DT_ONE);
+    y += 46;
+    button(dc, 24, y, 254, y + 60, L"Connect", A_BCONN, 5, !bt_connected());
+    button(dc, 270, y, 500, y + 60, L"Disconnect", A_BCONN, 6, 0);
+    button(dc, 516, y, g_sw - 24, y + 60, L"Download contacts", A_BPBSYNC, 0, 0);
+}
+static void paint_bt(HANDLE dc) {
+    static const WCHAR *const L5[] = { L"Home", L"Music", L"Calls", L"Contacts", L"Phone" };
+    int gap = 12, w = (g_sw - 24 - gap * 4) / 5, y = bar_y(), i;
+    bt_header(dc);
+    if (g_btab == BT_MUSIC) bt_music(dc);
+    else if (g_btab == BT_PHONE) bt_phone(dc);
+    else bt_list(dc);
+    button(dc, 12, y, 12 + w, cbot() - 8, L5[0], A_HOME, 0, 0);
+    for (i = 1; i < 5; i++) button(dc, 12 + i * (w + gap), y, 12 + i * (w + gap) + w, cbot() - 8, L5[i], A_BTAB, i - 1, g_btab == i - 1);
+}
+static void bt_action(int id, int arg) {
+    switch (id) {
+    case A_BTAB: g_btab = arg; g_bscroll = 0; g_dial_i = -1; bt_read(__imp_GetTickCount(), 1); break;
+    case A_BCLIST: g_clist = arg; g_bscroll = 0; g_dial_i = -1; break;
+    case A_BPLAY: if (bt_connected()) bt_cmd(17, NULL); break;
+    case A_BPREV: if (bt_connected()) bt_cmd(15, NULL); break;
+    case A_BNEXT: if (bt_connected()) bt_cmd(16, NULL); break;
+    case A_BCONN:
+        if (arg == 5 && bt_connected()) { say(L"The phone is already connected."); break; }
+        bt_cmd((DWORD)arg, NULL);
+        break;
+    case A_BPBSYNC: if (bt_connected() && bt_cmd(18, NULL)) say(L"Asked the phone for its contacts: allow it on the phone if it asks."); break;
+    case A_BROW: {
+        DWORD now = __imp_GetTickCount();
+        const WCHAR *num = g_btab == BT_CALLS ? cl_num(g_clist, arg) : pb_num(arg);
+        if (!num[0] || !bt_connected()) { g_dial_i = -1; break; }
+        if (g_dial_i == arg && now - g_dial_t < 4000) {
+            WCHAR d[24];
+            int n = 0;
+            for (; *num && n < 23; num++) if ((*num >= '0' && *num <= '9') || *num == '+' || *num == '*' || *num == '#') d[n++] = *num;
+            d[n] = 0;                                         /* like the car's keypad: digits only, no spaces */
+            g_dial_i = -1;
+            if (n && bt_cmd(9, d)) say(L"Calling...");
+        }
+        else { g_dial_i = arg; g_dial_t = now; }                  /* two taps: no calls from a stray touch */
+        break;
+    }
+    }
+}
+
 /* ---------------- actions ---------------- */
 static void action(int id, int arg) {
     DWORD now = __imp_GetTickCount();
@@ -1023,7 +1320,9 @@ static void action(int id, int arg) {
     case A_SETTINGS: g_page = PG_SETTINGS; break;
     case A_VIDEO: g_page = PG_VIDEO; break;
     case A_MUSIC: g_page = PG_MUSIC; break;
-    case A_MSRC: g_msrc = arg; break;
+    case A_MSRC: if (arg == 1) { g_page = PG_BT; g_btab = BT_MUSIC; bt_read(now, 1); } else g_msrc = arg; break;
+    case A_BT: g_page = PG_BT; g_btab = BT_MUSIC; g_bscroll = 0; bt_read(now, 1); break;
+    case A_BTAB: case A_BCLIST: case A_BPLAY: case A_BPREV: case A_BNEXT: case A_BCONN: case A_BPBSYNC: case A_BROW: bt_action(id, arg); break;
     case A_SONG: make_order(arg); music_play(arg); break;
     case A_MPLAY: music_toggle(); break;
     case A_MNEXT: if (g_cur < 0) music_toggle(); else music_step(1); break;
@@ -1103,7 +1402,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case 0x000F: on_paint(hwnd); return 0;                 /* WM_PAINT */
     case 0x0201:                                           /* WM_LBUTTONDOWN */
         __imp_SetCapture(hwnd);
-        g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_MUSIC ? g_mscroll : g_scroll; g_dragged = 0;
+        g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_MUSIC ? g_mscroll : g_page == PG_BT ? g_bscroll : g_scroll; g_dragged = 0;
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
         g_press = y >= HDR_H ? hit(x, y) : -1;
         if (y >= cbot() && x >= VS_L - 16 && x < vs_r() + 16 && g_vlev >= 0) { g_vdrag = 1; g_press = -1; car_vol_set(vol_from_x(x)); }
@@ -1119,6 +1418,16 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (s > g_nsong - music_rows()) s = g_nsong - music_rows();
                 if (s < 0) s = 0;
                 if (s != g_mscroll) { g_mscroll = s; redraw(); }
+            }
+        }
+        if ((wp & 1) && g_page == PG_BT && (g_btab == BT_CALLS || g_btab == BT_CONTACTS) && g_down_y >= bt_top() && g_down_y < bar_y()) {
+            int dy = y - g_down_y, s, n = bt_count();
+            if (dy > 20 || dy < -20) { g_dragged = 1; g_press = -1; }
+            if (g_dragged) {
+                s = g_down_scroll - dy * (n > 200 ? 3 : 1) / BT_ROW;  /* long contact lists scroll faster */
+                if (s > n - bt_rows()) s = n - bt_rows();
+                if (s < 0) s = 0;
+                if (s != g_bscroll) { g_bscroll = s; redraw(); }
             }
         }
         if ((wp & 1) && g_page == PG_APPS && g_down_y < bar_y()) {
@@ -1191,6 +1500,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (p_IsWindowVisible && p_IsWindowVisible(hwnd)) {   /* car volume: only while Home is on screen */
                 car_vol_step(now);
                 if (car_vol_read() || g_vwant >= 0) redraw();
+                if (g_page == PG_BT && now - g_bread_t >= 500) { g_bread_t = now; bt_read(now, 0); redraw(); }
             }
             if (music_tick() && (g_page == PG_MUSIC || g_page == PG_HOME) && p_IsWindowVisible && p_IsWindowVisible(hwnd)) redraw();
             if ((int)(g_away_until - now) > 0 && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) __imp_ShowWindow(g_hwnd, 0);

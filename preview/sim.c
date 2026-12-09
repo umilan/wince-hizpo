@@ -237,3 +237,5 @@ EXPORT(sim_job_running) int sim_job_running(void) { return g_job_running; }
 static BYTE g_sim_heap[2 * 1024 * 1024];                /* DIB sections (screenshots): one at a time */
 EXPORT(sim_dib_mem) void *sim_dib_mem(void) { return g_sim_heap; }
 EXPORT(sim_dib_cap) int sim_dib_cap(void) { return (int)sizeof g_sim_heap; }
+static unsigned char g_sim_btmap[0xB66B0];                 /* the car app's BT_MAP (Home's Bluetooth page) */
+EXPORT(sim_btmap) void *sim_btmap(void) { return g_sim_btmap; }

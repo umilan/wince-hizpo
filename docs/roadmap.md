@@ -16,6 +16,10 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   never took the phone state. Fixed in the copy, plus a play / pause picture from BtServer's play status: next run.
 - Dec 9: **Home v0.5 car-volume strip** on every page (level read from the car app, −/+ and drag send the car's own
   volume keys into its key buffer; owner's OK). Pages moved up to make room. Needs a device run.
+- Dec 9: **Home v0.6 Phone page** (owner's design, Frame "custom BT app"): our own BT screen instead of patching the
+  car's. Reads the car app's BT data (state, phone / unit name and PIN, song, contacts, call lists) and sends
+  play / pause / prev / next, dial, connect / disconnect, contacts download to BtServer the way the car app does.
+  Tabs moved to the bottom bar (no taps in the top strip). Needs a device run.
 - Unit facts learned the hard way (device.md): the car UI is on an OSD layer above all windows, so our topmost
   windows must step aside when the car takes the foreground; the car watches the `GOCE.exe` it starts for NAVI;
   its title bar is opaque down to y ≈ 72; its volume popup covers y ≈ 342–460.

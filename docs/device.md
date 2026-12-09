@@ -441,6 +441,29 @@ phonebook manager `BZ_PBMGR*` (PBAP paths: contacts and call lists). It copies s
 periodic loop (map layout in §12). CE Probe *RE tools → Bluetooth memory* saves read-only
 snapshots while the owner plays music and makes a call (`\SDMMC\CEProbe\btmap\`, personal data: not committed).
 
+**What the car app keeps about the phone** [likely, from MTK_v1.exe + BtServer.exe code and the snapshots' layout, Dec 9;
+read by Home v0.6's Phone page, not yet run on the unit]. All in the car app object 0x32d508 (`.data`, fixed):
+- `+0xb5a98` state block (BT_MAP +0xa0): +1 state (7 connected, 8 outgoing call, 9 incoming ringing [likely], above
+  7 = in a call), +2 previous state, +0xc call direction (BtServer: 1 when it went to 9, 2 when it went to 8),
+  +0x10 SYSTEMTIME of the call, +0x60 the call's number (WCHAR).
+- `+0xb5b50` (BT_MAP +0x158) the connected phone: +8 its address "xx:xx:xx:xx:xx:xx", +0x48 its name (WCHAR).
+- `+0xb5bd8` (BT_MAP +0x1e0) this unit: +8 address, +0x48 name, +0x88 PIN (WCHAR).
+- `+0xb61a4` play info {flag, length ms, position ms, status}; `+0xb61b4` ID3 (BT_MAP +0xb6254, 0x410 bytes):
+  +0xc length ms, title / artist / album WCHAR[128] at +0x10 / +0x110 / +0x210.
+- `+0x0` phonebook (BT_MAP +0x2a0, 0xb5a98 bytes, saved as `\BT Disk\BthData\btpb.bin`): +0 posted, +4 / +8
+  count, +0xc download status (1 asked, 2 done, 3 reset), +0x18 the phone's address (a different phone clears the
+  book), records from +0x58, 0xf8 bytes each, up to 3000 (0x58 + 3000 × 0xf8 = 0xb5a98), sorted: +4 a flag,
+  +0x58 name, +0xa8 number (WCHAR[40], 39 characters kept). BtServer fills it from `BZ_PBMGRGetRecs(2, ...)` after
+  `BZ_PBMGRStartSync(2)`, which command 18 starts (the car's `0x12c1c` sends 18 and sets +0 / +0xc to 1).
+- `+0xb65d4` three call-list counts, lists at `+0xb65ec` (3 × 0xf00): 30 records of 0x80, newest first: +0 number
+  (WCHAR), +0x50 "%04d/%02d/%02d %02d:%02d". The car app fills them itself when a call ends (`0x13154`, from the
+  state change at 0x13618): direction 1 (incoming) → list 0 if the state was still 9 (ringing: **missed** [likely]),
+  else list 1 (**received**); direction 2 → list 2 (**dialled**). Saved in `\BT Disk\BthData\bt.bin`.
+- The unit's exported `btpb.bin` / `bt.bin` (Dec 4) were empty: no phonebook was ever downloaded, no call kept.
+- Command slot details: the car writes {60, cmd, GetTickCount, params} under the mutex `BT_MAP_..._Mutex`
+  (params: a WCHAR string, 23 characters at most, e.g. the number for 9); BtServer copies the slot and zeroes it
+  every loop, so a writer waits until +0x2c is 0 again.
+
 ## History
 
 - `hello` (shipped as `GOCE.exe`) ran on the unit: confirmed CE 6.0, 800×480, ~140 MB RAM.

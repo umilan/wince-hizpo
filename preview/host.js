@@ -348,8 +348,52 @@ const CEPreview = (() => {
     if (a >= 0x31CDD68 + 0x88 && a < 0x31CDD68 + 0x8C) return le(carVol.mute, a - 0x31CDDF0);
     if (a >= 0x1D920 && a < 0x1D924) return le(0x31CD770, a - 0x1D920);
     if (a >= 0x31CD770 && a < 0x31CD790) return carKeys[a - 0x31CD770];
+    if (a >= 0x32D508 && a < 0x32D508 + carObj.length) { btTick(); return carObj[a - 0x32D508]; }
     return 0;
   }
+  // The car app's Bluetooth data (object 0x32D508; docs/device.md 13). Names and numbers are made up.
+  const carObj = new Uint8Array(0xB9400), cdv = new DataView(carObj.buffer);
+  const cput = (o, s, n) => { for (let i = 0; i < n; i++) cdv.setUint16(o + 2 * i, i < s.length ? s.charCodeAt(i) : 0, true); };
+  const bt = { state: 7, track: 0, playing: 1, t0: Date.now(), pos0: 61000 };
+  const SONGS = [["Morning Drive", "The Examples", "Sample Album", 215000], ["Night Road", "Placeholder Band", "Demo Tapes", 187000], ["Slow Sunday", "Test Pattern", "Chill", 242000]];
+  const PEOPLE = ["Adam Sample", "Bea Example", "Cyril Demo", "Dana Test", "Eva Preview", "Filip Mock", "Gita Stub", "Hugo Fake", "Ida Dummy", "Jan Placeholder", "Klara Sample", "Leo Example", "Mia Demo", "Noah Test", "Olga Preview"];
+  function btSong() {
+    const [t, a, al, len] = SONGS[bt.track % SONGS.length];
+    cput(0xB61B4 + 0x10, t, 128); cput(0xB61B4 + 0x110, a, 128); cput(0xB61B4 + 0x210, al, 128);
+    cdv.setUint32(0xB61A4 + 4, len, true);
+  }
+  function btTick() {
+    carObj[0xB5A98 + 1] = bt.state;
+    const len = cdv.getUint32(0xB61A4 + 4, true), pos = bt.playing ? bt.pos0 + Date.now() - bt.t0 : bt.pos0;
+    if (pos > len) { bt.track++; bt.pos0 = 0; bt.t0 = Date.now(); btSong(); }
+    cdv.setUint32(0xB61A4 + 8, Math.min(pos, len), true); cdv.setUint32(0xB61A4 + 12, bt.playing ? 1 : 2, true);
+  }
+  (function btInit() {
+    cput(0xB5B50 + 0x48, "Pixel Example", 32); cput(0xB5BD8 + 0x48, "BT0045", 32); cput(0xB5BD8 + 0x88, "0000", 28);
+    btSong();
+    const nums = PEOPLE.map((_, i) => "+421 900 " + String(100000 + i * 7919).slice(-6));
+    cdv.setUint32(4, PEOPLE.length, true);
+    PEOPLE.forEach((n, i) => { cput(0x58 + i * 0xF8 + 0x58, n, 40); cput(0x58 + i * 0xF8 + 0xA8, nums[i], 40); });
+    const calls = [[nums[3], "+421 2 5555 0101"], [nums[0], nums[5], nums[0]], [nums[7], nums[2], "0800 123 456", nums[9]]];
+    calls.forEach((l, k) => {
+      cdv.setUint32(0xB65D4 + 4 * k, l.length, true);
+      l.forEach((num, i) => { const r = 0xB65EC + (k * 30 + i) * 0x80; cput(r, num, 40); cput(r + 0x50, "2026/12/0" + (9 - i) + " 1" + (k + i) + ":2" + i, 24); });
+    });
+  })();
+  function btServer() {                                    // BtServer: takes the command slot at BT_MAP +0x2C
+    if (!M || !M.exports.sim_btmap) return;
+    const m = M.exports.sim_btmap(), d = dv();
+    if (d.getUint32(m + 0x2C, true) !== 60) return;
+    const cmd = d.getUint32(m + 0x30, true);
+    for (let i = 0; i < 60; i++) u8()[m + 0x2C + i] = 0;
+    const pos = bt.playing ? bt.pos0 + Date.now() - bt.t0 : bt.pos0;
+    if (cmd === 17) { bt.pos0 = pos; bt.t0 = Date.now(); bt.playing ^= 1; }
+    if (cmd === 15 || cmd === 16) { bt.track = (bt.track + (cmd === 16 ? 1 : SONGS.length - 1)) % SONGS.length; bt.pos0 = 0; bt.t0 = Date.now(); btSong(); }
+    if (cmd === 6) bt.state = 2;
+    if (cmd === 5) bt.state = 7;
+    if (shell.toast) shell.toast("BtServer got command " + cmd + (cmd === 9 ? " (dial)" : ""));
+  }
+  setInterval(btServer, 100);
   function carKey() {                                      // like the car's key handler 0x1CDAC: 0x224 down, 0x234 up
     if (!carKeys[0x12]) return;
     const code = (carKeys[0x13] | carKeys[0x15]) | (carKeys[0x14] << 8);
@@ -689,6 +733,14 @@ const CEPreview = (() => {
       app.cls = wstr(cls); app.title = wstr(title);
       return APP_HWND;
     },
+    CreateFileMappingW(hf, sa, prot, hi, lo, pname) {
+      if (pname && wstr(pname).startsWith("BT_MAP_")) { lastError = 183; return 0x3201; }
+      return 0;
+    },
+    MapViewOfFile(h) { return h === 0x3201 && M.exports.sim_btmap ? M.exports.sim_btmap() : 0; },
+    CreateMutexW(sa, own, pname) { lastError = 183; return 0x3202; },
+    WaitForSingleObject() { return 0; },
+    ReleaseMutex() { return 1; },
     FindWindowW(pcls) { const c = wstr(pcls); return c === "MtkGps" ? 0x2000 : c === "tvd_demo" ? (tvd.running ? TVD_HWND : 0) : app.exists && c === app.cls ? APP_HWND : 0; },
     RegisterWindowMessageW(p) { return wstr(p) === "tvdctrlmsg" ? TVD_MSG : 0xC100; },
     DestroyWindow(h) {
@@ -726,7 +778,7 @@ const CEPreview = (() => {
     },
   };
 
-  const HAS = new Set(Object.keys(API).concat(["GetDC", "ReleaseDC", "StretchBlt", "GetObjectW", "SHLoadDIBitmap", "CreateDIBSection", "SetFileAttributesW", "RegisterWindowMessageW"]));
+  const HAS = new Set(Object.keys(API).concat(["GetDC", "ReleaseDC", "StretchBlt", "GetObjectW", "SHLoadDIBitmap", "CreateDIBSection", "SetFileAttributesW", "RegisterWindowMessageW", "CreateFileMappingW", "MapViewOfFile", "CreateMutexW", "WaitForSingleObject", "ReleaseMutex"]));
   const IMPORTS = Object.assign({}, FS, REG, API, GDI, IMG, WIN, {
     has_api(p) { return HAS.has(wstr(p)) ? 1 : 0; },
   });
