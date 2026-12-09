@@ -195,9 +195,9 @@ static void build_guide(void) {
         break;
     case G_PLAN:
         add_line(K_TEXT, L"After the switch, in the car's BT (film this):", NULL, 0);
-        add_line(K_TEXT, L"A. Pill red, title only \"BT\"? Music buttons work?", NULL, 0);
-        add_line(K_TEXT, L"B. Phone: Bluetooth OFF, 5 s, ON. Wait for the car.", NULL, 0);
-        add_line(K_TEXT, L"C. Now: pill green? Title \"Connected\"? Name / PIN?", NULL, 0);
+        add_line(K_TEXT, L"A. Pill green at once? Name | PIN under BLUETOOTH?", NULL, 0);
+        add_line(K_TEXT, L"B. Music playing: middle button shows PAUSE (II)?", NULL, 0);
+        add_line(K_TEXT, L"C. Tap it: music stops, button turns to PLAY? Again.", NULL, 0);
         add_line(K_TEXT, L"D. Pill LEFT half (disconnect), then RIGHT (connect).", NULL, 0);
         add_line(K_TEXT, L"E. NAVI: Home stays (count 10 s)? MENU, BT again.", NULL, 0);
         return;

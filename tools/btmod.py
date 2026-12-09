@@ -13,6 +13,8 @@ What it does (docs/device.md section 12, "One BT page mod"), the owner's Frame 2
   which objects are visible.
 - BT always opens on page 4 (also with no phone), and a tab is no longer forced to pairing when no phone is connected.
 - No music picture (the guitar). Tabs are plain tiles in a left column.
+- The copy skips the start-up step that starts BtServer.exe from its own folder (none there; it waited for good and
+  never took the phone state), and the play button shows pause while BtServer reports "playing".
 - The pictures are replaced in the TgaOsd.bin copy (same image numbers, new size, data appended at the end), so the
   exe keeps its image ids. They are drawn here, not taken from the car.
 """
@@ -40,6 +42,7 @@ def orr(rd, rn, v): return 0xE3800000 | rn << 16 | rd << 12 | arm_imm(v)
 def bl(at, to): return 0xEB000000 | (((to - at - 8) >> 2) & 0xFFFFFF)
 def ldr_pc(rd, at, lit): return 0xE59F0000 | rd << 12 | (lit - at - 8)
 def strb(rd, rn): return 0xE5C00000 | rn << 16 | rd << 12
+def b_to(at, to): return 0xEA000000 | (((to - at - 8) >> 2) & 0xFFFFFF)
 
 
 def file_off(va): return va - TEXT_VA + TEXT_FILE
@@ -50,6 +53,10 @@ CAVE_VA = 0x1B1920                           # unused bytes after .text's Virtua
 TEXT_VSIZE_OLD = 0x1A091C                    # .text VirtualSize; the new one covers the routine
 CONNECT_OBJ, DISCONNECT_OBJ = 0x5AFC30, 0x5AFB88
 STATUS_OBJ, INFO_OBJ, PHONE_OBJ, PAGE_VAR = 0x5AFE70, 0x5AFCD8, 0x5AFDE8, 0x5B0450
+PLAY_OBJ, BT_REDRAW = 0x5A7914, 0x62A8F8       # music play button (picture ids at +0x78 / +0x7a); byte +2 = redraw BT screen
+PLAY_IDS = 0xB43 | 0xB42 << 16                 # its own pictures (#2883 normal, #2882 pressed: pack slots 2882 / 2881)
+PAUSE_IDS = 0xB4B | 0xB4B << 16                # the guitar's id (#2891, no longer drawn): pause picture, pack slot 2890
+PLAY_HOOK = 0x1B1920 + 108                     # after the visibility routine and its string (asserted below)
 
 # layout (screen pixels), the owner's Frame 23 / 24 design (936 x 563 scaled to 800 x 480); every value fits one ARM
 # instruction (281 does not: 280)
@@ -79,6 +86,10 @@ PATCHES = [(file_off(va), a, b, 'VA 0x%x: %s' % (va, w)) for va, a, b, w in [
     (0x393BC, 0xE3A00000, mov(0, 4), 'BT opens on page 4 (music) instead of 0 (pairing)'),
     (0x35200, 0x03A04000, 0x01A04004, 'page switch: no phone no longer forces page 0 (moveq r4,#0 -> moveq r4,r4)'),
     (0x35480, 0xEB0012B2, bl(0x35480, CAVE_VA), 'after every page switch: the visibility routine (it ends in b 0x39f50)'),
+    # BT start-up step 3 starts BtServer.exe from the app's own folder; the copy's folder has none, so the copy stayed at
+    # step 3 for good and never read the BT state BtServer posts (red pill, no name / PIN). BtServer already runs.
+    (0x13C4C, bl(0x13C4C, 0x2971C), mov(0, 1), 'BT start step 3: no second BtServer.exe (r0 = 1, go on to step 4)'),
+    (0x138A8, 0xE581300C, b_to(0x138A8, PLAY_HOOK), 'play state taken from BtServer: the play / pause routine'),
     # pairing buttons -> tap areas over the pill halves (r8 = shared height, set once)
     (0x37358, 0xE3A08048, mov(8, BIG_H), 'connect/disconnect height 72 -> %d' % BIG_H),
     (0x37360, 0xE3A03090, mov(3, BIG_W), 'connect width'),
@@ -143,6 +154,26 @@ blob += '%s\0'.encode('utf-16-le')
 blob += b'\0' * (-len(blob) % 4)
 for s, lit_va, old in STRINGS:
     PATCHES.append((file_off(lit_va), old, str_va, 'VA 0x%x: format pointer -> "%s"' % (lit_va, s)))
+# play / pause: the BT sync (0x133c4) copies BtServer's play info (map +0xb623c: flag, length, position, AVRCP status
+# 0 stop / 1 play / 2 pause...) to the app object; the car app never reads it. Replaces 'str r3, [r1, #0xc]' (status
+# into the object); r0, r1, r3 are free here, r2 / r7 / lr are not.
+assert len(blob) == PLAY_HOOK - C
+H, HL = PLAY_HOOK, PLAY_HOOK + 48
+HOOK = [0xE581300C,                          # str r3, [r1, #0xc]       (the replaced instruction)
+        ldr_pc(1, H + 4, HL),                # r1 = play button
+        0xE3530001,                          # cmp r3, #1               playing?
+        ldr_pc(0, H + 12, HL + 4) & 0x0FFFFFFF,            # ldreq r0, =pause ids
+        ldr_pc(0, H + 16, HL + 8) & 0x0FFFFFFF | 0x10000000,   # ldrne r0, =play ids
+        0xE5913078,                          # ldr r3, [r1, #0x78]      ids now (normal | pressed << 16)
+        0xE1530000,                          # cmp r3, r0
+        0x15810078,                          # strne r0, [r1, #0x78]
+        ldr_pc(1, H + 32, HL + 12) & 0x0FFFFFFF | 0x10000000,  # ldrne r1, =BT screen state
+        0x13A03001,                          # movne r3, #1
+        0x15C13002,                          # strbne r3, [r1, #2]      redraw the BT screen
+        b_to(H + 44, 0x138AC),                  # back
+        PLAY_OBJ, PAUSE_IDS, PLAY_IDS, BT_REDRAW]
+assert len(HOOK) * 4 == HL + 16 - H
+blob += struct.pack('<%dI' % len(HOOK), *HOOK)
 CAVE_END = C + len(blob)
 for k in range(0, len(blob), 4):
     PATCHES.append((file_off(C + k), 0, struct.unpack_from('<I', blob, k)[0], 'VA 0x%x: routine / string' % (C + k)))
@@ -156,14 +187,14 @@ for k, (old, new) in enumerate(zip(TAB_RECTS_OLD, TAB_RECTS)):
 # image number in TgaOsd.bin -> picture kind, pressed / selected / connected
 IMAGES = [(2832, 'toggle', 1), (2833, 'toggle', 0), (2838, 'header', 0),
           (2834, 'connect', 1), (2835, 'connect', 0), (2836, 'disconnect', 1), (2837, 'disconnect', 0),
-          (2881, 'play', 1), (2882, 'play', 0), (2883, 'next', 1), (2884, 'next', 0), (2885, 'prev', 1), (2886, 'prev', 0),
+          (2881, 'play', 1), (2882, 'play', 0), (2890, 'pause', 0), (2883, 'next', 1), (2884, 'next', 0), (2885, 'prev', 1), (2886, 'prev', 0),
           (2866, 'tab0', 1), (2867, 'tab0', 0), (2868, 'tab1', 1), (2869, 'tab1', 0), (2862, 'tab2', 1), (2863, 'tab2', 0),
           (2876, 'tab3', 1), (2877, 'tab3', 0), (2874, 'tab4', 1), (2875, 'tab4', 0)]
 IMAGE_ORIG = {2832: (162, 354, 16740428, 41469), 2833: (162, 354, 16781900, 40482), 2838: (273, 172, 16853704, 40589),
               2834: (144, 72, 16822384, 8180), 2835: (144, 72, 16830564, 7512), 2836: (144, 72, 16838076, 8482),
               2837: (144, 72, 16846560, 7143), 2881: (160, 69, 17298492, 7909), 2882: (160, 69, 17306404, 7354),
               2883: (160, 69, 17313760, 8716), 2884: (160, 69, 17322476, 8051), 2885: (160, 69, 17330528, 9027),
-              2886: (160, 69, 17339556, 8126),
+              2886: (160, 69, 17339556, 8126), 2890: (520, 239, 17350484, 44235),
               2862: (156, 87, 17191244, 14538), 2863: (156, 87, 17205784, 3453), 2866: (156, 85, 17211816, 16147),
               2867: (156, 85, 17227964, 3950), 2868: (156, 84, 17231916, 15660), 2869: (156, 84, 17247576, 3480),
               2874: (156, 86, 17254944, 15749), 2875: (156, 86, 17270696, 3494), 2876: (156, 85, 17274192, 15876),
@@ -256,6 +287,9 @@ def draw_media(kind, pressed):
     cx, cy, s = W * S // 2, H * S // 2, 15 * S
     if kind == 'play':
         d.polygon([(cx - 11 * S, cy - s), (cx + 15 * S, cy), (cx - 11 * S, cy + s)], fill=white)
+    elif kind == 'pause':
+        for x in (cx - 8 * S, cx + 8 * S):
+            d.rounded_rectangle([x - 4 * S, cy - s, x + 4 * S, cy + s], radius=2 * S, fill=white)
     else:
         sg = 1 if kind == 'next' else -1
         d.polygon([(cx - sg * 13 * S, cy - s), (cx + sg * 9 * S, cy), (cx - sg * 13 * S, cy + s)], fill=white)
@@ -361,7 +395,7 @@ def screen(connected, pressed=False):
     if pressed:
         kind = 'disconnect' if connected else 'connect'
         s.alpha_composite(imgs[(kind, 1)], (BIG_X[0 if kind == 'connect' else 1], BIG_Y))
-    for x, kind in zip(SMALL_X, ('prev', 'play', 'next')):
+    for x, kind in zip(SMALL_X, ('prev', 'pause' if connected else 'play', 'next')):   # connected: as if playing
         s.alpha_composite(imgs[(kind, int(pressed and kind == 'play'))], (x, SMALL_Y))
     return s
 

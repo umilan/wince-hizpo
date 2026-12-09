@@ -11,7 +11,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   `TgaOsd.bin` that CE Probe starts instead of the ROM car app until the next power-off. Not interested in
   wallpapers or networking (3G stick / Wi-Fi dongle pages exist in Setup; no adapter driver seen; dropped).
 - Works on the unit: the patched copy starts (one car app), header / tabs / media pills draw, prev / play / next
-  work with pressed pictures. Dec 8: media works after the switch, but the copy misses the "phone connected" message (red pill, "Not connected"); next run tests a reconnect.
+  work with pressed pictures. Dec 8–9: media works after the switch, but the pill stayed red (even after a reconnect).
+  Cause found in the code (Dec 9): the copy waited for good at the start-up step that starts its own BtServer.exe, so it
+  never took the phone state. Fixed in the copy, plus a play / pause picture from BtServer's play status: next run.
 - Unit facts learned the hard way (device.md): the car UI is on an OSD layer above all windows, so our topmost
   windows must step aside when the car takes the foreground; the car watches the `GOCE.exe` it starts for NAVI;
   its title bar is opaque down to y ≈ 72; its volume popup covers y ≈ 342–460.
@@ -34,7 +36,7 @@ its interfaces.
 | Mic tester: level meter, record + playback | **doable** (record + playback **ready**) | `waveIn` works (peak ~9–11k); live meter is UI work. Only 1 input device: internal vs external mic switching is probably MCU-controlled (**needs RE**) |
 | Wi-Fi connect page (own UI) | **unknown** | WZC (`WZCSVC.dll`) and NDIS exist, but no Wi-Fi adapter driver was seen. BT dial-up / tethering pieces exist (`autoras`, `PPP`, `TAPI`, `APN.ini`) |
 | Music player: SD files | **ready** (Home v0.3 Music, needs a device run) | MP3 / WMA / WAV anywhere on the card, grouped by folder; play/pause, prev/next, seek bar, volume, shuffle, next song automatically; keeps playing in the background. DirectShow (`quartz.dll` Filter Graph, MPEG-1 Layer-3 and WMAudio decoders are registered) |
-| Music player: BT media + now-playing | **needs RE** (half done) | `BtServer.exe` command slot and Play/Pause/Next/Prev codes found (device.md §13); now-playing layout needs a read-only dump of the `BT_MAP` shared memory |
+| Music player: BT media + now-playing | **needs RE** (mostly done) | command slot and Play/Pause/Next/Prev codes, play status (length, position, AVRCP state) and the ID3 block found in `BT_MAP` (device.md §12–13) |
 | Music player: switch radio / BT / CD / SD in one app | **started** (tabs in Home's Music page) | SD plays in Home; the Bluetooth and Radio tabs open the car's own screens (and pause SD music) until their controls are known. Radio tuner is not a CE driver (switched through the MCU, YC801): **needs RE**. Still to see on the unit: whether SD music mixes with the car's current source or the car must be on a "navi audio" source |
 | Video input preview (keep music playing) | **started** (Home v0.2 Video in, needs a device run) | starts the ROM's own video-only demo `tvd_service.exe` (device.md §13), so audio isn't switched; input port 0..4 chosen on the page |
 | Navigation on OpenStreetMap, "take me home" | **doable** | GPS NMEA on COM1/COM2 @ 4800 confirmed. Navit for WinCE already on the SD (`\SDMMC\ARCHIVE\navit-wince-v0.5.8`); Home's Navigation tile starts it ("take me home" destination: next) |
@@ -64,9 +66,8 @@ its interfaces.
 1. ~~Car settings / files run~~ done Dec 7: Factory Settings PIN 5839, wallpaper from SD works (owner doesn't
    want one), car files copied, two full sets of Bluetooth memory snapshots (8 each) on the 2 GB card.
 1. **Now (owner's priority): the original car BT screen restyled** (`tools/btmod.py`, device.md §12 "One BT page
-   mod"). Next car run = Guide (sd-card-guide §4b): phone Bluetooth off / on after the
-   switch (does the pill turn green, do its halves work), Home after NAVI, CALL key. If the reconnect fixes it: restart
-   `BtServer.exe` after the switch (owner's OK needed). Open: name / PIN texts not drawn, the design's BACK tile, the
+   mod"). Next car run = Guide (sd-card-guide §4b): pill green and name / PIN after the switch (start-up step fix),
+   play button turns to pause while playing, pill halves, Home after NAVI, CALL key. Open: the design's BACK tile, the
    car's title bar (home / "BT" / back) still on top. Owner wants a quicker way into BT (no BT key): Home tile or
    "NAVI opens BT" option, not decided.
 2. ~~Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.~~ **Home v0.1** (`apps/home`), waiting for its first device run.

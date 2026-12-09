@@ -447,7 +447,7 @@ static void job_carfiles(int arg) {
 #define CAR_PACK  L"\\Windows\\TgaOsd.bin"
 #define CAR_SIZE  3801600u
 #define CAR_CRC   0xA6E8DD38u               /* known build (2017-07-11) */
-#define MOD_CRC   0xC44781E0u               /* the same with all patches (checked with tools/btmod.py) */
+#define MOD_CRC   0x8305FD44u               /* the same with all patches (checked with tools/btmod.py) */
 #define VSIZE_OFF 0x1F8u                    /* .text VirtualSize in the PE section table */
 static int g_mod_ready, g_mod_running;
 static DWORD g_crctab[256];

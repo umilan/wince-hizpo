@@ -101,19 +101,21 @@ let someone call you. It only reads; the files (`CEProbe\btmap\`) contain phone 
 Don't turn the ignition off while the pack is running. The rest of RE tools (single screenshots,
 *Processes → Export app*, registry or config export alone) is for repeating one part later.
 
-## 4b. Next run: does a reconnect fix the new BT page? (Guide, 4 steps, ≈ 10 minutes)
+## 4b. Next run: green pill, name / PIN and a play / pause button (Guide, 4 steps, ≈ 10 minutes)
 
-Last run (Dec 8): the new BT page draws and prev / play / next control the music, but after the switch the car app
-didn't know the phone was connected (red pill, title only "BT", pill taps said "Not connected"). This run checks
-whether reconnecting the phone fixes that. Open CE Probe (NAVI, then Home's **CE Probe** tile); it opens on the Guide.
+Last runs (Dec 8–9): the new BT page drew and prev / play / next controlled the music, but the pill stayed red, even
+after a reconnect. Found the cause: the copy waited for good at a start-up step that starts its own BtServer.exe (there
+is none next to the copy; the car's BtServer already runs), so it never read the phone state. The new copy skips that
+step. It also turns the middle button into **pause** (two bars) while music plays and back into **play** when stopped.
+Open CE Probe (NAVI, then Home's **CE Probe** tile); it opens on the Guide.
 To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile. A phone video is best.
 
 1. **Before you start**: phone connected to the car, music playing over Bluetooth. Press the car's **CALL** key
    (BAND / CALL) once: does the BT page open? Back with NAVI: does Home stay on screen? CE Probe tile, **Next**.
 2. **Read the test list** and photograph it; you do it after the switch:
-   - **A.** Pill red, title only "BT"? Do the music buttons work?
-   - **B.** On the phone: Bluetooth **off**, wait 5 s, **on**. Wait until the car reconnects.
-   - **C.** Now: is the pill green? Does the title say "Connected"? Are name and PIN shown under BLUETOOTH?
+   - **A.** Is the pill green straight away? Are name and PIN shown under BLUETOOTH?
+   - **B.** With music playing: does the middle button show **pause** (two bars)?
+   - **C.** Tap it: does the music stop and the button turn to **play**? Tap again: music and pause back?
    - **D.** Tap the pill's **left** half (should disconnect), then its **right** half (should connect).
    - **E.** NAVI: does Home stay on screen (count 10 s)? Then MENU → BT again.
 3. **Start the new BT page**: **Make copy** if it asks, then **Switch** and **Tap again** within 5 s. The car screen

@@ -319,13 +319,40 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   0x118 0 → 48, 0x158 0 → 1 in the copy): the car app writes this part at start, the copy wrote it differently.
   (b) 0xb623c..0xb6274: zero in the originals, filled in the copy (0xb623c, 0xb6248, 0xb624c, 0xb6254 = 1, 0xb6258 = 4,
   text-like words around them); same for 0xb6364..0xb6374 and 0xb6464..0xb646c. Reading: records / flags that one side
-  posted and the other never consumed (the original app keeps them cleared). Note the snapshot offsets may be shifted
-  against the BtServer offsets above (0xB65CC - 0xB623C = 0x390; the 0xB65A0..0xB6600 area is zero in all four).
-  Next: find the MTK_v1 code that reads 0xb623c..0xb6274 / writes the header, and what gates it in the copy.
-  Within one run (original app, Dec 7, both 8-snapshot series: start, play, pause, next, call out, hang up, call in,
-  end) **only the dword at 0x8 changes** (a counter): play / pause, track, call state are not in this block (as CE
-  Probe maps it). So the live BT status reaches the car app some other way (BLUEZMW calls, events, another mapping),
-  and the copy's filled 0xb623c.. records may be its own commands (e.g. 4 = set device name) that BtServer never took.
+  posted and the other never consumed (the original app keeps them cleared). Explained by the code (next bullet):
+  0xa0 = 1 / 0xa1 = 7 (connected), 0x158 = 1 and 0xb623c = 1 are BtServer's posts the copy never took.
+  Within one run of the original app only the heartbeat at 0x8 changes, because the app takes each post at once
+  (clears its flag) and the Dec 7 series got no play-info posts; in the copy the play post at 0xb623c.. is live
+  (length 168886 ms, position 69020 → 87247 ms in 19 s, status 1 = playing).
+- **Why the copy never got the BT state** [likely, from code, Dec 9; fix waits for a unit run]. The app's BT start-up
+  is a step machine at `obj+0xb9440` (obj = 0x32d508), run from the app's timer (`0x13b8c`): step 0 reads `bt.bin`,
+  2 creates `BT_MAP` and its mutex (`<name>_Mutex`) and **zeroes the whole block** before writing the header (`0x12ea0`:
+  +0 = 0, +4 = 0xB6670, +8 = tick, +0xc = 0xc0, +0x10 = 0xb8, +0x14 = 0x88, +0x18 = 0xb5a98), 3 starts `BtServer.exe`
+  **from the app's own folder** (`0x2971c` → `0x295fc`: GetFileAttributes, CreateProcess, a thread that watches it),
+  4 = every tick `0x133c4` takes BtServer's posts. The copy runs from `\SDMMC\CEProbe\mod` where there is no
+  BtServer.exe, so it stayed at step 3 for good. (A second BtServer would quit anyway: it exits when its mutex already
+  exists.) Fix: `bl 0x2971c` at VA 0x13c4c → `mov r0, #1` (btmod.py). BtServer keeps running through the switch; it
+  writes its heartbeat (+0 = 1, +8 = tick, +0x1c = its step, 4) every loop and posts blocks only on change, each with
+  a flag the app clears:
+  | Block in `BT_MAP` | Flag | → app object | Content |
+  |---|---|---|---|
+  | +0xa0, 0xb8 bytes | byte +0xa0 | +0xb5a98 | BT state: **+0xa1 = state** (≥ 7 connected, > 7 in a call; `0x1283c` = connected test), old state kept at +0xb5a9a |
+  | +0x158, 0x88 bytes | byte +0x158 | +0xb5b50 | local device info (likely the name / PIN the header shows) |
+  | +0x1e0, 0xc0 bytes | byte +0x1e0 | +0xb5bd8 | (one of the info blocks) |
+  | +0x2a0, 0xb5a98 bytes | dword +0x2a0 | +0x0 | phonebook / call lists |
+  | +0xb623c, 4 dwords | dword +0xb623c | +0xb61a4 | **play info**: track length ms, position ms, AVRCP status (0 stop, 1 play, 2 pause, 3 / 4 seek, 5 error) |
+  | +0xb624c, 2 dwords | dword +0xb624c | +0xb619c | |
+  | +0xb6254, 0x410 bytes | dword +0xb6254 | +0xb61b4 | ID3 (title / artist / album) |
+  | +0xb6664, 2 dwords | dword +0xb6664 | +0xb65c4 | SPP state |
+  The app's commands go the other way into the 60-byte slot at map +0x2c (`0x125dc(obj, cmd, param)`; BtServer copies
+  it to its own `+0xB6604`); module start / stop goes through map +0x9c (`0xff00 | 1 / 2`).
+- **Play / pause picture** [likely, from code]: the car app copies the play info but never reads it (its own music page
+  has one fixed ▶‖ button; tap = command 17, BtServer toggles by `BZ_GetMusicPlayStatus`). The play button is object
+  0x5a7914 (pictures: +0x78 normal #2883, +0x7a pressed #2882; ids are pack slot + 1). btmod.py replaces
+  `str r3, [r1, #0xc]` at VA 0x138a8 (status into the object) with a branch to a routine after the visibility routine:
+  status 1 → ids #2891 / #2891 (the guitar's id, no longer drawn; its pack slot 2890 now holds a pause picture), else
+  the play ids; on a change it sets byte +2 of 0x62a8f8 (BT screen redraw, as the car's own BT callbacks do). Open:
+  whether BtServer posts a pause (the Dec 7 series had no play posts at all; on Dec 9 they came while playing).
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
   is not found yet.
 
@@ -364,8 +391,10 @@ thread priorities under `HKLM\SOFTWARE\Microsoft\DirectShow\ThreadPriority`). Ho
 
 **Bluetooth.** `BtServer.exe` uses `BLUEZMW.dll` (`BZ_*`). `MTK_v1` creates the shared memory
 `BT_MAP_2EB00746-AE23-431b-A241-B6BA8151BD38` (0xB66B0 bytes, `[+4] = 0xB6670`), which `BtServer` maps.
-Commands reach `BtServer` through a 60-byte slot at offset `0xB6604` (`u32 size = 60, u32 cmd, u32 seq, params`);
-it acts only while the state at `+0xB65CC` is ≥ 4 (connected). The command → `BLUEZMW.dll` call map:
+Commands reach `BtServer` through a 60-byte slot at map offset `+0x2c` (`u32 size = 60, u32 cmd, u32 tick, params`),
+which it copies to its own object at `+0xB6604` (the offsets below `+0xB6...` are BtServer's object, not the map); it
+acts only while its step (`+0xB65CC`, mirrored at map `+0x1c`) is ≥ 4. Map layout: see §12 "Why the copy never got
+the BT state". The command → `BLUEZMW.dll` call map:
 
 | Cmd | Action | Cmd | Action |
 |---|---|---|---|
@@ -382,7 +411,7 @@ it acts only while the state at `+0xB65CC` is ≥ 4 (connected). The command →
 
 `BtServer` also imports `BZ_GetCallStatus`, `BZ_GetCallTelNum`, `BZ_GetID3Info`, `BZ_GetPlayStateInfo` and the
 phonebook manager `BZ_PBMGR*` (PBAP paths: contacts and call lists). It copies such status into the block in a
-periodic loop. Where each field lives is unknown: CE Probe *RE tools → Bluetooth memory* saves read-only
+periodic loop (map layout in §12). CE Probe *RE tools → Bluetooth memory* saves read-only
 snapshots while the owner plays music and makes a call (`\SDMMC\CEProbe\btmap\`, personal data: not committed).
 
 ## History
