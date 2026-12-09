@@ -498,15 +498,22 @@ const CEPreview = (() => {
     const m = M.exports.sim_btmap(), d = dv();
     if (d.getUint32(m + 0x2C, true) !== 60) return;
     const cmd = d.getUint32(m + 0x30, true);
+    const par = []; for (let i = 0; i < 23; i++) { const c = d.getUint16(m + 0x38 + 2 * i, true); if (!c) break; par.push(String.fromCharCode(c)); }
+    bt.param = par.join("");
     for (let i = 0; i < 60; i++) u8()[m + 0x2C + i] = 0;
     const pos = bt.playing ? bt.pos0 + Date.now() - bt.t0 : bt.pos0;
     if (cmd === 17) { bt.pos0 = pos; bt.t0 = Date.now(); bt.playing ^= 1; }
     if (cmd === 15 || cmd === 16) { bt.track = (bt.track + (cmd === 16 ? 1 : SONGS.length - 1)) % SONGS.length; bt.pos0 = 0; bt.t0 = Date.now(); btSong(); }
+    if (cmd === 9) { cput(0xB5A98 + 0x60, bt.param, 44); bt.state = 8; setTimeout(() => { if (bt.state === 8) bt.state = 10; }, 2500); }
+    if (cmd === 8 && bt.state === 9) bt.state = 10;
+    if (cmd === 11 && bt.state >= 8) { bt.state = 7; cput(0xB5A98 + 0x60, "", 44); }
     if (cmd === 6) bt.state = 2;
     if (cmd === 5) bt.state = 7;
-    if (shell.toast) shell.toast("BtServer got command " + cmd + (cmd === 9 ? " (dial)" : ""));
+    if (shell.toast) shell.toast("BtServer got command " + cmd + (bt.param ? " (" + bt.param + ")" : ""));
   }
   setInterval(btServer, 100);
+  // Playwright / console: simCall("+421 900 107919") rings like an incoming call
+  if (typeof window !== "undefined") window.simCall = (num) => { cput(0xB5A98 + 0x60, num || "", 44); bt.state = 9; };
   function carKey() {                                      // like the car's key handler 0x1CDAC: 0x224 down, 0x234 up
     if (!carKeys[0x12]) return;
     const code = (carKeys[0x13] | carKeys[0x15]) | (carKeys[0x14] << 8);

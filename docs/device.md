@@ -460,6 +460,10 @@ read by Home v0.6's Phone page, not yet run on the unit]. All in the car app obj
   state change at 0x13618): direction 1 (incoming) → list 0 if the state was still 9 (ringing: **missed** [likely]),
   else list 1 (**received**); direction 2 → list 2 (**dialled**). Saved in `\BT Disk\BthData\bt.bin`.
 - The unit's exported `btpb.bin` / `bt.bin` (Dec 4) were empty: no phonebook was ever downloaded, no call kept.
+- Call states (from the car's own key handling, 0x39a48 / 0x39158 / 0x74ed4): 7 connected, 8 calling out, 9 ringing
+  (a key answers: `0x12890` = command 8), 10 in a call (keypad keys go out as tones: `0x128b0` = command 10 with
+  a one-character WCHAR string). Hang up / reject `0x12900` = 11, mic mute `0x12918` = 13, audio car ↔ phone
+  `0x12930` = 12, dial `0x12878` = 9 (WCHAR number). Home v0.7 uses exactly these.
 - Command slot details: the car writes {60, cmd, GetTickCount, params} under the mutex `BT_MAP_..._Mutex`
   (params: a WCHAR string, 23 characters at most, e.g. the number for 9); BtServer copies the slot and zeroes it
   every loop, so a writer waits until +0x2c is 0 again.

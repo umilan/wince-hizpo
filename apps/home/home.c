@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.6"
+#define VERSION L"v0.7"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -151,7 +151,8 @@ enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
        A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW,
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR,
-       A_BT, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW };
+       A_BT, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
+       A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_HOME, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
@@ -1044,10 +1045,13 @@ static void vol_strip(HANDLE dc) {
 #define PB_MAX    3000
 #define PB_REC    0xF8
 #define CL_REC    0x80
-enum { BT_MUSIC, BT_CALLS, BT_CONTACTS, BT_PHONE };
+enum { BT_MUSIC, BT_CALLS, BT_CONTACTS, BT_KEYPAD, BT_PHONE };
 static int g_btab, g_clist, g_bscroll, g_bst = -1, g_npb, g_ncall[3], g_dial_i = -1;
 static DWORD g_blen, g_bpos, g_bplay, g_bread_t, g_binfo_t, g_dial_t;
-static DWORD g_id3w[0x410 / 4], g_phonew[0x88 / 4], g_localw[0xC0 / 4];
+static DWORD g_id3w[0x410 / 4], g_phonew[0x88 / 4], g_localw[0xC0 / 4], g_statew[0xB8 / 4], g_call_t0;
+static WCHAR g_dialed[32];                             /* the keypad's number */
+static int g_call_mic;                                 /* mic muted by us (the car keeps the real state) */
+#define CALL_NUM ((WCHAR *)((BYTE *)g_statew + 0x60))
 static DWORD g_pbw[PB_MAX * PB_REC / 4], g_clw[3 * 30 * CL_REC / 4];
 static HANDLE g_btmap, g_btmtx;
 static BYTE *g_btview;
@@ -1059,12 +1063,16 @@ static WCHAR *cl_time(int l, int i) { return (WCHAR *)((BYTE *)g_clw + (l * 30 +
 static void wterm(WCHAR *s, int n) { s[n - 1] = 0; }
 static int bt_connected(void) { return g_bst >= 7; }
 static void bt_read(DWORD now, int all) {           /* state + song often, the rest every 2 s (or now) */
-    DWORD st = 0, pl[4], n = 0, cn[3];
-    int i;
+    DWORD pl[4], n = 0, cn[3];
+    int i, was = g_bst;
     car_open();
     if (!g_carknown) { g_bst = -1; return; }
-    if (!car_read(CAR_OBJ + 0xB5A98, &st, 4)) { g_bst = -1; return; }
-    g_bst = (int)((st >> 8) & 0xFF);
+    if (!car_read(CAR_OBJ + 0xB5A98, g_statew, sizeof g_statew)) { g_bst = -1; return; }
+    g_bst = (int)((g_statew[0] >> 8) & 0xFF);              /* 7 connected, 8 calling out, 9 ringing, 10 in a call */
+    CALL_NUM[43] = 0;
+    if (g_bst == 10 && was != 10) g_call_t0 = now;
+    if (g_bst <= 7) g_call_mic = 0;
+    if (g_bst <= 7 && was >= 8 && was <= 10) g_dialed[0] = 0;   /* call over: the keypad starts empty (tones were typed into it) */
     if (car_read(CAR_OBJ + 0xB61A4, pl, 16)) { g_blen = pl[1]; g_bpos = pl[2]; g_bplay = pl[3]; }
     if (car_read(CAR_OBJ + 0xB61B4, g_id3w, sizeof g_id3w)) { wterm(ID3_STR(0x10), 128); wterm(ID3_STR(0x110), 128); wterm(ID3_STR(0x210), 128); }
     if (!all && now - g_binfo_t < 2000) return;
@@ -1264,15 +1272,60 @@ static void bt_phone(HANDLE dc) {
     button(dc, 270, y, 500, y + 60, L"Disconnect", A_BCONN, 6, 0);
     button(dc, 516, y, g_sw - 24, y + 60, L"Download contacts", A_BPBSYNC, 0, 0);
 }
+
+static const WCHAR *const KEYS = L"123456789*0#";
+static void bt_keypad(HANDLE dc) {                    /* number field, 3 x 4 keys, Call / + / Delete; tones in a call */
+    int x0 = 12, y0 = HDR_H + 60, kw = (560 - x0 - 2 * 10) / 3, kh = (bar_y() - 8 - y0 - 3 * 8) / 4, i;
+    WCHAR k[2];
+    const WCHAR *name = pb_lookup(g_dialed);
+    box(dc, 12, HDR_H + 8, g_sw - 12, HDR_H + 52, LINES ? b_bg : b_panel, 12);
+    if (LINES) grid_cell(dc, 12, HDR_H + 8, g_sw - 12, HDR_H + 52);
+    text(dc, g_dialed[0] ? g_dialed : g_bst == 10 ? L"Keypad tones go to the call" : L"Enter a number", 28, HDR_H + 8, 520, HDR_H + 52, g_dialed[0] ? f_title : f_text, g_dialed[0] ? T->text : T->dim, DT_ONE);
+    if (name) text(dc, name, 520, HDR_H + 8, g_sw - 28, HDR_H + 52, f_text, T->dim, DT_R);
+    for (i = 0; i < 12; i++) {
+        int l = x0 + (i % 3) * (kw + 10), t = y0 + (i / 3) * (kh + 8);
+        k[0] = KEYS[i]; k[1] = 0;
+        button(dc, l, t, l + kw, t + kh, k, A_BKEY, KEYS[i], 0);
+    }
+    i = (bar_y() - 8 - y0 - 2 * 8) / 3;
+    if (g_bst == 10) button(dc, 572, y0, g_sw - 12, y0 + i, L"Hang up", A_BHANG, 0, 1);
+    else button(dc, 572, y0, g_sw - 12, y0 + i, L"Call", A_BDIAL, 0, 1);
+    button(dc, 572, y0 + i + 8, g_sw - 12, y0 + 2 * i + 8, L"+", A_BKEY, '+', 0);
+    button(dc, 572, y0 + 2 * i + 16, g_sw - 12, bar_y() - 8, L"Delete", A_BDEL, 0, 0);
+}
+static void bt_call(HANDLE dc) {                      /* ringing / calling / in a call */
+    WCHAR t[60];
+    const WCHAR *name = pb_lookup(CALL_NUM), *num = CALL_NUM[0] ? CALL_NUM : L"Unknown number";
+    int y = HDR_H + 16, w, by = bar_y() - 8 - 96;
+    if (g_bst == 9) wcpy(t, L"Incoming call", 60);
+    else if (g_bst == 8) wcpy(t, L"Calling...", 60);
+    else { DWORD sec = (__imp_GetTickCount() - g_call_t0) / 1000; __imp_wsprintfW(t, L"In a call  %u:%02u", sec / 60, sec % 60); }
+    text(dc, t, 24, y, g_sw - 24, y + 32, f_text, T->dim, DT_C);
+    text(dc, name ? name : num, 24, y + 34, g_sw - 24, y + 94, f_clock, T->text, DT_C);
+    if (name) text(dc, num, 24, y + 94, g_sw - 24, y + 124, f_title, T->dim, DT_C);
+    if (g_bst == 9) {
+        w = (g_sw - 24 - 16) / 2;
+        button(dc, 12, by, 12 + w, by + 96, L"Answer", A_BANS, 0, 1);
+        button(dc, 28 + w, by, g_sw - 12, by + 96, L"Reject", A_BHANG, 0, 0);
+        return;
+    }
+    w = (g_sw - 24 - 3 * 12) / 4;
+    button(dc, 12, by, 12 + w, by + 96, L"Hang up", A_BHANG, 0, 1);
+    button(dc, 24 + w, by, 24 + 2 * w, by + 96, g_call_mic ? L"Mic off" : L"Mute mic", A_BMIC, 0, g_call_mic);
+    button(dc, 36 + 2 * w, by, 36 + 3 * w, by + 96, L"Switch audio", A_BAUDIO, 0, 0);
+    button(dc, 48 + 3 * w, by, g_sw - 12, by + 96, L"Keypad", A_BTAB, BT_KEYPAD, 0);
+}
 static void paint_bt(HANDLE dc) {
-    static const WCHAR *const L5[] = { L"Home", L"Music", L"Calls", L"Contacts", L"Phone" };
-    int gap = 12, w = (g_sw - 24 - gap * 4) / 5, y = bar_y(), i;
+    static const WCHAR *const L6[] = { L"Home", L"Music", L"Calls", L"Contacts", L"Keypad", L"Phone" };
+    int gap = 10, w = (g_sw - 24 - gap * 5) / 6, y = bar_y(), i;
     bt_header(dc);
-    if (g_btab == BT_MUSIC) bt_music(dc);
+    if (g_btab == BT_KEYPAD) bt_keypad(dc);
+    else if (g_bst >= 8 && g_bst <= 10) bt_call(dc);         /* a call takes over the other tabs */
+    else if (g_btab == BT_MUSIC) bt_music(dc);
     else if (g_btab == BT_PHONE) bt_phone(dc);
     else bt_list(dc);
-    button(dc, 12, y, 12 + w, cbot() - 8, L5[0], A_HOME, 0, 0);
-    for (i = 1; i < 5; i++) button(dc, 12 + i * (w + gap), y, 12 + i * (w + gap) + w, cbot() - 8, L5[i], A_BTAB, i - 1, g_btab == i - 1);
+    button(dc, 12, y, 12 + w, cbot() - 8, L6[0], A_HOME, 0, 0);
+    for (i = 1; i < 6; i++) button(dc, 12 + i * (w + gap), y, i == 5 ? g_sw - 12 : 12 + i * (w + gap) + w, cbot() - 8, L6[i], A_BTAB, i - 1, g_btab == i - 1);
 }
 static void bt_action(int id, int arg) {
     switch (id) {
@@ -1286,6 +1339,22 @@ static void bt_action(int id, int arg) {
         bt_cmd((DWORD)arg, NULL);
         break;
     case A_BPBSYNC: if (bt_connected() && bt_cmd(18, NULL)) say(L"Asked the phone for its contacts: allow it on the phone if it asks."); break;
+    case A_BKEY: {
+        int n = wlen(g_dialed);
+        if (g_bst == 10 && arg != '+') { WCHAR k[2]; k[0] = (WCHAR)arg; k[1] = 0; bt_cmd(10, k); }   /* tone into the call */
+        if (n < 23) { g_dialed[n] = (WCHAR)arg; g_dialed[n + 1] = 0; }
+        break;
+    }
+    case A_BDEL: { int n = wlen(g_dialed); if (n) g_dialed[n - 1] = 0; break; }
+    case A_BDIAL:
+        if (!bt_connected()) { say(L"No phone connected."); break; }
+        if (!g_dialed[0]) { say(L"Enter a number first."); break; }
+        if (bt_cmd(9, g_dialed)) say(L"Calling...");
+        break;
+    case A_BANS: if (g_bst == 9) bt_cmd(8, NULL); break;
+    case A_BHANG: if (g_bst >= 8) bt_cmd(11, NULL); break;      /* rejects when ringing, ends otherwise */
+    case A_BMIC: if (g_bst >= 8 && bt_cmd(13, NULL)) g_call_mic = !g_call_mic; break;
+    case A_BAUDIO: if (g_bst >= 8 && bt_cmd(12, NULL)) say(L"Call audio switched (car <-> phone)."); break;
     case A_BROW: {
         DWORD now = __imp_GetTickCount();
         const WCHAR *num = g_btab == BT_CALLS ? cl_num(g_clist, arg) : pb_num(arg);
@@ -1322,7 +1391,8 @@ static void action(int id, int arg) {
     case A_MUSIC: g_page = PG_MUSIC; break;
     case A_MSRC: if (arg == 1) { g_page = PG_BT; g_btab = BT_MUSIC; bt_read(now, 1); } else g_msrc = arg; break;
     case A_BT: g_page = PG_BT; g_btab = BT_MUSIC; g_bscroll = 0; bt_read(now, 1); break;
-    case A_BTAB: case A_BCLIST: case A_BPLAY: case A_BPREV: case A_BNEXT: case A_BCONN: case A_BPBSYNC: case A_BROW: bt_action(id, arg); break;
+    case A_BTAB: case A_BCLIST: case A_BPLAY: case A_BPREV: case A_BNEXT: case A_BCONN: case A_BPBSYNC: case A_BROW:
+    case A_BKEY: case A_BDEL: case A_BDIAL: case A_BANS: case A_BHANG: case A_BMIC: case A_BAUDIO: bt_action(id, arg); break;
     case A_SONG: make_order(arg); music_play(arg); break;
     case A_MPLAY: music_toggle(); break;
     case A_MNEXT: if (g_cur < 0) music_toggle(); else music_step(1); break;
