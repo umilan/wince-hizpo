@@ -364,6 +364,20 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   (#3340 / #3339, slots 3339 / 3338; pressed ones glow red). The screen's title text ("BT", per language, table
   0x2b7a18, 128 bytes a screen) is object 0x5afef8. btmod.py replaces the five pictures in the pack copy: black bar,
   white home / back icons, grey tile when pressed (on every car screen while the copy runs).
+- **Volume** [likely, from code, Dec 9]. The level lives in the car app at 0x31cdd68 +0xa4 (0..max, max at +0xa8;
+  +0x88 = mute). Keys come from the MCU: its packet parser (near VA 0x12761c) copies three key bytes into 0x31cd770
+  +0x13..+0x15 and sets +0x12 = 1; the key handler (`0x1cdac`, from the app's timer) builds the code
+  (+0x13 | +0x15) | +0x14 << 8. Volume down = 0x224, 0x314 (0x311 / 0x341 first unmute); volume up = 0x234, 0x244
+  (0x241 first unmutes). Each calls `0x12b3ec(0x31cdd68, up)` (level ± 1, 0 = mute) and `0x12b988` (mute flag),
+  then shows the volume sheet. The sheet is the overlay 0xc117d8 ("%d" from +0xa4): shown by `0xd06cc`, hidden by
+  `0xd0370` after a timeout; a timer routine `0xd0740` also shows it whenever +0xa4 or +0x88 changed (any source).
+  The level is saved in `\APP Disk\APP Data\volume.bin`; "evol ..." routines (`0x12bdfc`) set the audio chip per
+  source. `WM_TKEYMSG` and the other registered messages (`_UIGEAR_BOX_NOTIFY_`, `MX_NAVI_HAS_MINIMUM`,
+  `EX_NOTIFY_HOME`...) are registered at 0x1b490 but no handler compares them: likely sent to other apps, not a way
+  in. `WM_NAVI_SET_VOLUME` (`0x12e40c`) sets only the navigation mix level.
+  Ways for Home: read +0xa4 / +0xa8 with ReadProcessMemory (read-only) for a level bar; change it by putting a
+  volume key into the key buffer (WriteProcessMemory into the car app, owner's OK first), so the car does exactly
+  what the knob does. Hiding the sheet needs the car-app copy (e.g. `0xd06cc` returns at once).
 - Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
