@@ -322,6 +322,10 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   posted and the other never consumed (the original app keeps them cleared). Note the snapshot offsets may be shifted
   against the BtServer offsets above (0xB65CC - 0xB623C = 0x390; the 0xB65A0..0xB6600 area is zero in all four).
   Next: find the MTK_v1 code that reads 0xb623c..0xb6274 / writes the header, and what gates it in the copy.
+  Within one run (original app, Dec 7, both 8-snapshot series: start, play, pause, next, call out, hang up, call in,
+  end) **only the dword at 0x8 changes** (a counter): play / pause, track, call state are not in this block (as CE
+  Probe maps it). So the live BT status reaches the car app some other way (BLUEZMW calls, events, another mapping),
+  and the copy's filled 0xb623c.. records may be its own commands (e.g. 4 = set device name) that BtServer never took.
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
   is not found yet.
 
