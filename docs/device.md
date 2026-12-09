@@ -300,6 +300,15 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   hid: Home now takes the front back during the first 4 s after it is shown. The panel has no BT key (owner);
   whether CALL opens BT is asked in the next run. The Windows CE desktop shows for ~1 s during the switch (between
   the original app ending and the copy drawing): expected.
+- Fourth unit run (Dec 9, 10:43): the owner reconnected the phone (Bluetooth off / on) while the copy ran: the pill stayed
+  red, the title "BT", pill taps "Not connected". So the copy doesn't miss a one-time message: it never takes the
+  connected state from `BtServer` at all. `BtServer.exe` has no window code (imports COREDLL + BLUEZMW only); it talks
+  to the car app only through `BT_MAP` ("BthNeedUpdate..." flags, "Cmd Module Start / Stop", "Start module, Old step"),
+  so restarting it alone is unlikely to help; next: compare the `BT_MAP` state words (original app vs copy) — needs the
+  owner's OK, the snapshots hold phone data. Home after NAVI: taking the front back worked (10:44:38). New problem:
+  while the car's navi screen is up it restarts `GOCE.exe` each time the copy it started ends; a copy that ended
+  because Home hid behind CE Probe was restarted every 2-4 s (20+ times), each start pushing CE Probe away. The NAVI
+  copy now lives as long as Home runs, until a newer NAVI copy replaces it (shared counter `GOCE_navi_copy`).
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
   is not found yet.
 

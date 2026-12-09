@@ -1148,11 +1148,21 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     if (other) {                                           /* already running (maybe hidden): ask it to come back */
         if (p_PostMessageW && p_PostMessageW(other, WM_COMEBACK, 0, 0)) {
             /* The car app started us for its NAVI key and watches this process: if it ends at once, the car takes
-               the screen back (its UI drawn over Home while Home still gets the taps; seen on the unit, Dec 2026).
-               So this second copy stays alive for as long as Home is on screen. */
-            int k;
-            for (k = 0; k < 8; k++) __imp_Sleep(250);    /* let Home show itself */
-            while (p_IsWindowVisible && p_IsWindowVisible(other)) __imp_Sleep(500);
+               the screen back (its UI drawn over Home while Home still gets the taps; Dec 7 2026), and while its
+               navi screen is up it starts GOCE.exe again every time the copy ends (Dec 9: a copy that ended when
+               Home hid behind CE Probe was restarted every 2-4 s, each start pushing CE Probe away). So this copy
+               stays alive as long as Home runs, until the next NAVI press starts a newer copy (a shared counter). */
+            HANDLE map = p_CreateFileMappingW ? p_CreateFileMappingW((HANDLE)-1, NULL, 4 /* PAGE_READWRITE */, 0, 4, L"GOCE_navi_copy") : NULL;
+            volatile DWORD *gen = map && p_MapViewOfFile ? (volatile DWORD *)p_MapViewOfFile(map, 2 /* FILE_MAP_WRITE */, 0, 0, 4) : NULL;
+            DWORD mine;
+            if (!gen) {                                  /* no shared memory: the old rule (alive while Home shows) */
+                int k;
+                for (k = 0; k < 8; k++) __imp_Sleep(250);
+                while (p_IsWindowVisible && p_IsWindowVisible(other)) __imp_Sleep(500);
+                return 0;
+            }
+            mine = ++*gen;
+            while (*gen == mine && __imp_FindWindowW(L"CarHomeWnd", NULL)) __imp_Sleep(500);
             return 0;
         }
         __imp_ShowWindow(other, 5);
