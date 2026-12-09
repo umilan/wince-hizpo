@@ -377,7 +377,10 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   in. `WM_NAVI_SET_VOLUME` (`0x12e40c`) sets only the navigation mix level.
   Ways for Home: read +0xa4 / +0xa8 with ReadProcessMemory (read-only) for a level bar; change it by putting a
   volume key into the key buffer (WriteProcessMemory into the car app, owner's OK first), so the car does exactly
-  what the knob does. Hiding the sheet needs the car-app copy (e.g. `0xd06cc` returns at once).
+  what the knob does. Both addresses are in the app's `.data` (0x236000..0x31d09f4), so fixed. The handler clears
+  +0x12 once it took the key (also when it drops one, e.g. +0x5 = 0). Its literal `ldr r5, =0x31cd770` sits at
+  VA 0x1d920. **Home v0.5 does this** (owner's OK Dec 9): finds the window class `MtkGps`, opens its process, writes
+  keys only if 0x1d920 holds 0x31cd770, one key at a time after +0x12 went back to 0 [not run on the unit yet]. Hiding the sheet needs the car-app copy (e.g. `0xd06cc` returns at once).
 - Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:

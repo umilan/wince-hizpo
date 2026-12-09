@@ -8,13 +8,14 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.4"
+#define VERSION L"v0.5"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
 #define DT_R   0x8826      /* ... right */
 #define HDR_H 72           /* the unit ignores touches above y = 70: header shows, never takes taps */
 #define BAR_H 72
+#define VOL_H 56          /* the car-volume strip, always along the bottom of every page */
 #define WM_COMEBACK 0x8001 /* WM_APP + 1: a second GOCE.exe (NAVI pressed again) asks us to show */
 
 static HANDLE g_hwnd;
@@ -146,7 +147,7 @@ static void scan_apps(void) {
 
 /* ---------------- pages, buttons ---------------- */
 enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC };
-enum { A_NONE, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
+enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
        A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW,
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR };
@@ -490,10 +491,11 @@ static void header(HANDLE dc, const WCHAR *title) {
         text(dc, d, 400, 0, g_sw - 24, HDR_H, f_bold, T->dim, DT_R);
     }
 }
-static int bar_y(void) { return g_sh - BAR_H + 8; }
+static int cbot(void) { return g_sh - VOL_H; }       /* bottom of a page's own content: the volume strip is below */
+static int bar_y(void) { return cbot() - BAR_H + 8; }
 static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, int primary) {
     int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, y = bar_y(), i;
-    for (i = 0; i < n; i++) button(dc, 12 + i * (w + gap), y, 12 + i * (w + gap) + w, g_sh - 8, labels[i], ids[i], 0, i == primary);
+    for (i = 0; i < n; i++) button(dc, 12 + i * (w + gap), y, 12 + i * (w + gap) + w, cbot() - 8, labels[i], ids[i], 0, i == primary);
 }
 static void banner(HANDLE dc, int y) {
     if (!g_banner[0] || (int)(__imp_GetTickCount() - g_banner_until) > 0) { g_banner[0] = 0; return; }
@@ -514,7 +516,7 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
 }
 static void paint_home(HANDLE dc) {
     WCHAR s1[40], s2[40], s3[40], t[40], d[60];
-    int g = 12, top = HDR_H + 12, fy = g_sh - 2, h = (fy - 10 - top - g) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
+    int g = 12, top = HDR_H + 12, fy = cbot() - 2, h = (fy - 10 - top - g) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
     WCHAR s4[48];
     fill(dc, 0, 0, g_sw, HDR_H, b_panel);              /* top bar: time left, date right, same font */
     fill(dc, 0, HDR_H - 2, g_sw, HDR_H, b_tile);
@@ -583,10 +585,10 @@ static void row(HANDLE dc, int y, int n, const WCHAR *const *labels, const int *
 static void clock_tabs(HANDLE dc) {
     static const WCHAR *const tabs[3] = { L"Clock", L"Stopwatch", L"Timer" };
     int gap = 12, w = (g_sw - 24 - 3 * gap) / 4, y = bar_y(), i;
-    button(dc, 12, y, 12 + w, g_sh - 8, L"Home", A_HOME, 0, 0);
+    button(dc, 12, y, 12 + w, cbot() - 8, L"Home", A_HOME, 0, 0);
     for (i = 0; i < 3; i++) {
         int l = 12 + (i + 1) * (w + gap);
-        button(dc, l, y, l + w, g_sh - 8, tabs[i], A_CTAB, i, i == g_ctab);
+        button(dc, l, y, l + w, cbot() - 8, tabs[i], A_CTAB, i, i == g_ctab);
     }
 }
 static void paint_stopwatch(HANDLE dc) {
@@ -598,7 +600,8 @@ static void paint_stopwatch(HANDLE dc) {
     text(dc, t, 0, 16, g_nlap ? 520 : g_sw, ACT_Y - 12, f_huge, g_sw_run ? T->text : T->dim, DT_C);
     if (g_nlap) {                                       /* last laps, newest first */
         panel(dc, 530, 16, g_sw - 16, ACT_Y - 12, 16);
-        n = g_nlap < 6 ? g_nlap : 6;
+        n = (ACT_Y - 12 - 26) / 50;                          /* as many as fit above the buttons */
+        if (n > g_nlap) n = g_nlap;
         for (i = 0, y = 26; i < n; i++, y += 50) {
             int k = g_nlap - 1 - i;
             DWORD prev = k ? g_laps[k - 1] : 0;
@@ -734,26 +737,26 @@ static void paint_music(HANDLE dc) {
     panel(dc, x0, top + 3, g_sw - 12, bar_y() - 8, 16);
     if (g_cur >= 0) {
         song_name(t, g_cur, 80);
-        text(dc, t, x0 + 14, top + 8, g_sw - 26, top + 40, f_bold, T->text, DT_ONE);
+        text(dc, t, x0 + 14, top + 6, g_sw - 26, top + 34, f_bold, T->text, DT_ONE);
         song_folder(t, g_cur, 80);
-        text(dc, t, x0 + 14, top + 38, g_sw - 26, top + 62, f_small, T->dim, DT_ONE);
-    } else text(dc, L"Tap a song, or Play", x0 + 14, top + 8, g_sw - 26, top + 40, f_bold, T->dim, DT_ONE);
+        text(dc, t, x0 + 14, top + 32, g_sw - 26, top + 54, f_small, T->dim, DT_ONE);
+    } else text(dc, L"Tap a song, or Play", x0 + 14, top + 6, g_sw - 26, top + 34, f_bold, T->dim, DT_ONE);
     music_pos(&pos, &dur);
     fmt_secs(a, pos); fmt_secs(b, dur);
     __imp_wsprintfW(t, L"%s / %s", a, b);
-    text(dc, g_gb ? t : L"", x0 + 14, top + 64, g_sw - 26, top + 90, f_small, T->dim, DT_ONE);
-    add_btn(x0 + 14, top + 88, g_sw - 26, top + 112, A_MSEEK, 0);             /* tap the bar to jump */
-    box(dc, x0 + 14, top + 96, g_sw - 26, top + 104, LINES ? b_grid : b_tile2, 6);
-    if (dur) box(dc, x0 + 14, top + 96, x0 + 14 + (int)((g_sw - 40 - x0) * (pos > dur ? dur : pos) / dur), top + 104, b_accent, 6);
-    cy = top + 150;
+    text(dc, g_gb ? t : L"", x0 + 14, top + 54, g_sw - 26, top + 76, f_small, T->dim, DT_ONE);
+    add_btn(x0 + 14, top + 74, g_sw - 26, top + 98, A_MSEEK, 0);              /* tap the bar to jump */
+    box(dc, x0 + 14, top + 82, g_sw - 26, top + 90, LINES ? b_grid : b_tile2, 6);
+    if (dur) box(dc, x0 + 14, top + 82, x0 + 14 + (int)((g_sw - 40 - x0) * (pos > dur ? dur : pos) / dur), top + 90, b_accent, 6);
+    cy = top + 128;
     round_btn(dc, x0 + 62, cy, 30, A_MPREV, 0);
-    round_btn(dc, (x0 + g_sw - 12) / 2, cy, 36, A_MPLAY, 1);
+    round_btn(dc, (x0 + g_sw - 12) / 2, cy, 34, A_MPLAY, 1);
     round_btn(dc, g_sw - 74, cy, 30, A_MNEXT, 0);
-    cy += 52;
-    button(dc, x0 + 14, cy, x0 + 84, cy + 40, L"-", A_MVOL, -1, 0);
-    __imp_wsprintfW(t, L"Volume %d", g_mvol);
-    text(dc, t, x0 + 84, cy, g_sw - 96, cy + 40, f_text, T->text, DT_C);
-    button(dc, g_sw - 96, cy, g_sw - 26, cy + 40, L"+", A_MVOL, 1, 0);
+    cy += 40;                                           /* the player's own level (SD music only); the car volume is the strip below */
+    button(dc, x0 + 14, cy, x0 + 84, cy + 36, L"-", A_MVOL, -1, 0);
+    __imp_wsprintfW(t, L"Player %d", g_mvol);
+    text(dc, t, x0 + 84, cy, g_sw - 96, cy + 36, f_text, T->text, DT_C);
+    button(dc, g_sw - 96, cy, g_sw - 26, cy + 36, L"+", A_MVOL, 1, 0);
     if (g_nsong > rows) { __imp_wsprintfW(t, L"%d songs", g_nsong); text(dc, t, 400, 0, g_sw - 140, HDR_H, f_small, T->dim, DT_R); }
     banner(dc, bar_y() - 56);
     bar(dc, 4, g_shuffle ? L4s : L4, I4, -1);
@@ -778,6 +781,7 @@ static void paint_video(HANDLE dc) {
     banner(dc, bar_y() - 56);
     bar(dc, 2, L2, I2, 1);
 }
+static void vol_strip(HANDLE dc);
 static void paint(HANDLE dc) {
     g_nbtn = 0;
     __imp_SelectObject(dc, __imp_GetStockObject(8));    /* NULL_PEN: shapes without outlines */
@@ -791,6 +795,7 @@ static void paint(HANDLE dc) {
     default: paint_home(dc); break;
     }
     if (g_page == PG_APPS) banner(dc, bar_y() - 56);
+    vol_strip(dc);
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;
@@ -920,11 +925,94 @@ static void video_tick(DWORD now) {                    /* 100 ms timer */
     show_again();
 }
 
+/* ---------------- car volume ----------------
+   The car app (window class MtkGps, \Windows\MTK_v1.exe or CE Probe's copy) keeps its volume at 0x31CDD68:
+   +0xA4 level, +0xA8 maximum, +0x88 mute. Its key handler (0x1CDAC, run from its timer) takes a key from the MCU
+   buffer at 0x31CD770: +0x13 | +0x15 | +0x14 << 8 once +0x12 is 1, then clears +0x12. Volume down = 0x224,
+   up = 0x234: the same keys the knob sends, so the car changes the level, saves it and shows its sheet as usual.
+   Home reads the level, and (owner's OK, Dec 9 2026) writes one key at a time into that buffer. All addresses are
+   in the app's .data (no ASLR, the same in the copy); before writing anything Home checks that the handler's
+   literal pool really points at 0x31CD770, so another firmware is only ever read, never written. docs/device.md 12. */
+#define CAR_VOL   0x31CDD68u
+#define CAR_KEYS  0x31CD770u
+#define CAR_CHECK 0x1D920u                                  /* ldr r5, =0x31CD770 in the key handler */
+static HANDLE g_carproc;
+static DWORD g_carpid, g_vsent, g_vwant_t;
+static int g_vlev = -1, g_vmax, g_vmute, g_vok, g_vwant = -1, g_vdrag;
+static int car_read(DWORD at, void *out, DWORD n) {
+    DWORD got = 0;
+    return g_carproc && p_ReadProcessMemory && p_ReadProcessMemory(g_carproc, (const void *)at, out, n, &got) && got == n;
+}
+static void car_open(void) {                           /* find the car app, (re)open it when it changed */
+    HANDLE w = __imp_FindWindowW(L"MtkGps", NULL);
+    DWORD pid = 0, lit = 0;
+    if (w && p_GetWindowThreadProcessId) p_GetWindowThreadProcessId(w, &pid);
+    if (pid == g_carpid && g_carproc) return;
+    if (g_carproc) __imp_CloseHandle(g_carproc);
+    g_carproc = NULL; g_carpid = pid; g_vok = 0; g_vwant = -1;
+    if (!pid || !p_OpenProcess) return;
+    g_carproc = p_OpenProcess(0x1F0FFF, 0, pid);
+    if (!g_carproc) { LOGERR(L"Car volume: opening the car app"); return; }
+    g_vok = car_read(CAR_CHECK, &lit, 4) && lit == CAR_KEYS && p_WriteProcessMemory;
+    LOG(LV_INFO, L"Car volume: car app %x found, volume keys %s", pid, g_vok ? L"on" : L"off (not the known car app: level read only)");
+}
+static int car_vol_read(void) {                         /* 1 when what is shown changed */
+    DWORD lev = 0, max = 0, mute = 0;
+    int l = -1, m = 0, mu = 0;
+    car_open();
+    if (car_read(CAR_VOL + 0xA4, &lev, 4) && car_read(CAR_VOL + 0xA8, &max, 4) && car_read(CAR_VOL + 0x88, &mute, 4)
+        && max >= 1 && max <= 100 && lev <= max) { l = (int)lev; m = (int)max; mu = (mute & 0xFF) != 0; }
+    if (l == g_vlev && m == g_vmax && mu == g_vmute) return 0;
+    g_vlev = l; g_vmax = m; g_vmute = mu;
+    return 1;
+}
+static void car_vol_step(DWORD now) {                   /* one key toward g_vwant once the car took the last one */
+    BYTE busy = 1, key[3];
+    if (g_vwant < 0) return;
+    if (!g_vok || g_vlev < 0 || (g_vwant == g_vlev && !g_vmute) || now - g_vwant_t > 4000) { g_vwant = -1; return; }
+    if (now - g_vsent < 90 || !car_read(CAR_KEYS + 0x12, &busy, 1) || busy) return;
+    key[0] = g_vwant > g_vlev || (g_vmute && g_vwant >= g_vlev) ? 0x34 : 0x24;   /* +0x13: 0x234 up / 0x224 down */
+    key[1] = 0x02; key[2] = 0;                                                   /* +0x14, +0x15 */
+    busy = 1;
+    if (p_WriteProcessMemory(g_carproc, (void *)(CAR_KEYS + 0x13), key, 3, NULL)
+        && p_WriteProcessMemory(g_carproc, (void *)(CAR_KEYS + 0x12), &busy, 1, NULL)) g_vsent = now;
+    else { LOGERR(L"Car volume: writing the key"); g_vwant = -1; }
+}
+static void car_vol_set(int want) {
+    if (!g_vok || g_vlev < 0) { say(g_carpid ? L"Volume: this car app is not the known one; Home only shows its level." : L"Volume: the car app is not running."); return; }
+    if (want < 0) want = 0;
+    if (want > g_vmax) want = g_vmax;
+    g_vwant = want;
+    g_vwant_t = __imp_GetTickCount();
+    car_vol_step(g_vwant_t);
+}
+#define VS_L 112                                        /* slider track, between the - and + buttons */
+static int vs_r(void) { return g_sw - 230; }
+static int vol_from_x(int x) { int w = vs_r() - VS_L; x -= VS_L; if (x < 0) x = 0; if (x > w) x = w; return (x * g_vmax + w / 2) / w; }
+static void vol_strip(HANDLE dc) {
+    WCHAR t[40];
+    int y0 = cbot(), cy = y0 + VOL_H / 2, shown = g_vwant >= 0 ? g_vwant : g_vlev, k;
+    fill(dc, 0, y0, g_sw, g_sh, b_panel);
+    fill(dc, 0, y0, g_sw, y0 + 2, b_tile);
+    button(dc, 12, y0 + 6, 96, g_sh - 6, L"-", A_CVOL, -1, 0);
+    button(dc, g_sw - 96, y0 + 6, g_sw - 12, g_sh - 6, L"+", A_CVOL, 1, 0);
+    box(dc, VS_L, cy - 5, vs_r(), cy + 5, LINES ? b_grid : b_tile2, 8);
+    if (g_vlev >= 0 && g_vmax) {
+        k = VS_L + (vs_r() - VS_L) * shown / g_vmax;
+        if (!g_vmute) box(dc, VS_L, cy - 5, k, cy + 5, b_accent, 8);
+        disc(dc, k, cy, 14, g_vmute ? b_dim : b_accent);
+        if (g_vmute) __imp_wsprintfW(t, L"Muted");
+        else __imp_wsprintfW(t, L"Vol %d", shown);
+    } else wcpy(t, g_carpid ? L"Vol ?" : L"no car app", 40);
+    text(dc, t, vs_r() + 16, y0, g_sw - 100, g_sh, f_bold, g_vlev >= 0 ? T->text : T->dim, DT_C);
+}
+
 /* ---------------- actions ---------------- */
 static void action(int id, int arg) {
     DWORD now = __imp_GetTickCount();
     switch (id) {
     case A_HOME: g_page = PG_HOME; break;
+    case A_CVOL: car_vol_set((g_vwant >= 0 ? g_vwant : g_vlev) + arg); break;
     case A_NAV:
         if (g_navit >= 0) launch(g_navit);
         else say(L"No Navit found on the SD card. Unpack navit for Windows CE onto the card (any folder).");
@@ -1018,9 +1106,11 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_MUSIC ? g_mscroll : g_scroll; g_dragged = 0;
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
         g_press = y >= HDR_H ? hit(x, y) : -1;
+        if (y >= cbot() && x >= VS_L - 16 && x < vs_r() + 16 && g_vlev >= 0) { g_vdrag = 1; g_press = -1; car_vol_set(vol_from_x(x)); }
         redraw();
         return 0;
-    case 0x0200:                                           /* WM_MOUSEMOVE: drag the app list */
+    case 0x0200:                                           /* WM_MOUSEMOVE: drag the app list, the volume */
+        if ((wp & 1) && g_vdrag && g_vok) { int v = vol_from_x(x); if (v != g_vwant) { car_vol_set(v); redraw(); } return 0; }
         if ((wp & 1) && g_page == PG_MUSIC && g_msrc == 0 && g_down_y >= music_top() && g_down_y < bar_y() && g_down_x < 460) {
             int dy = y - g_down_y, s;
             if (dy > 20 || dy < -20) { g_dragged = 1; g_press = -1; }
@@ -1046,6 +1136,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int i = g_press;
         __imp_ReleaseCapture();
         g_press = -1;
+        if (g_vdrag) { g_vdrag = 0; redraw(); return 0; }
         g_tap_x = x;
         if (i >= 0 && !g_dragged && hit(x, y) == i && y >= HDR_H) action(g_btn[i].id, g_btn[i].arg);
         else redraw();
@@ -1097,6 +1188,10 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             static DWORD last_min = 99;
             SYSTEMTIME st;
             video_tick(now);
+            if (p_IsWindowVisible && p_IsWindowVisible(hwnd)) {   /* car volume: only while Home is on screen */
+                car_vol_step(now);
+                if (car_vol_read() || g_vwant >= 0) redraw();
+            }
             if (music_tick() && (g_page == PG_MUSIC || g_page == PG_HOME) && p_IsWindowVisible && p_IsWindowVisible(hwnd)) redraw();
             if ((int)(g_away_until - now) > 0 && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) __imp_ShowWindow(g_hwnd, 0);
             if (g_tm_run && !tm_left()) {                  /* timer done: come to the front, flash, beep */

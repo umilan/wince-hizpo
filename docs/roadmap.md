@@ -14,6 +14,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   work with pressed pictures. Dec 8–9: media works after the switch, but the pill stayed red (even after a reconnect).
   Cause found in the code (Dec 9): the copy waited for good at the start-up step that starts its own BtServer.exe, so it
   never took the phone state. Fixed in the copy, plus a play / pause picture from BtServer's play status: next run.
+- Dec 9: **Home v0.5 car-volume strip** on every page (level read from the car app, −/+ and drag send the car's own
+  volume keys into its key buffer; owner's OK). Pages moved up to make room. Needs a device run.
 - Unit facts learned the hard way (device.md): the car UI is on an OSD layer above all windows, so our topmost
   windows must step aside when the car takes the foreground; the car watches the `GOCE.exe` it starts for NAVI;
   its title bar is opaque down to y ≈ 72; its volume popup covers y ≈ 342–460.

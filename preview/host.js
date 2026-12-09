@@ -340,6 +340,23 @@ const CEPreview = (() => {
     return l;
   }
   const win = (h) => topWins().find((w) => w.h === (h >>> 0));
+  const CAR_PROC = 0x3001, carVol = { level: 14, max: 30, mute: 0 }, carKeys = new Uint8Array(0x20);
+  function carMem(a) {
+    const le = (v, o) => (v >>> (8 * o)) & 0xff;
+    if (a >= 0x31CDD68 + 0xA4 && a < 0x31CDD68 + 0xA8) return le(carVol.level, a - 0x31CDE0C);
+    if (a >= 0x31CDD68 + 0xA8 && a < 0x31CDD68 + 0xAC) return le(carVol.max, a - 0x31CDE10);
+    if (a >= 0x31CDD68 + 0x88 && a < 0x31CDD68 + 0x8C) return le(carVol.mute, a - 0x31CDDF0);
+    if (a >= 0x1D920 && a < 0x1D924) return le(0x31CD770, a - 0x1D920);
+    if (a >= 0x31CD770 && a < 0x31CD790) return carKeys[a - 0x31CD770];
+    return 0;
+  }
+  function carKey() {                                      // like the car's key handler 0x1CDAC: 0x224 down, 0x234 up
+    if (!carKeys[0x12]) return;
+    const code = (carKeys[0x13] | carKeys[0x15]) | (carKeys[0x14] << 8);
+    carKeys[0x12] = 0;
+    if (code === 0x234) { carVol.level = Math.min(carVol.max, carVol.level + 1); carVol.mute = 0; }
+    if (code === 0x224) { carVol.level = Math.max(0, carVol.level - 1); carVol.mute = carVol.level === 0 ? 1 : 0; }
+  }
   function writeModule(me, path, pid) {
     const node = lookup(path), name = path.split("\\").pop();
     for (let i = 4; i < 1068; i += 4) wr32(me + i, 0);
@@ -370,6 +387,22 @@ const CEPreview = (() => {
     GetWindowTextW(h, p, n) { const w = win(h); return w ? putw(p, w.title, n) : 0; },
     GetWindowRect(h, p) { const w = win(h); if (!w) return 0; w.rc.forEach((v, i) => wr32(p + i * 4, v)); return 1; },
     IsWindowVisible(h) { if (h === TVD_HWND) return tvd.running && tvd.vis ? 1 : 0; const w = win(h); return w && w.vis ? 1 : 0; },
+    // The car app's volume (Home's volume strip): level / max / mute at 0x31CDD68 +0xA4 / +0xA8 / +0x88, the MCU key
+    // buffer at 0x31CD770 (+0x12 flag, +0x13..+0x15 key) and the key handler's literal 0x31CD770 at 0x1D920.
+    OpenProcess(acc, inh, pid) { return (pid >>> 0) === CAR_PID ? CAR_PROC : 0; },
+    ReadProcessMemory(h, at, out, n, pgot) {
+      if (h !== CAR_PROC) return 0;
+      for (let i = 0; i < n; i++) u8()[out + i] = carMem((at >>> 0) + i);
+      if (pgot) wr32(pgot, n);
+      return 1;
+    },
+    WriteProcessMemory(h, at, src, n, pgot) {
+      if (h !== CAR_PROC) return 0;
+      for (let i = 0; i < n; i++) carKeys[(at >>> 0) + i - 0x31CD770] = u8()[src + i];
+      if (pgot) wr32(pgot, n);
+      if (carKeys[0x12]) setTimeout(carKey, 60);         // the car's timer takes the key a moment later
+      return 1;
+    },
     GetWindowThreadProcessId(h, ppid) { const w = win(h); if (!w) return 0; wr32(ppid, w.pid); return w.pid + 4; },
     GetWindowLongW(h, i) { const w = win(h); return !w ? 0 : i === -16 ? w.style : i === -20 ? w.ex : 0; },
     GetForegroundWindow() { return app.exists && app.visible ? APP_HWND : 0x2000; },
@@ -656,7 +689,7 @@ const CEPreview = (() => {
       app.cls = wstr(cls); app.title = wstr(title);
       return APP_HWND;
     },
-    FindWindowW(pcls) { const c = wstr(pcls); return c === "tvd_demo" ? (tvd.running ? TVD_HWND : 0) : app.exists && c === app.cls ? APP_HWND : 0; },
+    FindWindowW(pcls) { const c = wstr(pcls); return c === "MtkGps" ? 0x2000 : c === "tvd_demo" ? (tvd.running ? TVD_HWND : 0) : app.exists && c === app.cls ? APP_HWND : 0; },
     RegisterWindowMessageW(p) { return wstr(p) === "tvdctrlmsg" ? TVD_MSG : 0xC100; },
     DestroyWindow(h) {
       if (h !== APP_HWND || !app.exists) return 0;
