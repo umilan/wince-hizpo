@@ -313,6 +313,15 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   is visible and ends when both are hidden; a newer NAVI copy replaces it (shared counter `GOCE_navi_copy`).
 - Dec 9, 11:37 run: phone Bluetooth off and on again while the copy ran (owner's videos): pill stays red, title "BT",
   "Not connected" — the reconnect doesn't reach the copy's connected state.
+- `BT_MAP` snapshots compared (owner's OK, Dec 9; offsets and small values only, contents not printed): original app
+  Dec 7 13:22 + 19:18 (phone connected) vs the copy Dec 9 10:47 (two snapshots, identical). Only 52 dwords differ.
+  (a) Header 0x8..0x26c: ~30 dwords differ (text-like values; 0x208 = 67 in both originals, 0 in the copy; 0xbc 0 → 17,
+  0x118 0 → 48, 0x158 0 → 1 in the copy): the car app writes this part at start, the copy wrote it differently.
+  (b) 0xb623c..0xb6274: zero in the originals, filled in the copy (0xb623c, 0xb6248, 0xb624c, 0xb6254 = 1, 0xb6258 = 4,
+  text-like words around them); same for 0xb6364..0xb6374 and 0xb6464..0xb646c. Reading: records / flags that one side
+  posted and the other never consumed (the original app keeps them cleared). Note the snapshot offsets may be shifted
+  against the BtServer offsets above (0xB65CC - 0xB623C = 0x390; the 0xB65A0..0xB6600 area is zero in all four).
+  Next: find the MTK_v1 code that reads 0xb623c..0xb6274 / writes the header, and what gates it in the copy.
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
   is not found yet.
 
