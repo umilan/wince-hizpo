@@ -346,6 +346,11 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   | +0xb6664, 2 dwords | dword +0xb6664 | +0xb65c4 | SPP state |
   The app's commands go the other way into the 60-byte slot at map +0x2c (`0x125dc(obj, cmd, param)`; BtServer copies
   it to its own `+0xB6604`); module start / stop goes through map +0x9c (`0xff00 | 1 / 2`).
+- Fifth unit run (Dec 9, 15:34 and 15:39): the copy with the step-3 fix (CRC 8305FD44, 96 words) ran, one car app
+  after 90 s, but the owner saw no change (pill red, no name / PIN). So the step-3 stall was not the whole story (or
+  not the story). CE Probe's switch now logs a read-only "BT check" (the running app's start-up step, BT state, play
+  status, its view of BT_MAP, and the map's "new post" flags) for the original app before it is stopped and every
+  10 s for the copy: the next run says where the copy stops.
 - **Play / pause picture** [likely, from code]: the car app copies the play info but never reads it (its own music page
   has one fixed ▶‖ button; tap = command 17, BtServer toggles by `BZ_GetMusicPlayStatus`). The play button is object
   0x5a7914 (pictures: +0x78 normal #2883, +0x7a pressed #2882; ids are pack slot + 1). btmod.py replaces

@@ -568,6 +568,28 @@ static int car_pids(DWORD *pids, int max) {             /* every running MTK_v1.
     for (i = 0; i < n && k < max; i++) if (wieq(pr[i].name, L"MTK_v1.exe")) pids[k++] = pr[i].pid;
     return k;
 }
+/* Read-only look at the car app's Bluetooth start-up (docs/device.md section 12): its step (4 = takes BtServer's posts),
+   its BT state byte (7 = connected) and the "new post" flags BtServer sets in BT_MAP (1 = not taken yet). Addresses
+   are the car app object 0x32d508 + offsets (no ASLR on CE: the same in the ROM app and the copy). No phone data. */
+static void bt_check(HANDLE proc, const WCHAR *who) {
+    DWORD step = 0xFFFFFFFFu, mapp = 0, play = 0xFFFFFFFFu, got = 0;
+    BYTE st = 0xFF;
+    HANDLE m;
+    const BYTE *v = NULL;
+    if (proc && p_ReadProcessMemory) {
+        p_ReadProcessMemory(proc, (const void *)0x3E6948u, &step, 4, &got);   /* +0xb9440 start-up step */
+        p_ReadProcessMemory(proc, (const void *)0x3E6950u, &mapp, 4, &got);   /* +0xb9448 its BT_MAP view */
+        p_ReadProcessMemory(proc, (const void *)0x3E2FA1u, &st, 1, &got);     /* +0xb5a99 BT state */
+        p_ReadProcessMemory(proc, (const void *)0x3E36B8u, &play, 4, &got);   /* +0xb61b0 play status */
+    }
+    m = p_CreateFileMappingW ? p_CreateFileMappingW(INVALID_HANDLE, NULL, 4, 0, BTMAP_SIZE, BTMAP_NAME) : NULL;
+    if (m && __imp_GetLastError() == 183 && p_MapViewOfFile) v = (const BYTE *)p_MapViewOfFile(m, 4, 0, 0, 0);
+    if (v) LOG(LV_INFO, L"BT check (%s): step %d, state %d, play %d, view %08x | BT_MAP tick %u, server %u, new: state %d (%d), info %d, play %d (status %d)",
+               who, (int)step, st, (int)play, mapp, le32(v + 8), le32(v + 0x1c), v[0xa0], v[0xa1], v[0x158], (int)le32(v + 0xB623C), (int)le32(v + 0xB6248));
+    else LOG(LV_INFO, L"BT check (%s): step %d, state %d, play %d, view %08x | BT_MAP not open", who, (int)step, st, (int)play, mapp);
+    if (v && p_UnmapViewOfFile) p_UnmapViewOfFile(v);
+    if (m) __imp_CloseHandle(m);
+}
 static void job_switchmod(int to_mod) {                 /* 1: run the copy, 0: back to the original */
     WCHAR exe[MAXP];
     DWORD pids[4], size;
@@ -584,6 +606,7 @@ static void job_switchmod(int to_mod) {                 /* 1: run the copy, 0: b
     LOG(LV_INFO, L"BT mod: stopping the car app (%d process%s)", n, n == 1 ? L"" : L"es");
     for (i = 0; i < n; i++) {
         h = p_OpenProcess(0x1F0FFF /*ALL_ACCESS*/, 0, pids[i]);
+        if (h) bt_check(h, L"running car app");
         if (!h || !p_TerminateProcess(h, 0)) LOGERR(L"BT mod: stop the car app");
         if (h) __imp_CloseHandle(h);
     }
@@ -617,6 +640,7 @@ static void job_switchmod(int to_mod) {                 /* 1: run the copy, 0: b
     for (i = 0; i < 90 && !g_cancel; i++) {
         STATUS(L"Watching for a second car app (%d s)", 90 - i);
         __imp_Sleep(1000);
+        if (i % 10 == 9) bt_check(pi.hProcess, to_mod ? L"copy" : L"original");
         n = car_pids(pids, 4);
         if (n > 1) {
             LOG(LV_WARN, L"BT mod: %d car apps running (something restarted the original) - stopping ours", n);

@@ -107,8 +107,11 @@ Last runs (Dec 8–9): the new BT page drew and prev / play / next controlled th
 after a reconnect. Found the cause: the copy waited for good at a start-up step that starts its own BtServer.exe (there
 is none next to the copy; the car's BtServer already runs), so it never read the phone state. The new copy skips that
 step. It also turns the middle button into **pause** (two bars) while music plays and back into **play** when stopped.
+Dec 9 15:34: that copy ran but nothing changed. This CE Probe writes a "BT check" line to its log during the
+switch (read-only: which start-up step the car app is at, connected or not, play status); keep music playing and
+leave the car on for 2 minutes after **Switch**, then bring the card back. A video is only needed if something changes.
 Open CE Probe (NAVI, then Home's **CE Probe** tile); it opens on the Guide.
-To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile. A phone video is best.
+To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile.
 
 1. **Before you start**: phone connected to the car, music playing over Bluetooth. Press the car's **CALL** key
    (BAND / CALL) once: does the BT page open? Back with NAVI: does Home stay on screen? CE Probe tile, **Next**.
