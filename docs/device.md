@@ -407,6 +407,16 @@ picture on a DirectDraw overlay, and never touches audio. The car's own AV-IN sc
 - A tap (`WM_LBUTTONUP`) on its window stops channel A and hides the window.
 - Which port is the AV-in socket and which the reversing camera is **unknown** (`MTK_v1` picks it at run time):
   Home's Video in page lets the owner try 0..4 and remembers the choice (`video_in=` in `\SDMMC\Home\settings.txt`).
+- **Picture in a box** [likely, from code, Dec 9; Home v0.8, not yet run on the unit]. `tvd_service` shows the picture
+  with `IDirectDrawSurface::UpdateOverlay(NULL, primary, NULL, 0x400 = show, NULL)` at VA 0x12f40 (the only show;
+  0x20 = hide at 0x12cd0 / 0x12fc4 / creation): no destination rectangle, so full screen; nothing (message,
+  registry) sets one. Home's copy `\SDMMC\Home\tvd_box.exe` changes that `mov r3, #0` (file 0x2340, e3a03000) to
+  `sub r3, pc, #0x1c20` (e24f3d70) → VA 0x11328 (file 0x728), where the debug string "Release Rear end video Surface
+  Success!" (only logged) now holds the RECT {16, 80, 384, 352}; both original values are checked first. Its window
+  procedure handles only WM_LBUTTONUP (stop A + hide), double clicks, 0x208 and "tvdctrlmsg" (also `'A'` / `'B'` in
+  the low word = stop that channel), so Home hides its window and keeps the taps. Open on the unit: whether the
+  overlay scales down to 368×272 (it scales the PAL / NTSC frame to 800×480 already) and whether a second start
+  message with another port switches the input while it runs.
 - `fastcameraui.exe` (reversing camera, starts before the HMI) uses `FSC1:` + `TVD1:` and a resource hand-over
   (`MTK_BACKCAR_START_EVENT`, `SYSTECH_BACKCAR_FILEMAP`). Home quits `tvd_service` when the picture closes so the
   decoder is free again. Still to check on the unit: reversing while Home's video is on screen.

@@ -679,25 +679,29 @@ const CEPreview = (() => {
   let presentPending = false;
   function presentLater() { if (!presentPending) { presentPending = true; requestAnimationFrame(() => { presentPending = false; }); } }
   /* stand-in for the unit's \Windows\tvd_service.exe (MTK CVBS-in demo): window "tvd_demo", message "tvdctrlmsg" */
-  const TVD_HWND = 0x2040, TVD_MSG = 0xC0DE, tvd = { running: false, vis: false, port: 0 };
+  const TVD_HWND = 0x2040, TVD_MSG = 0xC0DE, tvd = { running: false, vis: false, on: false, box: false, port: 0 };
   function tvdMsg(msg, wp, lp) {
     if (!tvd.running || msg !== TVD_MSG) return 0;
-    if (wp === 0xffff && lp === 0xffff) { tvd.running = tvd.vis = false; present(); return 1; }  // quit
-    tvd.port = wp >>> 16; tvd.vis = true; setTimeout(present, 0); return 1;                    // start: CHA port << 16 | CHB port
+    if (wp === 0xffff && lp === 0xffff) { setTimeout(() => { tvd.running = tvd.vis = tvd.on = false; present(); }, 300); return 1; }  // quit
+    if ((wp & 0xffff) === 0x41) { tvd.on = false; present(); return 1; }                       // 'A': stop channel A
+    tvd.port = wp >>> 16; tvd.vis = tvd.on = true; setTimeout(present, 0); return 1;           // start: CHA port << 16 | CHB port
   }
+  // the overlay: full screen from the ROM program, the box (16,80)-(384,352) from Home's patched copy tvd_box.exe
   function drawVideo() {
     const c = dctx, bars = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"];
+    const [l, t, r, b] = tvd.box ? [16, 80, 384, 352] : [0, 0, W, H], w = r - l, h = b - t, cx = (l + r) / 2, cy = (t + b) / 2;
     c.setTransform(S, 0, 0, S, 0, 0);
-    bars.forEach((b, i) => { c.fillStyle = b; c.fillRect(i * W / 7, 0, W / 7 + 1, H); });
-    c.fillStyle = "rgba(0,0,0,.7)"; c.fillRect(150, 190, 500, 100);
-    c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = fontCss(22, 700);
-    c.fillText("Simulated video input " + tvd.port, W / 2, 222);
-    c.font = fontCss(16, 400); c.fillText("(tvd_service.exe on the unit) - tap to go back", W / 2, 258);
+    bars.forEach((bc, i) => { c.fillStyle = bc; c.fillRect(l + i * w / 7, t, w / 7 + 1, h); });
+    c.fillStyle = "rgba(0,0,0,.7)"; c.fillRect(cx - w * 0.31, cy - 50, w * 0.62, 100);
+    c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = fontCss(tvd.box ? 18 : 22, 700);
+    c.fillText("Simulated video input " + tvd.port, cx, cy - 18);
+    c.font = fontCss(tvd.box ? 12 : 16, 400); c.fillText(tvd.box ? "(tvd_box.exe overlay)" : "(tvd_service.exe on the unit) - tap to go back", cx, cy + 18);
   }
   function present() {
-    if (tvd.vis) { drawVideo(); if (shell.state) shell.state(); return; }
+    if (tvd.on && !tvd.box && tvd.vis) { drawVideo(); if (shell.state) shell.state(); return; }
     if (appVisible()) { dctx.setTransform(1, 0, 0, 1, 0, 0); dctx.drawImage(appCanvas.canvas, 0, 0); dctx.setTransform(S, 0, 0, S, 0, 0); }
     else car.draw();
+    if (tvd.on && tvd.box) drawVideo();                     // a hardware overlay: above every window
     if (shell.state) shell.state();
   }
   function crash(e) {
@@ -729,7 +733,15 @@ const CEPreview = (() => {
     CreateProcessW(papp, pcmd) {
       const p = wstr(papp) || wstr(pcmd);
       if (!lookup(p)) return fail(2);
-      if (/tvd_service\.exe$/i.test(p)) { setTimeout(() => { tvd.running = true; }, 400); return 1; }
+      if (/tvd_(service|box)\.exe$/i.test(p)) {
+        if (tvd.running) { if (shell.toast) shell.toast("tvd_service.exe is already running!"); return 1; }   // its one-instance box
+        tvd.box = /tvd_box\.exe$/i.test(p);
+        if (tvd.box) {                                     // check Home's patch like the unit would run it
+          const f = lookup(p), d = f && f.data, w = (o) => d[o] | d[o + 1] << 8 | d[o + 2] << 16 | (d[o + 3] << 24 >>> 0);
+          if (!d || (w(0x2340) >>> 0) !== 0xE24F3D70 || w(0x728) !== 16 || w(0x734) !== 352) { if (shell.toast) shell.toast("tvd_box.exe is not patched as expected"); return 1; }
+        }
+        setTimeout(() => { tvd.running = true; }, 400); return 1;
+      }
       if (shell.toast) shell.toast("Simulator: the unit would now start " + p + " (other programs can't run in the preview). Press NAVI to come back.");
       return 1;
     },
@@ -870,7 +882,7 @@ const CEPreview = (() => {
   let down = false;
   function pointer(kind, x, y) {
     x = Math.max(0, Math.min(W - 1, Math.round(x))); y = Math.max(0, Math.min(H - 1, Math.round(y)));
-    if (tvd.vis) { if (kind === "up") { tvd.vis = false; present(); } return; }   // tvd_service: a tap hides the video
+    if (tvd.vis && tvd.on && !tvd.box) { if (kind === "up") { tvd.vis = tvd.on = false; present(); } return; }   // tvd_service: a tap hides the video
     if (!appVisible()) { if (kind === "down") car.tap(x, y); return; }
     if (app.busy) return;
     const lp = ((y & 0xffff) << 16) | (x & 0xffff);
@@ -972,6 +984,12 @@ const CEPreview = (() => {
   }
   const junk = (n, label) => { const b = new Uint8Array(n); b.set(enc.encode("SAMPLE FILE (browser preview): " + label + "\n")); return b; };
 
+  function tvdRom() {                                     // the two places Home's box patch checks, as on the unit
+    const d = junk(17920, "ROM module tvd_service.exe");
+    [0x00, 0x30, 0xA0, 0xE3].forEach((b, i) => { d[0x2340 + i] = b; });                     // mov r3, #0
+    [..."Release Rear end video Surface Success!"].forEach((ch, i) => { d[0x728 + 2 * i] = ch.charCodeAt(0); d[0x729 + 2 * i] = 0; });
+    return d;
+  }
   async function buildSample(goceBytes) {
     root = mkdirNode("", 0x10);
     images.clear();
@@ -982,7 +1000,7 @@ const CEPreview = (() => {
     const ROM = { attr: 0x1 | 0x4 | 0x40 };
     for (const [n, sz] of [["coredll.dll", 520000], ["gwes.dll", 610000], ["imaging.dll", 140000], ["toolhelp.dll", 9000], ["ole32.dll", 230000],
       ["serial.dll", 24000], ["touch.dll", 18000], ["wavedev.dll", 61000], ["tvin.dll", 33000], ["ddi.dll", 98000], ["fsdmgr.dll", 77000], ["tahoma.ttf", 260000], ["tvd_service.exe", 17920]])
-      putFile("\\Windows\\" + n, junk(sz, "ROM module " + n), ROM);
+      putFile("\\Windows\\" + n, n === "tvd_service.exe" ? tvdRom() : junk(sz, "ROM module " + n), ROM);
     putFile("\\Windows\\wince.nls", junk(4096, "locale"), ROM);
 
     const hmi = "\\ResidentFlash\\CarHMI\\";

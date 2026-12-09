@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.7"
+#define VERSION L"v0.8"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -160,6 +160,8 @@ static int g_tap_x;                                    /* x of the last tap (pro
 static WCHAR g_banner[200];                            /* message line above the bar / on the home screen */
 static DWORD g_banner_until;
 static HANDLE g_backdc, g_backbmp;
+enum { V_IDLE, V_STARTING, V_SHOWING, V_BOX, V_QUITTING };   /* video input (see the video section) */
+static int g_vstate;
 
 static void add_btn(int l, int t, int r, int b, int id, int arg) {
     if (g_nbtn >= 48) return;
@@ -774,25 +776,31 @@ static void paint_music(HANDLE dc) {
     banner(dc, bar_y() - 56);
     bar(dc, 4, g_shuffle ? L4s : L4, I4, -1);
 }
-static void paint_video(HANDLE dc) {
-    static const WCHAR *const L2[] = { L"Home", L"Show video" };
-    static const int I2[] = { A_HOME, A_VSHOW };
+static void paint_video(HANDLE dc) {                 /* picture box left (the overlay covers it), inputs right */
     WCHAR t[40];
-    int i, y = HDR_H + 16, w = (g_sw - 24 - 4 * 12) / 5;
+    int i, x0 = 400, y = HDR_H + 8, w = (g_sw - 12 - x0 - 2 * 10) / 3, on = g_vstate == V_BOX, gap = 12, bw = (g_sw - 24 - 2 * gap) / 3;
     header(dc, L"Video input");
-    text(dc, L"Input", 24, y, 300, y + 34, f_bold, T->text, DT_ONE);
-    y += 40;
-    for (i = 0; i < 5; i++) {
-        __imp_wsprintfW(t, L"Input %d", i);
-        button(dc, 12 + i * (w + 12), y, 12 + i * (w + 12) + w, y + 64, t, A_VPORT, i, i == g_vport);
+    fill(dc, 16, 80, 384, 352, __imp_GetStockObject(4));   /* black: the overlay draws here */
+    if (!on) {
+        text(dc, g_vstate == V_STARTING || g_vstate == V_QUITTING ? L"Starting..." : L"Picture shows here", 16, 180, 384, 214, f_bold, T->dim, DT_C);
+        text(dc, L"Show here: Home keeps working", 16, 216, 384, 246, f_small, T->dim, DT_C);
     }
-    y += 84;
-    text(dc, L"Shows the camera / AV-in picture full screen.", 24, y, g_sw - 24, y + 30, f_text, T->text, DT_ONE);
-    text(dc, L"Only the picture switches: Bluetooth music keeps playing.", 24, y + 30, g_sw - 24, y + 60, f_text, T->text, DT_ONE);
-    text(dc, L"Tap the picture (or press NAVI) to come back here.", 24, y + 72, g_sw - 24, y + 102, f_text, T->dim, DT_ONE);
-    text(dc, L"Black picture? Come back and try another input.", 24, y + 102, g_sw - 24, y + 132, f_text, T->dim, DT_ONE);
+    text(dc, L"Input", x0, y, g_sw - 12, y + 30, f_bold, T->text, DT_ONE);
+    y += 34;
+    for (i = 0; i < 5; i++) {
+        int l = x0 + (i % 3) * (w + 10), tt = y + (i / 3) * 62;
+        __imp_wsprintfW(t, L"Input %d", i);
+        button(dc, l, tt, l + w, tt + 54, t, A_VPORT, i, i == g_vport);
+    }
+    y += 2 * 62 + 6;
+    text(dc, L"Camera / AV-in picture only:", x0, y, g_sw - 12, y + 24, f_small, T->dim, DT_ONE);
+    text(dc, L"Bluetooth music keeps playing.", x0, y + 22, g_sw - 12, y + 46, f_small, T->dim, DT_ONE);
+    text(dc, L"Black? Try another input.", x0, y + 44, g_sw - 12, y + 68, f_small, T->dim, DT_ONE);
+    text(dc, L"Full screen: tap it or NAVI to come back.", x0, y + 66, g_sw - 12, y + 90, f_small, T->dim, DT_ONE);
     banner(dc, bar_y() - 56);
-    bar(dc, 2, L2, I2, 1);
+    button(dc, 12, bar_y(), 12 + bw, cbot() - 8, L"Home", A_HOME, 0, 0);
+    button(dc, 12 + bw + gap, bar_y(), 12 + 2 * bw + gap, cbot() - 8, on ? L"Stop" : L"Show here", A_VSHOW, 1, !on);
+    button(dc, 12 + 2 * (bw + gap), bar_y(), g_sw - 12, cbot() - 8, L"Full screen", A_VSHOW, 0, 0);
 }
 static void vol_strip(HANDLE dc);
 static void paint_bt(HANDLE dc);
@@ -840,7 +848,9 @@ static void show_again(void) {
     __imp_SetForegroundWindow(g_hwnd);
     redraw();
 }
+static void video_box_off(void);
 static void hide(int for_car, DWORD keep_hidden_ms) {
+    video_box_off();                                   /* the overlay would stay on screen over the car */
     g_hidden_at = __imp_GetTickCount();
     g_away_until = g_hidden_at + keep_hidden_ms;
     g_away_for_car = for_car;
@@ -871,13 +881,53 @@ static void launch(int i) {
    window stops the picture and hides the window. Worked out from tvd_service.exe and its test GUI
    tvd_tc_vfy.exe (Dec 2026); see docs/device.md. */
 #define TVD_EXE L"\\Windows\\tvd_service.exe"
-enum { V_IDLE, V_STARTING, V_SHOWING };
-static int g_vstate;
+/* Picture in a box: tvd_service shows its overlay with IDirectDrawSurface::UpdateOverlay(NULL, primary, NULL, SHOW)
+   (VA 0x12f40, the only call that shows it): no destination rectangle, so full screen. Home keeps a copy on the card,
+   \SDMMC\Home\tvd_box.exe, where that `mov r3, #0` (file 0x2340) is `sub r3, pc, #0x1c20`, a pointer to VBOX below,
+   stored over the debug string "Release Rear end video Surface Success!" (VA 0x11328, file 0x728; only ever logged).
+   The ROM program is never changed; the copy is only made when both original words match. In the box mode Home
+   hides tvd's window (its window procedure only reacts to taps, double clicks and "tvdctrlmsg") and keeps the screen
+   and the taps; the overlay covers just the box. */
+#define TVD_SIZE  17920
+#define TVD_INS   0x2340
+#define TVD_RECT  0x728
+static const DWORD VBOX[4] = { 16, 80, 384, 352 };     /* left, top, right, bottom: 368 x 272, 4:3 */
+static int g_vmode, g_vwant_mode = -1;                 /* g_vmode: what we started, 0 full screen, 1 box */
 static DWORD g_vt0, g_vfound;
 static UINT g_tvdmsg;
+static DWORD g_tvdw[(TVD_SIZE + 3) / 4];
 static HANDLE tvd_window(void) { return __imp_FindWindowW(L"tvd_demo", NULL); }
 static void video_quit(HANDLE w) {                     /* let tvd_service release the decoder (the reversing camera needs it) */
     if (w && g_tvdmsg && p_PostMessageW) p_PostMessageW(w, g_tvdmsg, 0xFFFF, 0xFFFF);
+}
+static DWORD le32(const BYTE *p) { return (DWORD)p[0] | (DWORD)p[1] << 8 | (DWORD)p[2] << 16 | (DWORD)p[3] << 24; }
+static int tvd_box_exe(WCHAR *out) {                   /* the patched copy, made (or checked) on the card */
+    static const char rel[8] = { 'R', 'e', 'l', 'e', 'a', 's', 'e', ' ' };
+    BYTE *b = (BYTE *)g_tvdw;
+    DWORD got = 0;
+    HANDLE h;
+    int i, ok;
+    path_join(out, g_dir, L"tvd_box.exe");
+    h = fopen_r(out);
+    if (h != INVALID_HANDLE) {                         /* already made: check it is ours */
+        ok = __imp_ReadFile(h, b, TVD_SIZE, &got, NULL) && got == TVD_SIZE && le32(b + TVD_INS) == 0xE24F3D70u && le32(b + TVD_RECT + 12) == VBOX[3];
+        __imp_CloseHandle(h);
+        if (ok) return 1;
+    }
+    h = fopen_r(TVD_EXE);
+    if (h == INVALID_HANDLE) return 0;
+    ok = __imp_ReadFile(h, b, TVD_SIZE + 1, &got, NULL) && got == TVD_SIZE;
+    __imp_CloseHandle(h);
+    if (!ok || le32(b + TVD_INS) != 0xE3A03000u) { LOG(LV_WARN, L"Video: tvd_service.exe is not the known one: no picture in a box"); return 0; }
+    for (i = 0; i < 8; i++) if (b[TVD_RECT + 2 * i] != (BYTE)rel[i] || b[TVD_RECT + 2 * i + 1]) { LOG(LV_WARN, L"Video: tvd_service.exe text differs: no box"); return 0; }
+    b[TVD_INS] = 0x70; b[TVD_INS + 1] = 0x3D; b[TVD_INS + 2] = 0x4F; b[TVD_INS + 3] = 0xE2;   /* sub r3, pc, #0x1c20 */
+    for (i = 0; i < 16; i++) b[TVD_RECT + i] = (BYTE)(VBOX[i / 4] >> (8 * (i % 4)));
+    h = fopen_w(out, 0);
+    if (h == INVALID_HANDLE) { LOGERR(L"Video: writing tvd_box.exe"); return 0; }
+    ok = __imp_WriteFile(h, b, TVD_SIZE, &got, NULL) && got == TVD_SIZE;
+    __imp_CloseHandle(h);
+    LOG(ok ? LV_OK : LV_ERR, L"Video: made %s (picture in a box)", out);
+    return ok;
 }
 static void video_send(HANDLE w) {
     if (!p_PostMessageW(w, g_tvdmsg, ((DWORD)g_vport << 16) | 5, 1u << 16)) {
@@ -886,42 +936,73 @@ static void video_send(HANDLE w) {
         g_vstate = V_IDLE;
         return;
     }
-    LOG(LV_OK, L"Video: input %d on the front screen", g_vport);
+    LOG(LV_OK, L"Video: input %d %s", g_vport, g_vmode ? L"in the box" : L"on the front screen");
     g_banner[0] = 0;
+    g_vt0 = __imp_GetTickCount();
+    if (g_vmode) {                                     /* box: Home stays in front and gets the taps */
+        __imp_ShowWindow(w, 0);
+        if (p_SetWindowPos) p_SetWindowPos(g_hwnd, (HANDLE)-1, 0, 0, 0, 0, 0x43);
+        __imp_SetForegroundWindow(g_hwnd);
+        g_vstate = V_BOX;
+        redraw();
+        return;
+    }
     if (p_SetWindowPos) p_SetWindowPos(w, (HANDLE)-1, 0, 0, 0, 0, 0x43);    /* above the car app, so it gets the tap */
     __imp_SetForegroundWindow(w);
     g_vstate = V_SHOWING;
-    g_vt0 = __imp_GetTickCount();
     hide(0, 2000);
 }
-static void video_start(void) {
+static void video_start(int box) {
     PROCESS_INFORMATION pi;
+    WCHAR exe[MAXP];
     HANDLE w;
     if (!exists(TVD_EXE)) { say(L"This unit has no \\Windows\\tvd_service.exe: video input is not available."); return; }
     if (!g_tvdmsg && p_RegisterWindowMessageW) g_tvdmsg = p_RegisterWindowMessageW(L"tvdctrlmsg");
     if (!g_tvdmsg || !p_PostMessageW) { say(L"Video input: the system lacks RegisterWindowMessage / PostMessage."); return; }
     save_settings();
     w = tvd_window();
-    if (w) { video_send(w); return; }                  /* never start a second copy: it would show an error box */
+    if (w) {                                           /* running: reuse it if it is the right one, else restart */
+        if (g_vstate != V_IDLE && g_vmode == box) { video_send(w); return; }
+        video_quit(w);
+        g_vwant_mode = box; g_vstate = V_QUITTING; g_vt0 = __imp_GetTickCount();
+        return;
+    }
+    if (box) { if (!tvd_box_exe(exe)) { say(L"Can't make the picture-in-a-box copy (see the log): use Full screen."); return; } }
+    else wcpy(exe, TVD_EXE, MAXP);
     memset(&pi, 0, sizeof pi);
-    if (!__imp_CreateProcessW(TVD_EXE, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
+    if (!__imp_CreateProcessW(exe, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
         WCHAR t[120];
-        __imp_wsprintfW(t, L"Could not start tvd_service.exe (error %u)", __imp_GetLastError());
+        __imp_wsprintfW(t, L"Could not start the video program (error %u)", __imp_GetLastError());
         say(t);
         return;
     }
     if (pi.hThread) __imp_CloseHandle(pi.hThread);
     if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
-    LOG(LV_INFO, L"Video: started %s", TVD_EXE);
+    LOG(LV_INFO, L"Video: started %s", exe);
+    g_vmode = box;
     g_vstate = V_STARTING;
     g_vt0 = __imp_GetTickCount();
     g_vfound = 0;
     say(L"Starting the video input...");
 }
+static void video_stop(void);
+static void video_box_off(void) { if (g_vstate == V_BOX) video_stop(); }
+static void video_stop(void) {                         /* end the picture (box or full screen) */
+    if (g_vstate == V_IDLE) return;
+    video_quit(tvd_window());
+    g_vstate = V_IDLE;
+    g_vwant_mode = -1;
+    LOG(LV_INFO, L"Video: stopped");
+}
 static void video_tick(DWORD now) {                    /* 100 ms timer */
     HANDLE w;
     if (g_vstate == V_IDLE) return;
     w = tvd_window();
+    if (g_vstate == V_QUITTING) {                      /* switching programs: wait until the old one is gone */
+        if (!w) { int m = g_vwant_mode; g_vstate = V_IDLE; g_vwant_mode = -1; if (m >= 0) video_start(m); }
+        else if (now - g_vt0 > 4000) { g_vstate = V_IDLE; say(L"The video program did not close: try again."); }
+        return;
+    }
     if (g_vstate == V_STARTING) {
         if (w) {                                       /* it hides its window once while starting: wait a moment */
             if (!g_vfound) g_vfound = now;
@@ -929,7 +1010,12 @@ static void video_tick(DWORD now) {                    /* 100 ms timer */
         } else if (now - g_vt0 > 6000) { g_vstate = V_IDLE; say(L"The video program did not open a window."); }
         return;
     }
-    /* showing: done when the user tapped the picture (window hidden) or the program ended */
+    if (g_vstate == V_BOX) {                           /* the box lives only on the Video page while Home shows */
+        if (!w) { g_vstate = V_IDLE; redraw(); return; }
+        if (g_page != PG_VIDEO || !(p_IsWindowVisible && p_IsWindowVisible(g_hwnd))) video_stop();
+        return;
+    }
+    /* full screen: done when the user tapped the picture (window hidden) or the program ended */
     if (w && now - g_vt0 < 1500) return;               /* give it time to show its window */
     if (w && p_IsWindowVisible && p_IsWindowVisible(w)) return;
     video_quit(w);
@@ -1422,8 +1508,11 @@ static void action(int id, int arg) {
         LOG(LV_INFO, L"Music: opening the car's %s", arg == 1 ? L"Bluetooth music" : L"radio");
         hide(1, 0);
         return;
-    case A_VPORT: g_vport = arg; break;
-    case A_VSHOW: video_start(); break;
+    case A_VPORT:
+        g_vport = arg;
+        if (g_vstate == V_BOX) { HANDLE w = tvd_window(); if (w) video_send(w); }   /* new input in the running box */
+        break;
+    case A_VSHOW: if (arg == 1 && (g_vstate == V_BOX || g_vstate == V_STARTING)) video_stop(); else video_start(arg); break;
     case A_CEPROBE:
         if (g_ceprobe >= 0) launch(g_ceprobe);
         else say(L"CEProbe.exe is not on the SD card: copy it next to GOCE.exe.");
