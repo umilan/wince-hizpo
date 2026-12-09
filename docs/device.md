@@ -358,8 +358,13 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   status 1 → ids #2891 / #2891 (the guitar's id, no longer drawn; its pack slot 2890 now holds a pause picture), else
   the play ids; on a change it sets byte +2 of 0x62a8f8 (BT screen redraw, as the car's own BT callbacks do). Open:
   whether BtServer posts a pause (the Dec 7 series had no play posts at all; on Dec 9 they came while playing).
-- Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
-  is not found yet.
+- **The car's top bar** [likely, from code + pictures, Dec 9]: built once at VA 0x30300 and shown on every car screen:
+  home button 0x59f518 at 0,0 79×53 (#3312 normal, #3311 pressed; pack slots 3311 / 3310), the bar picture 0x59f340
+  at 79,0 642×53 (#3347, slot 3346: grey with the red glowing line) and back 0x59f470 / 0x59f3c8 at 721,0 79×53
+  (#3340 / #3339, slots 3339 / 3338; pressed ones glow red). The screen's title text ("BT", per language, table
+  0x2b7a18, 128 bytes a screen) is object 0x5afef8. btmod.py replaces the five pictures in the pack copy: black bar,
+  white home / back icons, grey tile when pressed (on every car screen while the copy runs).
+- Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
 - **Picture wallpaper** [confirmed Dec 7 2026: with Factory Set → Others → Wallpaper option Enable, Setup offers a wallpaper from the SD card; `\SDMMC\Wallpaper\test.jpg` (800×480 JPEG) became the car home screen background, drawn under the clock, date and icons.  after Factory Set → Others → Wallpaper option Enable, `TgaJpg.bin` appeared; the car app keeps it open (CopyFile error 32, sharing violation), so CE Probe now copies it with a shared read]: Setup → Wallpaper (`StSet.stsetting.WallPaper`) saves a JPEG as `\APP Disk\BackPic\TgaJpg.bin`

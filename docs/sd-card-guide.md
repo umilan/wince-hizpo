@@ -109,7 +109,8 @@ is none next to the copy; the car's BtServer already runs), so it never read the
 step. It also turns the middle button into **pause** (two bars) while music plays and back into **play** when stopped.
 Dec 9 15:34: that copy ran but nothing changed. This CE Probe writes a "BT check" line to its log during the
 switch (read-only: which start-up step the car app is at, connected or not, play status); keep music playing and
-leave the car on for 2 minutes after **Switch**, then bring the card back. A video is only needed if something changes.
+leave the car on for 2 minutes after **Switch**, then bring the card back. New too: the car's top bar (home, title,
+back) is black with white icons instead of the red line (CE Probe asks to **Make copy** once for it). A video is only needed if something changes.
 Open CE Probe (NAVI, then Home's **CE Probe** tile); it opens on the Guide.
 To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile.
 

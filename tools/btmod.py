@@ -189,7 +189,9 @@ IMAGES = [(2832, 'toggle', 1), (2833, 'toggle', 0), (2838, 'header', 0),
           (2834, 'connect', 1), (2835, 'connect', 0), (2836, 'disconnect', 1), (2837, 'disconnect', 0),
           (2881, 'play', 1), (2882, 'play', 0), (2890, 'pause', 0), (2883, 'next', 1), (2884, 'next', 0), (2885, 'prev', 1), (2886, 'prev', 0),
           (2866, 'tab0', 1), (2867, 'tab0', 0), (2868, 'tab1', 1), (2869, 'tab1', 0), (2862, 'tab2', 1), (2863, 'tab2', 0),
-          (2876, 'tab3', 1), (2877, 'tab3', 0), (2874, 'tab4', 1), (2875, 'tab4', 0)]
+          (2876, 'tab3', 1), (2877, 'tab3', 0), (2874, 'tab4', 1), (2875, 'tab4', 0),
+          # the car's shared top bar (built at 0x30300, every car screen): home 0,0 / bar 79,0 642x53 / back 721,0
+          (3310, 'home', 1), (3311, 'home', 0), (3346, 'bar', 0), (3338, 'back', 1), (3339, 'back', 0)]
 IMAGE_ORIG = {2832: (162, 354, 16740428, 41469), 2833: (162, 354, 16781900, 40482), 2838: (273, 172, 16853704, 40589),
               2834: (144, 72, 16822384, 8180), 2835: (144, 72, 16830564, 7512), 2836: (144, 72, 16838076, 8482),
               2837: (144, 72, 16846560, 7143), 2881: (160, 69, 17298492, 7909), 2882: (160, 69, 17306404, 7354),
@@ -198,7 +200,9 @@ IMAGE_ORIG = {2832: (162, 354, 16740428, 41469), 2833: (162, 354, 16781900, 4048
               2862: (156, 87, 17191244, 14538), 2863: (156, 87, 17205784, 3453), 2866: (156, 85, 17211816, 16147),
               2867: (156, 85, 17227964, 3950), 2868: (156, 84, 17231916, 15660), 2869: (156, 84, 17247576, 3480),
               2874: (156, 86, 17254944, 15749), 2875: (156, 86, 17270696, 3494), 2876: (156, 85, 17274192, 15876),
-              2877: (156, 85, 17290068, 3864)}
+              2877: (156, 85, 17290068, 3864),
+              3310: (79, 53, 21164728, 10452), 3311: (79, 53, 21175180, 1878), 3346: (642, 53, 21238628, 7518),
+              3338: (79, 53, 21221004, 11126), 3339: (79, 53, 21232132, 1665)}
 
 
 # ---------------------------------------------------------------- art (drawn here, the owner's Frame 23 / 24 style)
@@ -313,7 +317,38 @@ def draw_tab(k, selected):
     return img.resize((W, H), Image.LANCZOS)
 
 
+BAR_H, BAR_SIDE_W, BAR_W = 53, 79, 642
+
+
+def draw_bar_part(kind, pressed):
+    """The car's top bar, black instead of grey + red line: plain black bar, white home / back icons; pressed = grey tile."""
+    from PIL import Image, ImageDraw
+    W, H = (BAR_W if kind == 'bar' else BAR_SIDE_W), BAR_H
+    img = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 255))
+    d = ImageDraw.Draw(img)
+    if kind == 'bar':
+        return img.resize((W, H), Image.LANCZOS)
+    if pressed:
+        d.rounded_rectangle([6 * S, 5 * S, (W - 6) * S, (H - 5) * S], radius=10 * S, fill=(TILE_PRESSED,) * 3 + (255,))
+    white, lw, cx, cy = (255, 255, 255, 255), 3 * S, W * S // 2, H * S // 2
+    if kind == 'home':
+        top, eave, base, half = cy - 13 * S, cy - 2 * S, cy + 12 * S, 13 * S
+        d.line([(cx - half - 2 * S, eave + 2 * S), (cx, top), (cx + half + 2 * S, eave + 2 * S)], fill=white, width=lw, joint='curve')
+        d.line([(cx - half + 3 * S, eave), (cx - half + 3 * S, base), (cx + half - 3 * S, base), (cx + half - 3 * S, eave)],
+               fill=white, width=lw, joint='curve')
+        d.rectangle([cx - 4 * S, base - 10 * S, cx + 4 * S, base], fill=white)
+    else:                                                   # back: a U-turn arrow pointing left
+        ax = cx + 3 * S                                      # arc centre x; top y cy - 8, bottom y cy + 10
+        d.arc([ax - 9 * S, cy - 8 * S, ax + 9 * S, cy + 10 * S], 270, 90, fill=white, width=lw)
+        d.line([(cx - 9 * S, cy - 8 * S + lw // 2), (ax, cy - 8 * S + lw // 2)], fill=white, width=lw)
+        d.line([(cx - 11 * S, cy + 10 * S - lw // 2), (ax, cy + 10 * S - lw // 2)], fill=white, width=lw)
+        d.polygon([(cx - 17 * S, cy - 8 * S + lw // 2), (cx - 8 * S, cy - 15 * S), (cx - 8 * S, cy - S)], fill=white)
+    return img.resize((W, H), Image.LANCZOS)
+
+
 def draw_button(kind, pressed):
+    if kind in ('home', 'bar', 'back'):
+        return draw_bar_part(kind, pressed)
     if kind.startswith('tab'):
         return draw_tab(int(kind[3]), pressed)
     if kind == 'toggle':
@@ -379,9 +414,10 @@ def screen(connected, pressed=False):
     imgs = {(kind, p): img for _, kind, p, img in all_images()}
     s = Image.new('RGBA', (800, 480), (0, 0, 0, 255))
     d = ImageDraw.Draw(s)
-    d.text((12, 20), '(car: home, BT)', fill=(110, 110, 110, 255))
-    d.text((700, 20), '(car: back)', fill=(110, 110, 110, 255))
-    d.line([(0, 72), (800, 72)], fill=(70, 20, 20, 255))                     # the car's title bar is opaque above this
+    s.alpha_composite(imgs[('home', 0)], (0, 0))                              # the car's top bar, restyled
+    s.alpha_composite(imgs[('bar', 0)], (BAR_SIDE_W, 0))
+    s.alpha_composite(imgs[('back', 0)], (BAR_SIDE_W + BAR_W, 0))
+    d.text((92, 18), 'BT (car title)', fill=(110, 110, 110, 255))
     d.rectangle([75, 342, 795, 460], outline=(60, 60, 60, 255))              # where the car's volume popup appears
     d.text((80, 446), "(car's volume popup)", fill=(80, 80, 80, 255))
     for k, r in enumerate(TAB_RECTS):

@@ -67,8 +67,8 @@ its interfaces.
    want one), car files copied, two full sets of Bluetooth memory snapshots (8 each) on the 2 GB card.
 1. **Now (owner's priority): the original car BT screen restyled** (`tools/btmod.py`, device.md §12 "One BT page
    mod"). Next car run = Guide (sd-card-guide §4b): pill green and name / PIN after the switch (start-up step fix),
-   play button turns to pause while playing, pill halves, Home after NAVI, CALL key. Open: the design's BACK tile, the
-   car's title bar (home / "BT" / back) still on top. Owner wants a quicker way into BT (no BT key): Home tile or
+   play button turns to pause while playing, pill halves, Home after NAVI, CALL key. Open: the design's BACK tile; the
+   car's top bar is restyled black (pictures only), its buttons not moved. Owner wants a quicker way into BT (no BT key): Home tile or
    "NAVI opens BT" option, not decided.
 2. ~~Launcher shell with themes + stopwatch/timer + start Navit / Doom / other SD apps.~~ **Home v0.1** (`apps/home`), waiting for its first device run.
 3. Mic level meter, SD music player, two-pane file manager.
