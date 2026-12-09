@@ -400,6 +400,7 @@ const CEPreview = (() => {
   }
   setInterval(btServer, 100);
   // Playwright / console: simCall("+421 900 107919") rings like an incoming call
+  if (typeof window !== "undefined") window.simFile = (p) => { const n = lookup(p); return n && !n.dir ? Array.from(n.data.subarray(0, n.size)) : null; };   // tests: read a file the app wrote
   if (typeof window !== "undefined") window.simCall = (num) => { cput(0xB5A98 + 0x60, num || "", 44); bt.state = 9; };
   function carKey() {                                      // like the car's key handler 0x1CDAC: 0x224 down, 0x234 up
     if (!carKeys[0x12]) return;
@@ -440,8 +441,13 @@ const CEPreview = (() => {
     IsWindowVisible(h) { if (h === TVD_HWND) return tvd.running && tvd.vis ? 1 : 0; const w = win(h); return w && w.vis ? 1 : 0; },
     // The car app's volume (Home's volume strip): level / max / mute at 0x31CDD68 +0xA4 / +0xA8 / +0x88, the MCU key
     // buffer at 0x31CD770 (+0x12 flag, +0x13..+0x15 key) and the key handler's literal 0x31CD770 at 0x1D920.
-    OpenProcess(acc, inh, pid) { return (pid >>> 0) === CAR_PID ? CAR_PROC : 0; },
+    OpenProcess(acc, inh, pid) { return (pid >>> 0) === CAR_PID ? CAR_PROC : (pid >>> 0) === TVD_PID && tvd.running ? TVD_PROC : 0; },
     ReadProcessMemory(h, at, out, n, pgot) {
+      if (h === TVD_PROC) {                              // tvd_service: frame info at 0x152A0 / 0x15168, a test picture
+        for (let i = 0; i < n; i++) { const b = tvdMem((at >>> 0) + i); if (b < 0) return 0; u8()[out + i] = b; }
+        if (pgot) wr32(pgot, n);
+        return 1;
+      }
       if (h !== CAR_PROC) return 0;
       for (let i = 0; i < n; i++) u8()[out + i] = carMem((at >>> 0) + i);
       if (pgot) wr32(pgot, n);
@@ -454,7 +460,7 @@ const CEPreview = (() => {
       if (carKeys[0x12]) setTimeout(carKey, 60);         // the car's timer takes the key a moment later
       return 1;
     },
-    GetWindowThreadProcessId(h, ppid) { const w = win(h); if (!w) return 0; wr32(ppid, w.pid); return w.pid + 4; },
+    GetWindowThreadProcessId(h, ppid) { if (h === TVD_HWND && tvd.running) { wr32(ppid, TVD_PID); return 1; } const w = win(h); if (!w) return 0; wr32(ppid, w.pid); return w.pid + 4; },
     GetWindowLongW(h, i) { const w = win(h); return !w ? 0 : i === -16 ? w.style : i === -20 ? w.ex : 0; },
     GetForegroundWindow() { return app.exists && app.visible ? APP_HWND : 0x2000; },
     SetWindowPos() { return 1; },
@@ -679,6 +685,16 @@ const CEPreview = (() => {
   let presentPending = false;
   function presentLater() { if (!presentPending) { presentPending = true; requestAnimationFrame(() => { presentPending = false; }); } }
   /* stand-in for the unit's \Windows\tvd_service.exe (MTK CVBS-in demo): window "tvd_demo", message "tvdctrlmsg" */
+  const TVD_PID = 0x7d0, TVD_PROC = 0x3301, TVD_Y = 0x40000000, TVD_C = 0x40100000;
+  function tvdMem(a) {                                   // 720x480, Y plane + interleaved CbCr (4:2:0): colour bars
+    const le = (v, k) => (v >>> (8 * k)) & 255, W = 720, H = 480;
+    const bars = [[235, 128, 128], [210, 16, 146], [170, 166, 16], [145, 54, 34], [106, 202, 222], [81, 90, 240], [41, 240, 110], [16, 128, 128]];
+    if (a >= 0x152A0 && a < 0x152A0 + 60) { const d = [0x3000000, TVD_Y, 0x3100000, TVD_C]; return le(d[(a - 0x152A0) >> 2] || 0, a & 3); }
+    if (a >= 0x15168 && a < 0x15174) return le([W, H, 2][(a - 0x15168) >> 2], a & 3);
+    if (a >= TVD_Y && a < TVD_Y + W * H) { const o = a - TVD_Y; return bars[((o % W) * 8 / W) | 0][0]; }
+    if (a >= TVD_C && a < TVD_C + W * H) { const o = a - TVD_C, b = bars[((o % W) * 8 / W) | 0]; return b[1 + (o & 1)]; }
+    return -1;
+  }
   const TVD_HWND = 0x2040, TVD_MSG = 0xC0DE, tvd = { running: false, vis: false, on: false, box: false, port: 0 };
   function tvdMsg(msg, wp, lp) {
     if (!tvd.running || msg !== TVD_MSG) return 0;

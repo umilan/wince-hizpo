@@ -417,6 +417,16 @@ picture on a DirectDraw overlay, and never touches audio. The car's own AV-IN sc
   the low word = stop that channel), so Home hides its window and keeps the taps. Open on the unit: whether the
   overlay scales down to 368×272 (it scales the PAL / NTSC frame to 800×480 already) and whether a second start
   message with another port switches the input while it runs.
+- **Snapshots** [likely, from code, Dec 9; Home v0.9, not yet run on the unit]. The overlay is not in any window, so a
+  screen grab can't see the picture. In `tvd_service`'s .data (the same in `tvd_box.exe`): `0x15198` is its main object;
+  TvdInit (around VA 0x13868) copies a 0x3c-byte answer of the decoder driver (DeviceIoControl, code 0x100) to
+  object +0x108 = **0x152A0** and logs "Buf %d PhyYAddr, dwVirYAddr, dwPhyCAddr, dwVirCAddr" = words +0, +4, +8, +0xc.
+  **0x15168** = width, height, signal mode (0x13a34: 720 × 576 PAL / 720 × 480 NTSC, default 720 × 480). Home's
+  *Snapshot* reads both and the planes at VirY / VirC with ReadProcessMemory only (no IOCTL) and writes
+  `\SDMMC\Home\snapshots\snap_<time>.bmp` (colour assumes Y plane + interleaved Cb/Cr 4:2:0), `.yuv` (Y, then
+  width × height bytes from VirC) and `.txt` (the 15 words). Open: whether VirY is readable from another process
+  (a kernel address would fail: the .txt is still written), how many buffers there are (the rest of the 0x3c bytes)
+  and the chroma layout; the .yuv / .txt from a device run settle it.
 - `fastcameraui.exe` (reversing camera, starts before the HMI) uses `FSC1:` + `TVD1:` and a resource hand-over
   (`MTK_BACKCAR_START_EVENT`, `SYSTECH_BACKCAR_FILEMAP`). Home quits `tvd_service` when the picture closes so the
   decoder is free again. Still to check on the unit: reversing while Home's video is on screen.

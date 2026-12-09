@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.8"
+#define VERSION L"v0.9"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -149,7 +149,7 @@ static void scan_apps(void) {
 enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT };
 enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
-       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW,
+       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP,
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR,
        A_BT, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO };
@@ -793,14 +793,21 @@ static void paint_video(HANDLE dc) {                 /* picture box left (the ov
         button(dc, l, tt, l + w, tt + 54, t, A_VPORT, i, i == g_vport);
     }
     y += 2 * 62 + 6;
-    text(dc, L"Camera / AV-in picture only:", x0, y, g_sw - 12, y + 24, f_small, T->dim, DT_ONE);
-    text(dc, L"Bluetooth music keeps playing.", x0, y + 22, g_sw - 12, y + 46, f_small, T->dim, DT_ONE);
-    text(dc, L"Black? Try another input.", x0, y + 44, g_sw - 12, y + 68, f_small, T->dim, DT_ONE);
-    text(dc, L"Full screen: tap it or NAVI to come back.", x0, y + 66, g_sw - 12, y + 90, f_small, T->dim, DT_ONE);
-    banner(dc, bar_y() - 56);
+    if (on && g_banner[0] && (int)(__imp_GetTickCount() - g_banner_until) <= 0) {   /* the box covers the left: messages here */
+        rrect(dc, x0, y, g_sw - 12, y + 90, b_tile2, 12);
+        text(dc, g_banner, x0 + 12, y + 6, g_sw - 24, y + 84, f_small, T->text, 0x0810);   /* WORDBREAK | NOPREFIX */
+    } else {
+        text(dc, L"Camera / AV-in picture only:", x0, y, g_sw - 12, y + 24, f_small, T->dim, DT_ONE);
+        text(dc, L"Bluetooth music keeps playing.", x0, y + 22, g_sw - 12, y + 46, f_small, T->dim, DT_ONE);
+        text(dc, L"Black? Try another input.", x0, y + 44, g_sw - 12, y + 68, f_small, T->dim, DT_ONE);
+        text(dc, L"Full screen: tap it or NAVI to come back.", x0, y + 66, g_sw - 12, y + 90, f_small, T->dim, DT_ONE);
+        banner(dc, bar_y() - 56);
+    }
+    bw = (g_sw - 24 - 3 * gap) / 4;
     button(dc, 12, bar_y(), 12 + bw, cbot() - 8, L"Home", A_HOME, 0, 0);
     button(dc, 12 + bw + gap, bar_y(), 12 + 2 * bw + gap, cbot() - 8, on ? L"Stop" : L"Show here", A_VSHOW, 1, !on);
-    button(dc, 12 + 2 * (bw + gap), bar_y(), g_sw - 12, cbot() - 8, L"Full screen", A_VSHOW, 0, 0);
+    if (on) button(dc, 12 + 2 * (bw + gap), bar_y(), 12 + 3 * bw + 2 * gap, cbot() - 8, L"Snapshot", A_VSNAP, 0, 0);
+    button(dc, 12 + 3 * (bw + gap), bar_y(), g_sw - 12, cbot() - 8, L"Full screen", A_VSHOW, 0, 0);
 }
 static void vol_strip(HANDLE dc);
 static void paint_bt(HANDLE dc);
@@ -993,6 +1000,87 @@ static void video_stop(void) {                         /* end the picture (box o
     g_vstate = V_IDLE;
     g_vwant_mode = -1;
     LOG(LV_INFO, L"Video: stopped");
+}
+/* Snapshot: the overlay is not in any window, so a screen grab can't see it. tvd_service keeps its frame buffer
+   description in .data (the same in tvd_box.exe): 0x152A0 = 60 bytes from the decoder driver, logged as PhyY, VirY,
+   PhyC, VirC; 0x15168 = width, height (720 x 576 PAL / 480 NTSC). Home only reads them with ReadProcessMemory
+   (passive, no IOCTL) and writes snap_<time>.bmp (colour assumes a Y plane plus interleaved CbCr), the raw planes
+   (.yuv) and the descriptor (.txt) to \SDMMC\Home\snapshots, so the colour order can be fixed from a device run. */
+#define TVD_DESC 0x152A0u
+#define TVD_SIZEV 0x15168u
+#define SNAP_W 720
+#define SNAP_H 576
+static BYTE g_snapy[SNAP_W * SNAP_H], g_snapc[SNAP_W * SNAP_H];
+static BYTE clamp8(int v) { return (BYTE)(v < 0 ? 0 : v > 255 ? 255 : v); }
+static int snap_read(HANDLE p, DWORD at, BYTE *out, DWORD n) {   /* in 4 KB pieces so one bad page only loses its part */
+    DWORD off, got, ok = 0;
+    for (off = 0; off < n; off += 4096) {
+        DWORD k = n - off < 4096 ? n - off : 4096;
+        got = 0;
+        if (p_ReadProcessMemory(p, (const void *)(at + off), out + off, k, &got) && got == k) ok += k;
+    }
+    return ok == n;
+}
+static void video_snap(void) {
+    HANDLE w = tvd_window(), p;
+    DWORD pid = 0, d[15], sz[3], i, x, y, ny, nc;
+    WCHAR dir[MAXP], base[MAXP], f[MAXP], t[200], st[24];
+    HANDLE h;
+    int okc;
+    if (!w || !p_GetWindowThreadProcessId || !p_OpenProcess || !p_ReadProcessMemory) { say(L"Snapshot: no video running."); return; }
+    p_GetWindowThreadProcessId(w, &pid);
+    p = pid ? p_OpenProcess(0x1F0FFF, 0, pid) : NULL;
+    if (!p) { LOGERR(L"Snapshot: opening tvd_service"); say(L"Snapshot: can't open the video program."); return; }
+    if (!snap_read(p, TVD_DESC, (BYTE *)d, 60) || !snap_read(p, TVD_SIZEV, (BYTE *)sz, 12)) {
+        __imp_CloseHandle(p); say(L"Snapshot: can't read the video program's frame info."); return;
+    }
+    if (sz[0] != SNAP_W || (sz[1] != 480 && sz[1] != 576)) { sz[0] = SNAP_W; sz[1] = 480; }
+    path_join(dir, g_dir, L"snapshots"); make_dirs(dir);
+    stamp(st); __imp_wsprintfW(f, L"snap_%s", st); path_join(base, dir, f);
+    wcpy(f, base, MAXP); wcat(f, L".txt", MAXP);
+    if ((h = fopen_w(f, 0)) != INVALID_HANDLE) {
+        __imp_wsprintfW(t, L"tvd frame info (0x152A0), size %dx%d mode %d", sz[0], sz[1], sz[2]); fputln(h, t);
+        for (i = 0; i < 15; i++) { __imp_wsprintfW(t, L"+%02x %08x", i * 4, d[i]); fputln(h, t); }
+        __imp_CloseHandle(h);
+    }
+    ny = sz[0] * sz[1]; nc = ny;                       /* read up to a 4:2:2 chroma plane; 4:2:0 uses half */
+    if (!d[1] || !snap_read(p, d[1], g_snapy, ny)) {
+        __imp_CloseHandle(p);
+        LOG(LV_WARN, L"Snapshot: frame memory at %x not readable", d[1]);
+        say(L"Snapshot: frame memory not readable here (info saved in Home\\snapshots)."); return;
+    }
+    okc = d[3] && snap_read(p, d[3], g_snapc, nc / 2);
+    if (okc && !snap_read(p, d[3] + nc / 2, g_snapc + nc / 2, nc / 2)) memset(g_snapc + nc / 2, 128, nc / 2);
+    __imp_CloseHandle(p);
+    if (!okc) memset(g_snapc, 128, nc);                /* grey picture when the colour plane can't be read */
+    wcpy(f, base, MAXP); wcat(f, L".yuv", MAXP);
+    if ((h = fopen_w(f, 0)) != INVALID_HANDLE) {
+        __imp_WriteFile(h, g_snapy, ny, &x, NULL); __imp_WriteFile(h, g_snapc, nc, &x, NULL); __imp_CloseHandle(h);
+    }
+    wcpy(f, base, MAXP); wcat(f, L".bmp", MAXP);
+    if ((h = fopen_w(f, 0)) == INVALID_HANDLE) { LOGERR(L"Snapshot: writing the picture"); say(L"Snapshot: can't write to the card."); return; }
+    {
+        DWORD hd[14], row = sz[0] * 3;
+        BYTE line[SNAP_W * 3], *b = (BYTE *)hd;
+        memset(hd, 0, sizeof hd);
+        hd[0] = 0x4D420000u;                           /* "BM" at bytes 2..3 of hd[0]; written from byte 2 */
+        hd[1] = 54 + row * sz[1]; hd[3] = 54; hd[4] = 40; hd[5] = sz[0]; hd[6] = sz[1]; hd[7] = 1 | 24 << 16;
+        hd[9] = row * sz[1];
+        __imp_WriteFile(h, b + 2, 54, &x, NULL);
+        for (y = sz[1]; y-- > 0;) {                   /* bottom-up */
+            const BYTE *py = g_snapy + y * sz[0], *pc = g_snapc + (y / 2) * sz[0];
+            for (x = 0; x < sz[0]; x++) {
+                int Y = py[x], U = pc[x & ~1u] - 128, V = pc[x | 1] - 128;
+                line[3 * x]     = clamp8(Y + ((454 * U) >> 8));
+                line[3 * x + 1] = clamp8(Y - ((88 * U + 183 * V) >> 8));
+                line[3 * x + 2] = clamp8(Y + ((359 * V) >> 8));
+            }
+            __imp_WriteFile(h, line, row, &x, NULL);
+        }
+        __imp_CloseHandle(h);
+    }
+    __imp_wsprintfW(t, L"Snapshot saved in Home\\snapshots as snap_%s.bmp%s", st, okc ? L"" : L" (no colour)");
+    say(t);
 }
 static void video_tick(DWORD now) {                    /* 100 ms timer */
     HANDLE w;
@@ -1512,6 +1600,7 @@ static void action(int id, int arg) {
         g_vport = arg;
         if (g_vstate == V_BOX) { HANDLE w = tvd_window(); if (w) video_send(w); }   /* new input in the running box */
         break;
+    case A_VSNAP: video_snap(); break;
     case A_VSHOW: if (arg == 1 && (g_vstate == V_BOX || g_vstate == V_STARTING)) video_stop(); else video_start(arg); break;
     case A_CEPROBE:
         if (g_ceprobe >= 0) launch(g_ceprobe);
