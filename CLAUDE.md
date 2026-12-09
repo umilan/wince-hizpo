@@ -61,8 +61,9 @@ without flashing firmware. Read `docs/device.md` before changing anything device
 - The car UI is drawn on an **OSD layer above every window**. A window of ours left on top underneath it is
   invisible but takes every tap meant for the car. Our apps hide when the car takes the foreground
   (`car_took_over` in base.h) and CE Probe hides after starting the car app copy. Keep it that way.
-- When NAVI starts `GOCE.exe` while Home already runs, the second copy must stay alive as long as Home runs (until a
-  newer NAVI copy replaces it): the car watches that process, takes the screen back when it ends, and restarts it.
+- When NAVI starts `GOCE.exe` while Home already runs, the second copy must stay alive while Home or CE Probe is on
+  screen and end once both are hidden: the car takes the screen back / restarts it when it ends too early, and while it
+  still runs the next NAVI press only shows the car's black navi screen.
 - Car-app patches (`tools/btmod.py`, `tools/mtkpatch.py`) only ever change **copies**; every original word is
   checked first. After changing `btmod.py`: regenerate `apps/ceprobe/btmod.h` (`--header`), run `--apply` on the
   owner's dump on the Mac and put the new exe CRC in `MOD_CRC` (apps/ceprobe/jobs.c). Car-app facts and addresses:

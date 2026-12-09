@@ -307,8 +307,12 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   so restarting it alone is unlikely to help; next: compare the `BT_MAP` state words (original app vs copy) — needs the
   owner's OK, the snapshots hold phone data. Home after NAVI: taking the front back worked (10:44:38). New problem:
   while the car's navi screen is up it restarts `GOCE.exe` each time the copy it started ends; a copy that ended
-  because Home hid behind CE Probe was restarted every 2-4 s (20+ times), each start pushing CE Probe away. The NAVI
-  copy now lives as long as Home runs, until a newer NAVI copy replaces it (shared counter `GOCE_navi_copy`).
+  because Home hid behind CE Probe was restarted every 2-4 s (20+ times), each start pushing CE Probe away. That version kept the NAVI
+  copy alive as long as Home ran: then (Dec 9, 11:38) the next NAVI presses showed only the car's black navi screen,
+  because the car starts nothing while its earlier navi process still runs. Now the copy lives while Home or CE Probe
+  is visible and ends when both are hidden; a newer NAVI copy replaces it (shared counter `GOCE_navi_copy`).
+- Dec 9, 11:37 run: phone Bluetooth off and on again while the copy ran (owner's videos): pill stays red, title "BT",
+  "Not connected" — the reconnect doesn't reach the copy's connected state.
 - Not done: the design's BACK tile (top-left) and hiding the car's title bar (home, "BT", back): their creation code
   is not found yet.
 
