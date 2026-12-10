@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.14"
+#define VERSION L"v0.15"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -573,7 +573,7 @@ static void paint_home(HANDLE dc) {
 static int apps_top(void) { return HDR_H + 8; }
 static int apps_rows(void) { return (bar_y() - 8 - apps_top()) / ROW_H; }
 static void paint_apps(HANDLE dc) {
-    static const WCHAR *const L3[] = { L"Home", L"Up", L"Down", L"Search again" };
+    static const WCHAR *const L3[] = { L"Menu", L"Up", L"Down", L"Search again" };
     static const int I3[] = { A_HOME, A_UP, A_DOWN, A_RESCAN };
     int top = apps_top(), rows = apps_rows(), i;
     WCHAR t[MAXP];
@@ -607,7 +607,7 @@ static void row(HANDLE dc, int y, int n, const WCHAR *const *labels, const int *
 static void clock_tabs(HANDLE dc) {
     static const WCHAR *const tabs[3] = { L"Clock", L"Stopwatch", L"Timer" };
     int gap = 12, w = (g_sw - 24 - 3 * gap) / 4, y = bar_y(), i;
-    button(dc, 12, y, 12 + w, cbot() - 8, L"Home", A_HOME, 0, 0);
+    button(dc, 12, y, 12 + w, cbot() - 8, L"Menu", A_HOME, 0, 0);
     for (i = 0; i < 3; i++) {
         int l = 12 + (i + 1) * (w + gap);
         button(dc, l, y, l + w, cbot() - 8, tabs[i], A_CTAB, i, i == g_ctab);
@@ -671,7 +671,7 @@ static void paint_clocks(HANDLE dc) {                 /* one page: big clock, st
     clock_tabs(dc);
 }
 static void paint_settings(HANDLE dc) {
-    static const WCHAR *const L2[] = { L"Home", L"Close Home" };
+    static const WCHAR *const L2[] = { L"Menu", L"Close Home" };
     static const int I2[] = { A_HOME, A_CLOSE };
     WCHAR t[300];
     int i, y = HDR_H + 16, w = (g_sw - 24 - (NTHEME - 1) * 12) / NTHEME;
@@ -703,7 +703,7 @@ static void paint_settings(HANDLE dc) {
 }
 /* The Media pages' bottom row: Home, then the sources. BT and SD are Home's own pages, Video is the Video page;
    Radio / CD / USB / AUX open the car's own screens (car_source below). */
-static const WCHAR *const SRC_L[7] = { L"Home", L"BT", L"Radio", L"CD", L"AUX", L"SD", L"AV" };   /* the owner's design order */
+static const WCHAR *const SRC_L[7] = { L"Menu", L"BT", L"Radio", L"CD", L"AUX", L"SD", L"AV" };   /* the owner's design order */
 static const int SRC_A[7] = { 0, 1, 3, 4, 6, 2, 7 };   /* A_SRC args: 1 BT, 2 SD, 3 Radio, 4 CD, 5 USB, 6 AUX, 7 Video */
 static void src_bar(HANDLE dc, int active) {
     int gap = 8, w = (g_sw - 24 - 6 * gap) / 7, y = bar_y(), i;
@@ -815,7 +815,7 @@ static void paint_video(HANDLE dc) {                 /* picture box left (the ov
         banner(dc, bar_y() - 56);
     }
     bw = (g_sw - 24 - 3 * gap) / 4;
-    button(dc, 12, bar_y(), 12 + bw, cbot() - 8, L"Home", A_HOME, 0, 0);
+    button(dc, 12, bar_y(), 12 + bw, cbot() - 8, L"Menu", A_HOME, 0, 0);
     button(dc, 12 + bw + gap, bar_y(), 12 + 2 * bw + gap, cbot() - 8, on ? L"Stop" : L"Show here", A_VSHOW, 1, !on);
     if (on) button(dc, 12 + 2 * (bw + gap), bar_y(), 12 + 3 * bw + 2 * gap, cbot() - 8, L"Snapshot", A_VSNAP, 0, 0);
     button(dc, 12 + 3 * (bw + gap), bar_y(), g_sw - 12, cbot() - 8, L"Full screen", A_VSHOW, 0, 0);
@@ -1440,7 +1440,7 @@ static void bt_music(HANDLE dc) {
     int y = HDR_H + 12, w = (g_sw - 24 - 2 * 16) / 3, ty = y + 156, th = bar_y() - 12 - ty, i;   /* tiles fill the space above the bar */
     if (!bt_connected()) {
         text(dc, L"No phone connected", 24, y + 20, g_sw - 24, y + 80, f_clock, T->dim, DT_C);
-        text(dc, L"Connect it on the phone, or in Home: Phone, Device.", 24, y + 90, g_sw - 24, y + 120, f_text, T->dim, DT_C);
+        text(dc, L"Connect it on the phone, or in Menu: Phone, Device.", 24, y + 90, g_sw - 24, y + 120, f_text, T->dim, DT_C);
         return;
     }
     text(dc, ti[0] ? ti : L"Bluetooth music", 24, y, g_sw - 24, y + 60, f_clock, T->text, DT_C);
@@ -1683,7 +1683,7 @@ static void bt_media(HANDLE dc) {
     /* song */
     if (!on) {
         text(dc, g_carknown ? L"NO PHONE CONNECTED" : L"CAR APP NOT FOUND", 20, 140, g_sw - 20, 210, f_song2, MC(110, 110, 110), DT_C);
-        text(dc, L"Connect it on the phone, or Home: Phone, Device", 20, 214, g_sw - 20, 250, f_mtab, dimt, DT_C);
+        text(dc, L"Connect it on the phone, or Menu: Phone, Device", 20, 214, g_sw - 20, 250, f_mtab, dimt, DT_C);
     } else {
         m_upper(t, ti[0] ? ti : L"Bluetooth music", 140);
         text(dc, t, 20, 140, g_sw - 20, 218, m_width(dc, t, f_song) > g_sw - 40 ? f_song2 : f_song, white, DT_C);
@@ -1716,7 +1716,7 @@ static void bt_media(HANDLE dc) {
     }
 }
 static void paint_bt(HANDLE dc) {                    /* PG_BT: Media page (BT music + sources), PG_PHONE: calls etc. */
-    static const WCHAR *const L5[] = { L"Home", L"Calls", L"Contacts", L"Keypad", L"Device" };
+    static const WCHAR *const L5[] = { L"Menu", L"Calls", L"Contacts", L"Keypad", L"Device" };
     int gap = 10, w = (g_sw - 24 - gap * 4) / 5, y = bar_y(), i;
     if (g_page == PG_BT && g_bst >= 8 && g_bst <= 10) { g_page = PG_PHONE; g_btab = BT_CALLS; }   /* calls live on the Phone page */
     if (g_page == PG_BT) { bt_media(dc); return; }
