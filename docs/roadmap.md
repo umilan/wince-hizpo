@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 10: **Home v0.12 BT screen in the owner's design** (black, text tabs HOME BT RADIO CD AUX SD AV, big song /
+  artist, outline icons, tick-bar volume, car mute key 0x712). Tabs sit at y 72+ (the design had them at ~71, in the
+  dead strip). USB left out as in the design (still in the code). Needs a device run.
 - Unit facts learned the hard way (device.md): the car UI is on an OSD layer above all windows, so our topmost
   windows must step aside when the car takes the foreground; the car watches the `GOCE.exe` it starts for NAVI;
   its title bar is opaque down to y ≈ 72; its volume popup covers y ≈ 342–460.

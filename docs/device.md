@@ -386,7 +386,7 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   0x2b7a18, 128 bytes = 32 language pointers per screen, title = table[win - 1]): 1 Navi, 2 Radio, 3 Disc, 4 USB,
   5 USB2, 6 SD, 7 BT, 8 DTV, 9 AUX, 10 AV_IN, 11 Setup, 12 Clock... Keys: 0xc11 / 0x8221 Radio (2), 0xa11 / 0x16ff
   Disc (3), 0x17ff / 0x53ff USB (4, else USB2), 0x18ff / 0x54ff SD (6), 0x811 / 0xba21 Navi, 0x511 / 0x95ff main
-  menu, 0x1111 / 0x61ff Setup pages, 0x712 / 0x841 / 0x1221 / 0x1aff mute; **MODE** 0x912 / 0x941 / 0x19ff / 0x3021
+  menu, 0x1111 / 0x61ff Setup pages, 0x712 / 0x841 / 0x1221 / 0x1aff mute (`0x12b988(vol, 2)`, a toggle [likely]; Home v0.12's mute icon sends 0x712); **MODE** 0x912 / 0x941 / 0x19ff / 0x3021
   = next source that is on. 0x31cdd68 +0 is the current source (1 radio, 2 disc, 3 USB, 4 SD, 5 BT, 6 DTV, 7 TV,
   8 AUX, 9 AV_IN, 10 iPod, 11 Car CD, 15 USB2; `0x1ae50` maps it to a window, `0x2b77b4` the same as a byte table);
   a source is on when its window id is in the main-icon list 0x31cfa60 +0x10 (30 bytes, Factory set → Main icon,

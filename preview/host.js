@@ -410,6 +410,7 @@ const CEPreview = (() => {
     carKeys[0x12] = 0;
     if (code === 0x234) { carVol.level = Math.min(carVol.max, carVol.level + 1); carVol.mute = 0; }
     if (code === 0x224) { carVol.level = Math.max(0, carVol.level - 1); carVol.mute = carVol.level === 0 ? 1 : 0; }
+    if (code === 0x712) { carVol.mute = carVol.mute ? 0 : 1; if (shell.toast) shell.toast("Car: mute key -> " + (carVol.mute ? "muted" : "sound on")); }
     const SRC = { 0xC11: [1, "Radio"], 0xA11: [2, "Disc"], 0x17FF: [3, "USB"], 0x18FF: [4, "SD"] }, NAMES = { 1: "Radio", 2: "Disc", 3: "USB", 4: "SD", 5: "BT", 8: "AUX", 9: "AV-in" };
     if (SRC[code]) { carVol.src = SRC[code][0]; if (shell.toast) shell.toast("Car: key " + code.toString(16) + " -> " + SRC[code][1] + " screen"); }
     if (code === 0x912) {                                  // MODE: next source that is on (radio, disc, USB, SD, BT, AUX, AV-in)
@@ -601,6 +602,11 @@ const CEPreview = (() => {
       const s = wstr(ps, n < 0 ? -1 : n), c = d.bmp.ctx;
       const l = rdi32(prc), t = rdi32(prc + 4), r = rdi32(prc + 8), b = rdi32(prc + 12);
       const font = d.font || gdi.get(STOCK[17]), px = font.px || 13, lh = Math.round(px * 1.25);
+      if (fmt & 0x400) {                                    // CALCRECT: measure only (single line), draw nothing
+        c.save(); c.font = font.css; const w = Math.ceil(c.measureText(s.replace(/[\r\n]+/g, " ")).width); c.restore();
+        wr32(prc + 8, l + w); wr32(prc + 12, t + lh);
+        return lh;
+      }
       c.save();
       c.font = font.css; c.fillStyle = rgb(d.text);
       c.beginPath(); c.rect(l, t, r - l, b - t); c.clip();
