@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.10"
+#define VERSION L"v0.11"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -729,6 +729,11 @@ static void round_btn(HANDLE dc, int cx, int cy, int r, int id, int primary) {
     } else if (id == A_MNEXT) { tri_right(dc, cx - 11, cy, 14, 11, ic); fill(dc, cx + 4, cy - 11, cx + 9, cy + 12, ic); }
     else { tri_left(dc, cx + 11, cy, 14, 11, ic); fill(dc, cx - 9, cy - 11, cx - 4, cy + 12, ic); }
 }
+static int g_mseek = -1;                                /* SD player: position (s) while the runner is dragged */
+#define MS_L 484                                        /* the SD player's position bar, x from MS_L to ms_r() */
+static int ms_r(void) { return g_sw - 26; }
+static int ms_hit(int x, int y) { return g_page == PG_MUSIC && g_ms && y >= music_top() + 64 && y < music_top() + 96 && x >= MS_L - 16 && x < ms_r() + 16; }
+static int ms_from_x(int x, DWORD dur) { int w = ms_r() - MS_L; x -= MS_L; if (x < 0) x = 0; if (x > w) x = w; return (int)(dur * (DWORD)x / (DWORD)w); }
 static void paint_music(HANDLE dc) {
     static const WCHAR *const rp[3] = { L"Repeat: off", L"Repeat: all", L"Repeat: one" };
     WCHAR t[MAXP], a[24], b[24];
@@ -758,12 +763,16 @@ static void paint_music(HANDLE dc) {
         text(dc, t, x0 + 14, top + 32, g_sw - 26, top + 54, f_small, T->dim, DT_ONE);
     } else text(dc, L"Tap a song, or Play", x0 + 14, top + 6, g_sw - 26, top + 34, f_bold, T->dim, DT_ONE);
     music_pos(&pos, &dur);
+    if (g_mseek >= 0) pos = (DWORD)g_mseek;             /* dragging: show where it will jump */
     fmt_secs(a, pos); fmt_secs(b, dur);
     __imp_wsprintfW(t, L"%s / %s", a, b);
     text(dc, g_gb ? t : L"", x0 + 14, top + 54, g_sw - 26, top + 76, f_small, T->dim, DT_ONE);
-    add_btn(x0 + 14, top + 74, g_sw - 26, top + 98, A_MSEEK, 0);              /* tap the bar to jump */
-    box(dc, x0 + 14, top + 82, g_sw - 26, top + 90, LINES ? b_grid : b_tile2, 6);
-    if (dur) box(dc, x0 + 14, top + 82, x0 + 14 + (int)((g_sw - 40 - x0) * (pos > dur ? dur : pos) / dur), top + 90, b_accent, 6);
+    box(dc, MS_L, top + 82, ms_r(), top + 90, LINES ? b_grid : b_tile2, 6);   /* tap or drag the runner to jump */
+    if (dur) {
+        int k = MS_L + (int)((DWORD)(ms_r() - MS_L) * (pos > dur ? dur : pos) / dur);
+        box(dc, MS_L, top + 82, k, top + 90, b_accent, 6);
+        disc(dc, k, top + 86, g_mseek >= 0 ? 13 : 10, b_accent);
+    }
     cy = top + 128;
     round_btn(dc, x0 + 62, cy, 30, A_MPREV, 0);
     round_btn(dc, (x0 + g_sw - 12) / 2, cy, 34, A_MPLAY, 1);
@@ -1726,9 +1735,11 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
         g_press = y >= HDR_H ? hit(x, y) : -1;
         if (y >= cbot() && x >= VS_L - 16 && x < vs_r() + 16 && g_vlev >= 0) { g_vdrag = 1; g_press = -1; car_vol_set(vol_from_x(x)); }
+        if (ms_hit(x, y)) { DWORD pos, dur; if (music_pos(&pos, &dur) && dur) { g_mseek = ms_from_x(x, dur); g_press = -1; } }
         redraw();
         return 0;
     case 0x0200:                                           /* WM_MOUSEMOVE: drag the app list, the volume */
+        if ((wp & 1) && g_mseek >= 0) { DWORD pos, dur; if (music_pos(&pos, &dur) && dur) { int v = ms_from_x(x, dur); if (v != g_mseek) { g_mseek = v; redraw(); } } return 0; }
         if ((wp & 1) && g_vdrag && g_vok) { int v = vol_from_x(x); if (v != g_vwant) { car_vol_set(v); redraw(); } return 0; }
         if ((wp & 1) && g_page == PG_MUSIC && g_msrc == 0 && g_down_y >= music_top() && g_down_y < bar_y() && g_down_x < 460) {
             int dy = y - g_down_y, s;
@@ -1766,6 +1777,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         __imp_ReleaseCapture();
         g_press = -1;
         if (g_vdrag) { g_vdrag = 0; redraw(); return 0; }
+        if (g_mseek >= 0) { music_seek((DWORD)g_mseek); g_mseek = -1; redraw(); return 0; }   /* SD player: jump on release */
         g_tap_x = x;
         if (i >= 0 && !g_dragged && hit(x, y) == i && y >= HDR_H) action(g_btn[i].id, g_btn[i].arg);
         else redraw();

@@ -392,7 +392,8 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   a source is on when its window id is in the main-icon list 0x31cfa60 +0x10 (30 bytes, Factory set → Main icon,
   `0x1acbc`). AUX / AV_IN have no key of their own. Home v0.10 sends Radio / Disc / USB keys and reaches AUX with
   MODE keys until +0 reads 8. BtServer has no shuffle / repeat (no AVRCP player-setting calls in BtServer.exe or
-  BlueZMW.dll).
+  BlueZMW.dll), no seek / fast-forward (the car app only ever sends commands 3 and 5..18; AVRCP 1.3 has no set-position)
+  and no cover art (no BIP / AVRCP 1.6 imaging; the car app's artwork code is for iPod over USB only).
 - Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
