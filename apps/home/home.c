@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.13"
+#define VERSION L"v0.14"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -1569,11 +1569,11 @@ static void m_brushes(void) {
     if (mb_black) return;
     mb_black = __imp_CreateSolidBrush(MC(0, 0, 0));
     mb_white = __imp_CreateSolidBrush(MC(255, 255, 255));
-    mb_grey = __imp_CreateSolidBrush(MC(150, 150, 150));
+    mb_grey = __imp_CreateSolidBrush(MC(128, 128, 128));   /* icons: 50 % white */
     mb_dim = __imp_CreateSolidBrush(MC(70, 70, 70));
     mb_track = __imp_CreateSolidBrush(MC(28, 28, 28));
     mb_off = __imp_CreateSolidBrush(MC(62, 62, 62));
-    mb_hgrey = __imp_CreateSolidBrush(MC(58, 58, 58));
+    mb_hgrey = __imp_CreateSolidBrush(MC(50, 50, 50));
     mb_hwhite = __imp_CreateSolidBrush(MC(96, 96, 96));
     mb_hdim = __imp_CreateSolidBrush(MC(30, 30, 30));
 }
@@ -1644,12 +1644,11 @@ static void m_icon(HANDLE dc, int id, int cx, int cy) {   /* all in a 30 px tall
         m_strokes(dc, p, 6, 1, c);
         m_seg(dc, cx + 7, cy - 6, cx + 19, cy + 6, c);
         m_seg(dc, cx + 19, cy - 6, cx + 7, cy + 6, c);
-    } else if (id == A_BPLAY) {                         /* play triangle + pause bars; the half a tap does is white */
-        int pl = c || g_bplay != 1, pa = c || g_bplay == 1;
+    } else if (id == A_BPLAY) {                         /* one play-pause icon, one colour (owner, Dec 10) */
         p[0] = cx - 27; p[1] = cy - 14; p[2] = cx - 5; p[3] = cy; p[4] = cx - 27; p[5] = cy + 14;
-        m_strokes(dc, p, 3, 1, pl);
-        m_box(dc, cx + 4, cy - 14, cx + 12, cy + 14, pa);
-        m_box(dc, cx + 19, cy - 14, cx + 27, cy + 14, pa);
+        m_strokes(dc, p, 3, 1, c);
+        m_box(dc, cx + 4, cy - 14, cx + 12, cy + 14, c);
+        m_box(dc, cx + 19, cy - 14, cx + 27, cy + 14, c);
     } else if (id == A_BSET) {                          /* hexagon + circle: Bluetooth settings */
         static const int hx[6] = { 0, 13, 13, 0, -13, -13 }, hy[6] = { -15, -7, 7, 15, 7, -7 };
         for (i = 0; i < 6; i++) { p[2 * i] = cx + hx[i]; p[2 * i + 1] = cy + hy[i]; }
