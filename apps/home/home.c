@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.12"
+#define VERSION L"v0.13"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -1564,7 +1564,7 @@ static void bt_call(HANDLE dc) {                      /* ringing / calling / in 
    outline icons (previous, mute, play-pause, Bluetooth settings, next) and the car volume as a tick bar with - / +.
    The tab row sits at y 72..116 instead of the mock-up's ~71: the unit ignores taps above y = 72. */
 #define MC(r, g, b) ((DWORD)(r) | (DWORD)(g) << 8 | (DWORD)(b) << 16)
-static HANDLE mb_black, mb_white, mb_grey, mb_dim, mb_track, mb_off;
+static HANDLE mb_black, mb_white, mb_grey, mb_dim, mb_track, mb_off, mb_hgrey, mb_hwhite, mb_hdim;   /* mb_h*: soft edges */
 static void m_brushes(void) {
     if (mb_black) return;
     mb_black = __imp_CreateSolidBrush(MC(0, 0, 0));
@@ -1573,6 +1573,9 @@ static void m_brushes(void) {
     mb_dim = __imp_CreateSolidBrush(MC(70, 70, 70));
     mb_track = __imp_CreateSolidBrush(MC(28, 28, 28));
     mb_off = __imp_CreateSolidBrush(MC(62, 62, 62));
+    mb_hgrey = __imp_CreateSolidBrush(MC(58, 58, 58));
+    mb_hwhite = __imp_CreateSolidBrush(MC(96, 96, 96));
+    mb_hdim = __imp_CreateSolidBrush(MC(30, 30, 30));
 }
 static void m_line(HANDLE dc, int x0, int y0, int x1, int y1, int w, HANDLE br) {   /* thick line from w x w squares */
     int dx = x1 - x0, dy = y1 - y0, n = dx < 0 ? -dx : dx, k, h = w / 2;
@@ -1580,12 +1583,31 @@ static void m_line(HANDLE dc, int x0, int y0, int x1, int y1, int w, HANDLE br) 
     if (!n) n = 1;
     for (k = 0; k <= n; k++) { int x = x0 + dx * k / n, y = y0 + dy * k / n; fill(dc, x - h, y - h, x - h + w, y - h + w, br); }
 }
-static void m_poly(HANDLE dc, const int *p, int n, int w, HANDLE br) {   /* closed outline through n points (x, y pairs) */
-    for (int i = 0; i < n; i++) m_line(dc, p[2 * i], p[2 * i + 1], p[2 * ((i + 1) % n)], p[2 * ((i + 1) % n) + 1], w, br);
+/* Every outline icon on the Media page is drawn with one pen: 3 px strokes with a 1 px soft edge (a darker grey
+   around the stroke, drawn first), in a 30 px tall box, so previous / mute / play-pause / settings / next, the
+   volume - / + and the link mark all match. Shapes are lists of points; a stroke is open or closed. */
+#define M_PEN 3
+static void m_strokes(HANDLE dc, const int *p, int n, int closed, int col) {   /* col 0 grey, 1 white, 2 dim */
+    HANDLE core = col == 1 ? mb_white : col == 2 ? mb_dim : mb_grey, halo = col == 1 ? mb_hwhite : col == 2 ? mb_hdim : mb_hgrey;
+    int pass, i, m = closed ? n : n - 1;
+    for (pass = 0; pass < 2; pass++)
+        for (i = 0; i < m; i++) {
+            int j = (i + 1) % n;
+            m_line(dc, p[2 * i], p[2 * i + 1], p[2 * j], p[2 * j + 1], pass ? M_PEN : M_PEN + 2, pass ? core : halo);
+        }
 }
-static void m_frame(HANDLE dc, int l, int t, int r, int b, int rad, int w, HANDLE br) {   /* rounded outline */
-    rrect(dc, l, t, r, b, br, rad);
-    rrect(dc, l + w, t + w, r - w, b - w, mb_black, rad > 2 * w ? rad - 2 * w : 2);
+static void m_seg(HANDLE dc, int x0, int y0, int x1, int y1, int col) { int p[4]; p[0] = x0; p[1] = y0; p[2] = x1; p[3] = y1; m_strokes(dc, p, 2, 0, col); }
+static void m_circle(HANDLE dc, int cx, int cy, int r, int col) {   /* 16-gon, same pen */
+    static const int c16[16][2] = { {100,0},{92,38},{71,71},{38,92},{0,100},{-38,92},{-71,71},{-92,38},{-100,0},{-92,-38},{-71,-71},{-38,-92},{0,-100},{38,-92},{71,-71},{92,-38} };
+    int p[32], i;
+    for (i = 0; i < 16; i++) { p[2 * i] = cx + c16[i][0] * r / 100; p[2 * i + 1] = cy + c16[i][1] * r / 100; }
+    m_strokes(dc, p, 16, 1, col);
+}
+static void m_box(HANDLE dc, int l, int t, int r, int b, int col) {   /* rectangle with cut corners: reads as rounded */
+    int p[16];
+    p[0] = l + 2; p[1] = t; p[2] = r - 2; p[3] = t; p[4] = r; p[5] = t + 2; p[6] = r; p[7] = b - 2;
+    p[8] = r - 2; p[9] = b; p[10] = l + 2; p[11] = b; p[12] = l; p[13] = b - 2; p[14] = l; p[15] = t + 2;
+    m_strokes(dc, p, 8, 1, col);
 }
 static int m_pressed(int id) { return g_press >= 0 && g_btn[g_press].id == id; }
 static void m_upper(WCHAR *d, const WCHAR *s, int n) {   /* upper case for Latin-1 and Latin Extended-A (Slovak, Czech...) */
@@ -1607,37 +1629,32 @@ static int m_width(HANDLE dc, const WCHAR *s, HANDLE font) {
     __imp_DrawTextW(dc, s, -1, &rc, 0x0C20);              /* CALCRECT | SINGLELINE | NOPREFIX */
     return rc.right;
 }
-static void m_icon(HANDLE dc, int id, int cx, int cy) {   /* outline icons, 3 px strokes */
-    HANDLE c = m_pressed(id) ? mb_white : mb_grey;
-    int i;
+static void m_icon(HANDLE dc, int id, int cx, int cy) {   /* all in a 30 px tall box around (cx, cy), one pen */
+    int c = m_pressed(id) ? 1 : 0, i, p[12];
     add_btn(cx - 64, cy - 40, cx + 64, cy + 40, id, 0);
-    if (id == A_BPREV || id == A_BNEXT) {
-        int s = id == A_BPREV ? 1 : -1, p[6];
-        fill(dc, cx - s * 10 - 1, cy - 12, cx - s * 10 + 2, cy + 13, c);          /* bar */
-        p[0] = cx + s * 11; p[1] = cy - 12; p[2] = cx - s * 5; p[3] = cy; p[4] = cx + s * 11; p[5] = cy + 12;
-        m_poly(dc, p, 3, 3, c);
-    } else if (id == A_CMUTE) {
-        int p[12];
-        if (g_vmute) c = mb_white;
-        p[0] = cx - 17; p[1] = cy - 5; p[2] = cx - 10; p[3] = cy - 5; p[4] = cx - 1; p[5] = cy - 13;
-        p[6] = cx - 1; p[7] = cy + 13; p[8] = cx - 10; p[9] = cy + 5; p[10] = cx - 17; p[11] = cy + 5;
-        m_poly(dc, p, 6, 3, c);
-        m_line(dc, cx + 7, cy - 5, cx + 16, cy + 4, 3, c);
-        m_line(dc, cx + 16, cy - 5, cx + 7, cy + 4, 3, c);
-    } else if (id == A_BPLAY) {                          /* play and pause outlines; the one a tap does is white */
-        HANDLE pl = g_bplay == 1 ? c : mb_white, pa = g_bplay == 1 ? mb_white : c;
-        int p[6];
-        if (m_pressed(id)) pl = pa = mb_white;
-        p[0] = cx - 26; p[1] = cy - 14; p[2] = cx - 4; p[3] = cy; p[4] = cx - 26; p[5] = cy + 14;
-        m_poly(dc, p, 3, 3, pl);
-        m_frame(dc, cx + 4, cy - 15, cx + 14, cy + 15, 6, 3, pa);
-        m_frame(dc, cx + 18, cy - 15, cx + 28, cy + 15, 6, 3, pa);
-    } else if (id == A_BSET) {                           /* hexagon with a circle: Bluetooth settings */
+    if (id == A_BPREV || id == A_BNEXT) {               /* bar + triangle, mirrored for next */
+        int s = id == A_BPREV ? 1 : -1;
+        m_seg(dc, cx - s * 11, cy - 14, cx - s * 11, cy + 14, c);
+        p[0] = cx + s * 12; p[1] = cy - 14; p[2] = cx - s * 5; p[3] = cy; p[4] = cx + s * 12; p[5] = cy + 14;
+        m_strokes(dc, p, 3, 1, c);
+    } else if (id == A_CMUTE) {                         /* speaker + x; white while the car is muted */
+        if (g_vmute) c = 1;
+        p[0] = cx - 19; p[1] = cy - 6; p[2] = cx - 12; p[3] = cy - 6; p[4] = cx - 2; p[5] = cy - 14;
+        p[6] = cx - 2; p[7] = cy + 14; p[8] = cx - 12; p[9] = cy + 6; p[10] = cx - 19; p[11] = cy + 6;
+        m_strokes(dc, p, 6, 1, c);
+        m_seg(dc, cx + 7, cy - 6, cx + 19, cy + 6, c);
+        m_seg(dc, cx + 19, cy - 6, cx + 7, cy + 6, c);
+    } else if (id == A_BPLAY) {                         /* play triangle + pause bars; the half a tap does is white */
+        int pl = c || g_bplay != 1, pa = c || g_bplay == 1;
+        p[0] = cx - 27; p[1] = cy - 14; p[2] = cx - 5; p[3] = cy; p[4] = cx - 27; p[5] = cy + 14;
+        m_strokes(dc, p, 3, 1, pl);
+        m_box(dc, cx + 4, cy - 14, cx + 12, cy + 14, pa);
+        m_box(dc, cx + 19, cy - 14, cx + 27, cy + 14, pa);
+    } else if (id == A_BSET) {                          /* hexagon + circle: Bluetooth settings */
         static const int hx[6] = { 0, 13, 13, 0, -13, -13 }, hy[6] = { -15, -7, 7, 15, 7, -7 };
-        int p[12];
         for (i = 0; i < 6; i++) { p[2 * i] = cx + hx[i]; p[2 * i + 1] = cy + hy[i]; }
-        m_poly(dc, p, 6, 3, c);
-        ring(dc, cx, cy, 6, 3, c, mb_black);
+        m_strokes(dc, p, 6, 1, c);
+        m_circle(dc, cx, cy, 6, c);
     }
 }
 static void bt_media(HANDLE dc) {
@@ -1649,8 +1666,8 @@ static void bt_media(HANDLE dc) {
     m_brushes();
     fill(dc, 0, 0, g_sw, g_sh, mb_black);
     /* top line (nothing to tap up here): link, phone name | clock | unit name, PIN */
-    if (on) { m_line(dc, 28, 28, 34, 34, 3, mb_grey); m_line(dc, 34, 34, 46, 21, 3, mb_grey); }
-    else { m_line(dc, 29, 22, 41, 34, 3, mb_dim); m_line(dc, 41, 22, 29, 34, 3, mb_dim); }
+    if (on) { int ck[6] = { 27, 28, 33, 34, 45, 21 }; m_strokes(dc, ck, 3, 0, 0); }
+    else { m_seg(dc, 29, 22, 41, 34, 2); m_seg(dc, 41, 22, 29, 34, 2); }
     text(dc, !g_carknown ? L"Car app not found" : on ? (ph[0] ? ph : L"Phone") : L"No phone", 58, 6, 320, 50, f_mhdr, on ? grey : dimt, DT_ONE);
     clock_text(t);
     text(dc, t, 300, 4, 500, 52, f_mclk, white, DT_C);
@@ -1688,10 +1705,10 @@ static void bt_media(HANDLE dc) {
     /* car volume: - ticks + */
     add_btn(20, 410, 100, 466, A_CVOL, -1);
     add_btn(700, 410, 780, 466, A_CVOL, 1);
-    fill(dc, 50, 436, 73, 439, g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg < 0 ? mb_white : mb_grey);
     {
-        HANDLE pc = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg > 0 ? mb_white : mb_grey;
-        fill(dc, 728, 436, 751, 439, pc); fill(dc, 738, 426, 741, 449, pc);
+        int cm = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg < 0, cp = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg > 0;
+        m_seg(dc, 49, 437, 73, 437, cm);
+        m_seg(dc, 727, 437, 751, 437, cp); m_seg(dc, 739, 425, 739, 449, cp);
     }
     rrect(dc, vs_l(), 431, vs_r(), 444, mb_track, 12);
     for (i = 0; i < 64; i++) {
