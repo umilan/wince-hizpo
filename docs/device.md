@@ -440,6 +440,11 @@ picture on a DirectDraw overlay, and never touches audio. The car's own AV-IN sc
   width × height bytes from VirC) and `.txt` (the 15 words). Open: whether VirY is readable from another process
   (a kernel address would fail: the .txt is still written), how many buffers there are (the rest of the 0x3c bytes)
   and the chroma layout; the .yuv / .txt from a device run settle it.
+  **Dec 10 run (v0.9):** 720 × 480 NTSC (mode 1); PhyY 0x0A000000, VirY **0xD0CD0000**, PhyC 0x0A065400 (Y plane
+  0x65400 = 720 × 576 bytes: sized for PAL), VirC 0xD0D35400, +0x10 = 1, +0x2C..+0x33 = ASCII "YCBUFID0". VirY is a
+  kernel address: ReadProcessMemory fails, so the snapshot only wrote the .txt [confirmed]. A snapshot needs the
+  physical buffer mapped (VirtualCopy, not allowed for a user app on CE 6) or a kernel-mode helper: open.
+  The box started and switched inputs 0..4 without errors; whether the picture showed is for the owner to say.
 - `fastcameraui.exe` (reversing camera, starts before the HMI) uses `FSC1:` + `TVD1:` and a resource hand-over
   (`MTK_BACKCAR_START_EVENT`, `SYSTECH_BACKCAR_FILEMAP`). Home quits `tvd_service` when the picture closes so the
   decoder is free again. Still to check on the unit: reversing while Home's video is on screen.
