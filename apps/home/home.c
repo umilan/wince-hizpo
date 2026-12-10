@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.9"
+#define VERSION L"v0.10"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -33,7 +33,7 @@ static const Theme g_themes[] = {
     { L"High contrast", RGBc(0, 0, 0),     RGBc(0, 0, 0),     RGBc(0, 0, 0),     RGBc(0, 0, 0),     RGBc(255, 255, 255), RGBc(255, 255, 255), RGBc(225, 225, 225), RGBc(0, 0, 0) },  /* white on black, no tile / button fill */
 };
 #define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
-static int g_theme, g_clock24 = 1, g_vport, g_mvol = 8, g_shuffle;  /* g_mvol: music volume 0..10 */     /* g_vport: video input (CVBS port 0..4) last used */
+static int g_theme, g_clock24 = 1, g_vport, g_mvol = 8, g_shuffle, g_repeat = 1;   /* g_repeat: SD player 0 off, 1 all, 2 one */  /* g_mvol: music volume 0..10 */     /* g_vport: video input (CVBS port 0..4) last used */
 static HANDLE b_bg, b_panel, b_tile, b_tile2, b_accent, b_text, b_dim, b_on, b_grid;
 static HANDLE f_small, f_text, f_bold, f_title, f_clock, f_huge;
 #define T (&g_themes[g_theme])
@@ -79,6 +79,7 @@ static void load_settings(void) {
     g_mvol = ini_int(buf, "volume", 8);
     if (g_mvol < 0 || g_mvol > 10) g_mvol = 8;
     g_shuffle = ini_int(buf, "shuffle", 0) != 0;
+    g_repeat = ini_int(buf, "repeat", 1); if (g_repeat < 0 || g_repeat > 2) g_repeat = 1;
 }
 static void save_settings(void) {
     WCHAR p[MAXP], t[80];
@@ -86,7 +87,7 @@ static void save_settings(void) {
     path_join(p, g_dir, L"settings.txt");
     h = fopen_w(p, 0);
     if (h == INVALID_HANDLE) { LOGERR(L"Saving settings"); return; }
-    __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\nvideo_in=%d\r\nvolume=%d\r\nshuffle=%d\r\n", g_theme, g_clock24, g_vport, g_mvol, g_shuffle);
+    __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\nvideo_in=%d\r\nvolume=%d\r\nshuffle=%d\r\nrepeat=%d\r\n", g_theme, g_clock24, g_vport, g_mvol, g_shuffle, g_repeat);
     fput(h, t);
     __imp_CloseHandle(h);
 }
@@ -146,16 +147,16 @@ static void scan_apps(void) {
 }
 
 /* ---------------- pages, buttons ---------------- */
-enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT };
+enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE };   /* PG_BT: the Media page (start page) */
 enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
        A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP,
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR,
-       A_BT, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
+       A_BT, A_MEDIA, A_SRC, A_MREP, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
-static int g_nbtn, g_page = PG_HOME, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
+static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
 static int g_tap_x;                                    /* x of the last tap (progress bar seeking) */
 static WCHAR g_banner[200];                            /* message line above the bar / on the home screen */
 static DWORD g_banner_until;
@@ -259,7 +260,7 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         ring(dc, cx, cy, 26, 26, ic, ic);
         disc(dc, cx, cy, 10, bg);
         break;
-    case A_MUSIC:                                          /* two notes with a beam */
+    case A_MUSIC: case A_MEDIA:                            /* two notes with a beam */
         disc(dc, cx - 18, cy + 22, 12, ic);
         disc(dc, cx + 22, cy + 14, 12, ic);
         fill(dc, cx - 9, cy - 30, cx - 3, cy + 22, ic);
@@ -410,7 +411,12 @@ static int music_tick(void) {                           /* 100 ms timer: next so
         ((me_free)VT(g_me, 12))(g_me, code, p1, p2);
         if (code == 1 /* EC_COMPLETE */ || code == 3 /* EC_ERRORABORT */) done = 1;
     }
-    if (done) { music_step(1); return 1; }
+    if (done) {
+        if (g_repeat == 2 && g_cur >= 0) music_play(g_cur);
+        else if (g_repeat == 0 && g_opos >= g_nsong - 1) { music_stop(); g_mplaying = 0; }
+        else music_step(1);
+        return 1;
+    }
     if (g_mplaying) {                                   /* redraw when the shown second changes */
         static DWORD last = 0xFFFFFFFF;
         DWORD pos, dur;
@@ -500,7 +506,8 @@ static void header(HANDLE dc, const WCHAR *title) {
         text(dc, d, 400, 0, g_sw - 24, HDR_H, f_bold, T->dim, DT_R);
     }
 }
-static int cbot(void) { return g_sh - VOL_H; }       /* bottom of a page's own content: the volume strip is below */
+static int media_page(void) { return g_page == PG_BT || g_page == PG_MUSIC; }
+static int cbot(void) { return media_page() ? g_sh : g_sh - VOL_H; }   /* bottom of a page's own content: the volume strip is below (not on the Media pages) */
 static int bar_y(void) { return cbot() - BAR_H + 8; }
 static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, int primary) {
     int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, y = bar_y(), i;
@@ -544,14 +551,14 @@ static void paint_home(HANDLE dc) {
     if (!g_scanned) wcpy(s1, L"looking...", 40);
     else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
     else wcpy(s1, L"not on SD card", 40);
-    if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"SD card, radio", 48);
+    if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"BT, SD, radio", 48);
     {
         int w5 = (g_sw - 2 * g - 4 * g) / 5, k;
-        static const int ids[5] = { A_NAV, A_MUSIC, A_BT, A_VIDEO, A_CLOCKS };
+        static const int ids[5] = { A_NAV, A_MEDIA, A_BT, A_VIDEO, A_CLOCKS };
         for (k = 0; k < 5; k++) {
             int l = g + k * (w5 + g), r = k == 4 ? g_sw - g : l + w5;
-            const WCHAR *lab = k == 0 ? L"Navigation" : k == 1 ? L"Music" : k == 2 ? L"Phone" : k == 3 ? L"Video in" : L"Clock";
-            const WCHAR *sub = k == 0 ? s1 : k == 1 ? s4 : k == 2 ? L"Bluetooth" : k == 3 ? L"camera / AV-in" : s3;
+            const WCHAR *lab = k == 0 ? L"Navigation" : k == 1 ? L"Media" : k == 2 ? L"Phone" : k == 3 ? L"Video in" : L"Clock";
+            const WCHAR *sub = k == 0 ? s1 : k == 1 ? s4 : k == 2 ? L"calls, contacts" : k == 3 ? L"camera / AV-in" : s3;
             tile(dc, l, top, r, top + h, ids[k], lab, sub);
         }
     }
@@ -694,6 +701,14 @@ static void paint_settings(HANDLE dc) {
     banner(dc, bar_y() - 56);
     bar(dc, 2, L2, I2, -1);
 }
+/* The Media pages' bottom row: Home, then the sources. BT and SD are Home's own pages, Video is the Video page;
+   Radio / CD / USB / AUX open the car's own screens (car_source below). */
+static void src_bar(HANDLE dc, int active) {
+    static const WCHAR *const SL[8] = { L"Home", L"BT", L"SD", L"Radio", L"CD", L"USB", L"AUX", L"Video" };
+    int gap = 8, w = (g_sw - 24 - 7 * gap) / 8, y = bar_y(), i;
+    for (i = 0; i < 8; i++)
+        button(dc, 12 + i * (w + gap), y, i == 7 ? g_sw - 12 : 12 + i * (w + gap) + w, cbot() - 8, SL[i], i ? A_SRC : A_HOME, i, i == active);
+}
 #define MROW 52
 static int music_top(void) { return HDR_H + 72; }
 static int music_rows(void) { return (bar_y() - 8 - music_top()) / MROW; }
@@ -715,29 +730,15 @@ static void round_btn(HANDLE dc, int cx, int cy, int r, int id, int primary) {
     else { tri_left(dc, cx + 11, cy, 14, 11, ic); fill(dc, cx - 9, cy - 11, cx - 4, cy + 12, ic); }
 }
 static void paint_music(HANDLE dc) {
-    static const WCHAR *const tabs[3] = { L"SD card", L"Bluetooth", L"Radio" };
-    static const WCHAR *const L4[] = { L"Home", L"Up", L"Down", L"Shuffle: off" }, *const L4s[] = { L"Home", L"Up", L"Down", L"Shuffle: on" };
-    static const int I4[] = { A_HOME, A_MUP, A_MDOWN, A_MSHUF }, I1[] = { A_HOME };
-    static const WCHAR *const L1[] = { L"Home" };
+    static const WCHAR *const rp[3] = { L"Repeat: off", L"Repeat: all", L"Repeat: one" };
     WCHAR t[MAXP], a[24], b[24];
-    int i, tw = (g_sw - 24 - 2 * 12) / 3, top = music_top(), rows = music_rows(), x0 = 470, cy;
+    int i, tw = (g_sw - 24 - 3 * 12) / 4, top = music_top(), rows = music_rows(), x0 = 470, cy;
     DWORD pos, dur;
-    header(dc, L"Music");
-    for (i = 0; i < 3; i++) button(dc, 12 + i * (tw + 12), HDR_H + 8, 12 + i * (tw + 12) + tw, HDR_H + 60, tabs[i], A_MSRC, i, i == g_msrc);
-    if (g_msrc != 0) {                                  /* Bluetooth / radio: the car's own player for now */
-        int y = top + 4;
-        text(dc, g_msrc == 1 ? L"Bluetooth music plays through the car's own player." : L"The radio is tuned by the car's controller, not by Windows.",
-             24, y, g_sw - 24, y + 30, f_text, T->text, DT_ONE);
-        text(dc, g_msrc == 1 ? L"Play / pause / next and the song title will come here once the" : L"Station buttons in Home need the car's controller protocol first;",
-             24, y + 34, g_sw - 24, y + 64, f_text, T->dim, DT_ONE);
-        text(dc, g_msrc == 1 ? L"Bluetooth memory step (CE Probe) is done. Until then:" : L"until then the car's radio screen does it.",
-             24, y + 64, g_sw - 24, y + 94, f_text, T->dim, DT_ONE);
-        button(dc, 24, y + 110, 420, y + 170, g_msrc == 1 ? L"Open the car's Bluetooth music" : L"Open the car's radio", A_MCAR, g_msrc, 1);
-        text(dc, L"pauses SD music; NAVI comes back", 440, y + 110, g_sw - 24, y + 170, f_small, T->dim, DT_ONE);
-        banner(dc, bar_y() - 56);
-        bar(dc, 1, L1, I1, -1);
-        return;
-    }
+    header(dc, L"SD card music");
+    button(dc, 12, HDR_H + 8, 12 + tw, HDR_H + 60, L"Up", A_MUP, 0, 0);
+    button(dc, 24 + tw, HDR_H + 8, 24 + 2 * tw, HDR_H + 60, L"Down", A_MDOWN, 0, 0);
+    button(dc, 36 + 2 * tw, HDR_H + 8, 36 + 3 * tw, HDR_H + 60, g_shuffle ? L"Shuffle: on" : L"Shuffle: off", A_MSHUF, 0, g_shuffle);
+    button(dc, 48 + 3 * tw, HDR_H + 8, g_sw - 12, HDR_H + 60, rp[g_repeat], A_MREP, 0, g_repeat != 1);
     if (!g_nsong) text(dc, g_scanned ? L"No music (mp3, wma, wav) on the SD card." : L"Looking for music...", 24, top, x0 - 12, top + MROW, f_text, T->dim, DT_ONE);
     for (i = 0; i < rows && g_mscroll + i < g_nsong; i++) {
         int k = g_mscroll + i, y = top + i * MROW, pressed = g_press >= 0 && g_btn[g_press].id == A_SONG && g_btn[g_press].arg == k, cur = k == g_cur;
@@ -774,7 +775,7 @@ static void paint_music(HANDLE dc) {
     button(dc, g_sw - 96, cy, g_sw - 26, cy + 36, L"+", A_MVOL, 1, 0);
     if (g_nsong > rows) { __imp_wsprintfW(t, L"%d songs", g_nsong); text(dc, t, 400, 0, g_sw - 140, HDR_H, f_small, T->dim, DT_R); }
     banner(dc, bar_y() - 56);
-    bar(dc, 4, g_shuffle ? L4s : L4, I4, -1);
+    src_bar(dc, 2);
 }
 static void paint_video(HANDLE dc) {                 /* picture box left (the overlay covers it), inputs right */
     WCHAR t[40];
@@ -821,11 +822,11 @@ static void paint(HANDLE dc) {
     case PG_SETTINGS: paint_settings(dc); break;
     case PG_VIDEO: paint_video(dc); break;
     case PG_MUSIC: paint_music(dc); break;
-    case PG_BT: paint_bt(dc); break;
+    case PG_BT: case PG_PHONE: paint_bt(dc); break;
     default: paint_home(dc); break;
     }
     if (g_page == PG_APPS) banner(dc, bar_y() - 56);
-    vol_strip(dc);
+    if (!media_page()) vol_strip(dc);
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;
@@ -1176,6 +1177,64 @@ static void car_vol_set(int want) {
     g_vwant_t = __imp_GetTickCount();
     car_vol_step(g_vwant_t);
 }
+/* Car sources [likely, from code, Dec 10; docs/device.md 12]. The car app's key handler (0x1cdac) opens screens with
+   GotoWin (0x27d7c, window ids 1 Navi, 2 Radio, 3 Disc, 4 USB, 5 USB2, 6 SD, 7 BT, 9 AUX, 10 AV-in) for these MCU key
+   codes: 0xC11 Radio, 0xA11 Disc, 0x17FF USB (USB2 when USB is missing), 0x18FF SD, 0x912 MODE (next source that is
+   on). 0x31CDD68 +0 holds the current source (1 radio, 2 disc, 3 USB, 4 SD, 5 BT, 6 DTV, 8 AUX, 9 AV-in, 10 iPod,
+   15 USB2). AUX has no key: MODE until the source is 8, only if the car's main-icon list (0x31CFA60 +0x10, 30 window
+   ids, Factory set: Main icon) has AUX (9). Keys go through the same buffer as the volume keys (only the known car app). */
+#define CAR_SRC_CFG 0x31CFA60u
+static DWORD g_ckey, g_ckey_t, g_auxt;
+static int g_auxwant, g_auxtries;
+static int car_key_put(DWORD code) {                    /* 1 written, 0 the car has not taken the last key yet, -1 failed */
+    BYTE busy = 1, key[3];
+    if (!g_vok || !car_read(CAR_KEYS + 0x12, &busy, 1)) return -1;
+    if (busy) return 0;
+    key[0] = (BYTE)code; key[1] = (BYTE)(code >> 8); key[2] = 0;
+    busy = 1;
+    if (p_WriteProcessMemory(g_carproc, (void *)(CAR_KEYS + 0x13), key, 3, NULL)
+        && p_WriteProcessMemory(g_carproc, (void *)(CAR_KEYS + 0x12), &busy, 1, NULL)) { g_vsent = __imp_GetTickCount(); return 1; }
+    LOGERR(L"Car key: writing");
+    return -1;
+}
+static void car_src_tick(DWORD now);
+static int car_source(int which) {                      /* src_bar index 3 Radio, 4 CD, 5 USB, 6 AUX; 1 = the car takes over */
+    static const DWORD keys[3] = { 0xC11, 0xA11, 0x17FF };
+    car_open();
+    if (!g_vok) { say(g_carpid ? L"This car app is not the known one: use Car UI on the Home screen." : L"The car app is not running."); return 0; }
+    if (which == 6) {
+        BYTE cfg[30];
+        DWORD src = 0;
+        int k, on = 0;
+        if (car_read(CAR_SRC_CFG + 0x10, cfg, 30)) for (k = 0; k < 30; k++) on |= cfg[k] == 9;
+        if (!on) { say(L"AUX is off in the car (Factory set, Main icon: AUX)."); return 0; }
+        car_read(CAR_VOL, &src, 4);
+        LOG(LV_INFO, L"Car source: AUX (now source %d)", src);
+        if (src == 8) return 1;                         /* already AUX: just show the car */
+        g_auxwant = 1; g_auxtries = 0; g_auxt = 0;
+        return 1;
+    }
+    if (which < 3 || which > 5) return 0;
+    g_ckey = keys[which - 3]; g_ckey_t = __imp_GetTickCount(); g_auxwant = 0;
+    LOG(LV_INFO, L"Car source: key %x", g_ckey);
+    car_src_tick(g_ckey_t);
+    return 1;
+}
+static void car_src_tick(DWORD now) {                   /* 100 ms timer, also while Home is hidden */
+    if (g_ckey) {
+        int r = car_key_put(g_ckey);
+        if (r) g_ckey = 0;
+        else if (now - g_ckey_t > 2000) { g_ckey = 0; LOG(LV_WARN, L"Car source: the car did not take the key"); }
+    }
+    if (g_auxwant) {
+        DWORD src = 0;
+        if (!car_read(CAR_VOL, &src, 4)) { g_auxwant = 0; return; }
+        if (src == 8) { g_auxwant = 0; LOG(LV_OK, L"Car source: AUX after %d MODE keys", g_auxtries); return; }
+        if (g_auxtries >= 16) { g_auxwant = 0; LOG(LV_WARN, L"Car source: MODE did not reach AUX"); return; }
+        if (now - g_auxt < 900) return;                 /* let the car switch before the next MODE */
+        if (car_key_put(0x912) > 0) { g_auxtries++; g_auxt = now; }
+    }
+}
 #define VS_L 112                                        /* slider track, between the - and + buttons */
 static int vs_r(void) { return g_sw - 230; }
 static int vol_from_x(int x) { int w = vs_r() - VS_L; x -= VS_L; if (x < 0) x = 0; if (x > w) x = w; return (x * g_vmax + w / 2) / w; }
@@ -1367,10 +1426,10 @@ static void bt_header(HANDLE dc) {
 static void bt_music(HANDLE dc) {
     WCHAR t[80], a[24], b[24];
     const WCHAR *ti = ID3_STR(0x10), *ar = ID3_STR(0x110), *al = ID3_STR(0x210);
-    int y = HDR_H + 12, w = (g_sw - 24 - 2 * 16) / 3, ty = bar_y() - 8 - 110, i;
+    int y = HDR_H + 12, w = (g_sw - 24 - 2 * 16) / 3, ty = y + 156, th = bar_y() - 12 - ty, i;   /* tiles fill the space above the bar */
     if (!bt_connected()) {
         text(dc, L"No phone connected", 24, y + 20, g_sw - 24, y + 80, f_clock, T->dim, DT_C);
-        text(dc, L"Connect the phone in the Phone tab, or from the phone itself.", 24, y + 90, g_sw - 24, y + 120, f_text, T->dim, DT_C);
+        text(dc, L"Connect it on the phone, or in Home: Phone, Device.", 24, y + 90, g_sw - 24, y + 120, f_text, T->dim, DT_C);
         return;
     }
     text(dc, ti[0] ? ti : L"Bluetooth music", 24, y, g_sw - 24, y + 60, f_clock, T->text, DT_C);
@@ -1384,7 +1443,7 @@ static void bt_music(HANDLE dc) {
         box(dc, 24, y + 128, g_sw - 24, y + 134, LINES ? b_grid : b_tile2, 6);
         box(dc, 24, y + 128, x, y + 134, b_dim, 6);
     }
-    for (i = 0; i < 3; i++) media_tile(dc, 12 + i * (w + 16), ty, 12 + i * (w + 16) + w, ty + 102, i == 0 ? A_BPREV : i == 1 ? A_BPLAY : A_BNEXT);
+    for (i = 0; i < 3; i++) media_tile(dc, 12 + i * (w + 16), ty, 12 + i * (w + 16) + w, ty + th, i == 0 ? A_BPREV : i == 1 ? A_BPLAY : A_BNEXT);
 }
 static void bt_list(HANDLE dc) {
     static const WCHAR *const cl[3] = { L"Missed", L"Received", L"Dialled" };
@@ -1489,21 +1548,23 @@ static void bt_call(HANDLE dc) {                      /* ringing / calling / in 
     button(dc, 36 + 2 * w, by, 36 + 3 * w, by + 96, L"Switch audio", A_BAUDIO, 0, 0);
     button(dc, 48 + 3 * w, by, g_sw - 12, by + 96, L"Keypad", A_BTAB, BT_KEYPAD, 0);
 }
-static void paint_bt(HANDLE dc) {
-    static const WCHAR *const L6[] = { L"Home", L"Music", L"Calls", L"Contacts", L"Keypad", L"Phone" };
-    int gap = 10, w = (g_sw - 24 - gap * 5) / 6, y = bar_y(), i;
+static void paint_bt(HANDLE dc) {                    /* PG_BT: Media page (BT music + sources), PG_PHONE: calls etc. */
+    static const WCHAR *const L5[] = { L"Home", L"Calls", L"Contacts", L"Keypad", L"Device" };
+    int gap = 10, w = (g_sw - 24 - gap * 4) / 5, y = bar_y(), i;
+    if (g_page == PG_PHONE && g_btab == BT_MUSIC) g_btab = BT_CALLS;
     bt_header(dc);
-    if (g_btab == BT_KEYPAD) bt_keypad(dc);
-    else if (g_bst >= 8 && g_bst <= 10) bt_call(dc);         /* a call takes over the other tabs */
-    else if (g_btab == BT_MUSIC) bt_music(dc);
+    if (g_page == PG_PHONE && g_btab == BT_KEYPAD) bt_keypad(dc);
+    else if (g_bst >= 8 && g_bst <= 10) bt_call(dc);         /* a call takes over both pages */
+    else if (g_page == PG_BT) bt_music(dc);
     else if (g_btab == BT_PHONE) bt_phone(dc);
     else bt_list(dc);
-    button(dc, 12, y, 12 + w, cbot() - 8, L6[0], A_HOME, 0, 0);
-    for (i = 1; i < 6; i++) button(dc, 12 + i * (w + gap), y, i == 5 ? g_sw - 12 : 12 + i * (w + gap) + w, cbot() - 8, L6[i], A_BTAB, i - 1, g_btab == i - 1);
+    if (g_page == PG_BT) { src_bar(dc, 1); return; }
+    button(dc, 12, y, 12 + w, cbot() - 8, L5[0], A_HOME, 0, 0);
+    for (i = 1; i < 5; i++) button(dc, 12 + i * (w + gap), y, i == 4 ? g_sw - 12 : 12 + i * (w + gap) + w, cbot() - 8, L5[i], A_BTAB, i, g_btab == i);
 }
 static void bt_action(int id, int arg) {
     switch (id) {
-    case A_BTAB: g_btab = arg; g_bscroll = 0; g_dial_i = -1; bt_read(__imp_GetTickCount(), 1); break;
+    case A_BTAB: g_page = PG_PHONE; g_btab = arg; g_bscroll = 0; g_dial_i = -1; bt_read(__imp_GetTickCount(), 1); break;
     case A_BCLIST: g_clist = arg; g_bscroll = 0; g_dial_i = -1; break;
     case A_BPLAY: if (bt_connected()) bt_cmd(17, NULL); break;
     case A_BPREV: if (bt_connected()) bt_cmd(15, NULL); break;
@@ -1563,8 +1624,19 @@ static void action(int id, int arg) {
     case A_SETTINGS: g_page = PG_SETTINGS; break;
     case A_VIDEO: g_page = PG_VIDEO; break;
     case A_MUSIC: g_page = PG_MUSIC; break;
-    case A_MSRC: if (arg == 1) { g_page = PG_BT; g_btab = BT_MUSIC; bt_read(now, 1); } else g_msrc = arg; break;
-    case A_BT: g_page = PG_BT; g_btab = BT_MUSIC; g_bscroll = 0; bt_read(now, 1); break;
+    case A_MEDIA: g_page = PG_BT; bt_read(now, 1); break;
+    case A_BT: g_page = PG_PHONE; if (g_btab == BT_MUSIC) g_btab = BT_CALLS; g_bscroll = 0; bt_read(now, 1); break;
+    case A_MREP: g_repeat = (g_repeat + 1) % 3; save_settings(); break;
+    case A_SRC:
+        if (arg == 1) { g_page = PG_BT; bt_read(now, 1); }
+        else if (arg == 2) g_page = PG_MUSIC;
+        else if (arg == 7) g_page = PG_VIDEO;
+        else if (car_source(arg)) {                     /* the car's own screen comes up: step aside like Car UI */
+            if (g_mplaying) music_toggle();
+            hide(1, 0);
+            return;
+        }
+        break;
     case A_BTAB: case A_BCLIST: case A_BPLAY: case A_BPREV: case A_BNEXT: case A_BCONN: case A_BPBSYNC: case A_BROW:
     case A_BKEY: case A_BDEL: case A_BDIAL: case A_BANS: case A_BHANG: case A_BMIC: case A_BAUDIO: bt_action(id, arg); break;
     case A_SONG: make_order(arg); music_play(arg); break;
@@ -1650,7 +1722,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case 0x000F: on_paint(hwnd); return 0;                 /* WM_PAINT */
     case 0x0201:                                           /* WM_LBUTTONDOWN */
         __imp_SetCapture(hwnd);
-        g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_MUSIC ? g_mscroll : g_page == PG_BT ? g_bscroll : g_scroll; g_dragged = 0;
+        g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_MUSIC ? g_mscroll : g_page == PG_PHONE ? g_bscroll : g_scroll; g_dragged = 0;
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
         g_press = y >= HDR_H ? hit(x, y) : -1;
         if (y >= cbot() && x >= VS_L - 16 && x < vs_r() + 16 && g_vlev >= 0) { g_vdrag = 1; g_press = -1; car_vol_set(vol_from_x(x)); }
@@ -1668,7 +1740,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (s != g_mscroll) { g_mscroll = s; redraw(); }
             }
         }
-        if ((wp & 1) && g_page == PG_BT && (g_btab == BT_CALLS || g_btab == BT_CONTACTS) && g_down_y >= bt_top() && g_down_y < bar_y()) {
+        if ((wp & 1) && g_page == PG_PHONE && (g_btab == BT_CALLS || g_btab == BT_CONTACTS) && g_down_y >= bt_top() && g_down_y < bar_y()) {
             int dy = y - g_down_y, s, n = bt_count();
             if (dy > 20 || dy < -20) { g_dragged = 1; g_press = -1; }
             if (g_dragged) {
@@ -1745,10 +1817,11 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             static DWORD last_min = 99;
             SYSTEMTIME st;
             video_tick(now);
+            car_src_tick(now);                         /* also while hidden: AUX steps through MODE on the car's screens */
             if (p_IsWindowVisible && p_IsWindowVisible(hwnd)) {   /* car volume: only while Home is on screen */
                 car_vol_step(now);
                 if (car_vol_read() || g_vwant >= 0) redraw();
-                if (g_page == PG_BT && now - g_bread_t >= 500) { g_bread_t = now; bt_read(now, 0); redraw(); }
+                if ((g_page == PG_BT || g_page == PG_PHONE) && now - g_bread_t >= 500) { g_bread_t = now; bt_read(now, 0); redraw(); }
             }
             if (music_tick() && (g_page == PG_MUSIC || g_page == PG_HOME) && p_IsWindowVisible && p_IsWindowVisible(hwnd)) redraw();
             if ((int)(g_away_until - now) > 0 && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) __imp_ShowWindow(g_hwnd, 0);

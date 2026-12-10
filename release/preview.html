@@ -453,12 +453,14 @@ const CEPreview = (() => {
     return l;
   }
   const win = (h) => topWins().find((w) => w.h === (h >>> 0));
-  const CAR_PROC = 0x3001, carVol = { level: 14, max: 30, mute: 0 }, carKeys = new Uint8Array(0x20);
+  const CAR_PROC = 0x3001, carVol = { level: 14, max: 30, mute: 0, src: 5 }, carKeys = new Uint8Array(0x20);
   function carMem(a) {
     const le = (v, o) => (v >>> (8 * o)) & 0xff;
     if (a >= 0x31CDD68 + 0xA4 && a < 0x31CDD68 + 0xA8) return le(carVol.level, a - 0x31CDE0C);
     if (a >= 0x31CDD68 + 0xA8 && a < 0x31CDD68 + 0xAC) return le(carVol.max, a - 0x31CDE10);
     if (a >= 0x31CDD68 + 0x88 && a < 0x31CDD68 + 0x8C) return le(carVol.mute, a - 0x31CDDF0);
+    if (a >= 0x31CDD68 && a < 0x31CDD6C) return le(carVol.src, a - 0x31CDD68);       // current source (5 = BT)
+    if (a >= 0x31CFA70 && a < 0x31CFA8E) return [1, 2, 3, 4, 6, 7, 9, 10, 11][a - 0x31CFA70] || 0;   // main icons: AUX (9) on
     if (a >= 0x1D920 && a < 0x1D924) return le(0x31CD770, a - 0x1D920);
     if (a >= 0x31CD770 && a < 0x31CD790) return carKeys[a - 0x31CD770];
     if (a >= 0x32D508 && a < 0x32D508 + carObj.length) { btTick(); return carObj[a - 0x32D508]; }
@@ -521,6 +523,13 @@ const CEPreview = (() => {
     carKeys[0x12] = 0;
     if (code === 0x234) { carVol.level = Math.min(carVol.max, carVol.level + 1); carVol.mute = 0; }
     if (code === 0x224) { carVol.level = Math.max(0, carVol.level - 1); carVol.mute = carVol.level === 0 ? 1 : 0; }
+    const SRC = { 0xC11: [1, "Radio"], 0xA11: [2, "Disc"], 0x17FF: [3, "USB"], 0x18FF: [4, "SD"] }, NAMES = { 1: "Radio", 2: "Disc", 3: "USB", 4: "SD", 5: "BT", 8: "AUX", 9: "AV-in" };
+    if (SRC[code]) { carVol.src = SRC[code][0]; if (shell.toast) shell.toast("Car: key " + code.toString(16) + " -> " + SRC[code][1] + " screen"); }
+    if (code === 0x912) {                                  // MODE: next source that is on (radio, disc, USB, SD, BT, AUX, AV-in)
+      const ring = [1, 2, 3, 4, 5, 8, 9], i = ring.indexOf(carVol.src);
+      carVol.src = ring[(i + 1) % ring.length];
+      if (shell.toast) shell.toast("Car: MODE -> " + NAMES[carVol.src]);
+    }
   }
   function writeModule(me, path, pid) {
     const node = lookup(path), name = path.split("\\").pop();

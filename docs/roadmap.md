@@ -21,6 +21,10 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   play / pause / prev / next, dial, connect / disconnect, contacts download to BtServer the way the car app does.
   Tabs moved to the bottom bar (no taps in the top strip). v0.7: Keypad tab and a call view (answer / reject /
   hang up / mic / audio / tones). Not possible: SMS (BtServer has no messaging calls). Needs a device run.
+- Dec 10: **Home v0.10 Media page** is the start page (owner's photo of v0.9): BT music with a source row
+  (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
+  page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
+  codes (device.md §12). Needs a device run.
 - Unit facts learned the hard way (device.md): the car UI is on an OSD layer above all windows, so our topmost
   windows must step aside when the car takes the foreground; the car watches the `GOCE.exe` it starts for NAVI;
   its title bar is opaque down to y ≈ 72; its volume popup covers y ≈ 342–460.
