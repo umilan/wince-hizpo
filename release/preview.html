@@ -470,12 +470,12 @@ const CEPreview = (() => {
   }
   // The car app's radio (object 0x31CFFC8; docs/device.md 12): +0x4E band, +0xA0 record, records of 8 dwords at +0xA4
   // (frequency in 10 kHz for FM / kHz for AM, preset 1..6, the six presets). Stations are made up.
-  const radObj = new Uint8Array(0x1A4), rdv = new DataView(radObj.buffer), STATIONS = [8790, 9160, 9480, 9850, 10120, 10350, 10470, 10780];
+  const radObj = new Uint8Array(0x1A4), rdv = new DataView(radObj.buffer), STATIONS = [8930, 8990, 9200, 9380, 9430, 9510, 9660, 9930, 9990, 10180, 10380, 10440, 10480, 10580, 10660, 10760];   // Bratislava-ish, 95.1 unnamed
   const rad = { band: 0, onScreen: false };
   const recAt = (b) => 0xA4 + b * 0x20;
   function radSet(b) { rad.band = b; radObj[0x4E] = b; rdv.setUint32(0xA0, b, true); }
   (function radInit() {
-    const fm = [[8790, 9160, 9480, 9850, 10120, 10350], [8890, 9500, 9700, 10000, 10200, 10600], [8750, 8750, 8750, 8750, 8750, 8750]], am = [[531, 693, 1017, 1215, 1458, 1602], [531, 531, 531, 531, 531, 531]];
+    const fm = [[8930, 9430, 9660, 10180, 10480, 10760], [8890, 9500, 9700, 10000, 10200, 10600], [8750, 8750, 8750, 8750, 8750, 8750]], am = [[531, 693, 1017, 1215, 1458, 1602], [531, 531, 531, 531, 531, 531]];
     [...fm, ...am].forEach((ps, b) => { const r = recAt(b); rdv.setUint32(r, ps[1], true); rdv.setUint32(r + 4, 2, true); ps.forEach((f, i) => rdv.setUint32(r + 8 + 4 * i, f, true)); });
     radSet(0);
   })();
@@ -489,6 +489,7 @@ const CEPreview = (() => {
       put(nx, 0); return "seek " + (up ? "up" : "down");
     }
     if (code === 0x434 || code === 0x334) { const st = fm ? 10 : 9; put(f + (code === 0x434 ? st : -st), 0); return "tune " + (code === 0x434 ? "up" : "down"); }
+    if (code === 0x55FF || code === 0x56FF) return "RDS " + (code === 0x55FF ? "on" : "off");
     if (code === 0x51FF) { const ps = fm ? STATIONS.slice(0, 6) : [531, 693, 1017, 1215, 1458, 1602]; ps.forEach((v, i) => rdv.setUint32(r + 8 + 4 * i, v, true)); put(ps[0], 1); return "AMS: presets stored"; }
     return null;
   }
@@ -1224,6 +1225,12 @@ const CEPreview = (() => {
       ["radio\\radio_bg.png", 800, 480, bgPaint("#3a0d0d", "#050000", "FM")],
     ];
     await Promise.all(pngs.map(async ([n, w, h, p]) => decodeNode(putFile(hmi + "skin\\" + n, await canvasPng(w, h, p)))));
+    // sample station logos (plain text marks, not the stations' real logos) for Home's Radio page
+    for (const [n, t, c] of [["radio_fm", "RÁDIO_FM", "#e53935"], ["fun_radio", "FUN", "#ffb300"], ["fm4", "FM4", "#fdd835"], ["europa_2", "EUROPA 2", "#e91e63"], ["oe3", "Ö3", "#ff5722"]])
+      await decodeNode(putFile("\\SDMMC\\Home\\Radio\\" + n + ".bmp", canvasBmp(120, 120, (x, w, h) => {
+        x.fillStyle = "#000"; x.fillRect(0, 0, w, h); x.fillStyle = c; x.font = `bold ${t.length > 4 ? 20 : 40}px sans-serif`;
+        x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(t, w / 2, h / 2); sampleMark(x, w, h);
+      })));
     await decodeNode(putFile("\\ResidentFlash\\logo.bmp", canvasBmp(800, 480, bgPaint("#1b1b1b", "#000", "RAV4"))));
     await decodeNode(putFile("\\Windows\\wallpaper.bmp", canvasBmp(64, 48, bgPaint("#204060", "#102030", "")), ROM));
 

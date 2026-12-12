@@ -416,6 +416,11 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   Band from the navigation screen: 0xc11 opens the car's radio screen (main handler 0x1d778: GotoWin 2 unless the radio
   screen is up), so Home sends 0xc11, 0xc11, then NAVI (0x811, which starts GOCE.exe: Home comes back). Source changes
   do the same: source key (or MODE for AUX), wait for 0x31cdd68 +0 to change, NAVI. Not tried on the unit yet.
+  **Home v0.25** tunes its own station list with these keys, closed loop: it reads record dword 0 after each key
+  (preset recall when the station is on one of the band's presets, seek 0x443 / 0x543 while more than 0.6 MHz away and
+  until it passes the station, then tune steps 0x434 / 0x334; a seek counts as done once the frequency has not changed
+  for 0.7 s). Its scan seeks up once round the band. AM / FM: 0xc11 (radio screen), then 0xc11 until byte +0x4e is
+  < 3 / >= 3, then NAVI. Traffic info: 0x55ff / 0x56ff. RDS text (station name, radiotext) is not located yet.
 - Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:

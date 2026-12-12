@@ -25,6 +25,11 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.25**: new Radio page (owner's design): Home's own FM station list (owner's Bratislava list +
+  Vienna: Ö1, Ö3, FM4, Radio Wien, Kronehit), tuned closed loop with the car's preset / seek / step keys; settings
+  sheet: scan the band into the list, reset to the default list, AM / FM, traffic info (RDS on / off key), car radio
+  screen; station logos from `\SDMMC\Home\Radio\*.bmp` (`tools/radio_logos.py`). Needs a device run: the radio
+  object fields, the step size and how fast the car takes seek keys are not checked on the unit yet.
 - Dec 12: **Home v0.24**: new SD player (owner's design): previous / mute / play-pause / list / next, no position
   bar, shuffle or repeat buttons; the list icon toggles a song list on the right. Fixed: "next" after picking a song
   went back to the previous one in the list.
