@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.21**: new AV page: the picture starts by itself in the box on the left, five **Video source**
+  buttons on the right; tap the picture for full screen, tap again to come back (box restarts); hold the box 2 s
+  for the next box size. Needs a device run.
 - Dec 12: **Home v0.20**: buttons and tiles dark grey without borders; the BT page's settings icon opens a sheet with
   the car's screens (Default BT screen, Main menu; the car's BT-screen key is not known yet, both send MENU 0x511).
 - Dec 12: **Home v0.19: one style for the whole app** (the BT page's black look: top line, outlined buttons and tiles,

@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.20"
+#define VERSION L"v0.21"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -170,7 +170,7 @@ static void scan_apps(void) {
 enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE, PG_TOUCH, PG_RADIO, PG_CD, PG_AUX };   /* PG_BT: the Media page (start page) */
 enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
-       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP, A_VSIZE,
+       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP, A_VSIZE, A_VBOX,
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR,
        A_BT, A_MEDIA, A_SRC, A_MREP, A_CMUTE, A_BSET, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR,
@@ -841,6 +841,7 @@ static const DWORD VBOXES[NVBOX][4] = {                /* left, top, right, bott
 };
 static const WCHAR *const VBOX_L[NVBOX] = { L"368x280", L"800x480", L"720x480", L"720x384", L"400x300" };
 static int g_vsz, g_vsz_run;                           /* chosen size; size of the running box */
+static int g_vauto;                                    /* show the box by itself on the AV page (set on entering it) */
 #define VBOX VBOXES[g_vsz]
 /* ---------------- touch screen test ----------------
    Every WM_LBUTTONDOWN / MOUSEMOVE / UP the window gets is kept (the last TP_MAX) and drawn where it landed:
@@ -988,6 +989,7 @@ static int g_away_for_car;
 static DWORD g_shown_at;                               /* when Home was last shown */
 static void show_again(void) {
     g_shown_at = __imp_GetTickCount();
+    if (g_page == PG_VIDEO) g_vauto = 1;               /* back on the AV page (also after full screen): the box again */
     __imp_ShowWindow(g_hwnd, 5);
     if (p_SetWindowPos) p_SetWindowPos(g_hwnd, (HANDLE)-1, 0, 0, 0, 0, 0x43 /* NOMOVE|NOSIZE|SHOWWINDOW */);
     __imp_SetForegroundWindow(g_hwnd);
@@ -1227,7 +1229,10 @@ static void video_snap(void) {
 }
 static void video_tick(DWORD now) {                    /* 100 ms timer */
     HANDLE w;
-    if (g_vstate == V_IDLE) return;
+    if (g_vstate == V_IDLE) {                          /* AV page just opened: start the picture in the box once */
+        if (g_vauto && g_page == PG_VIDEO && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) { g_vauto = 0; video_start(1); redraw(); }
+        return;
+    }
     w = tvd_window();
     if (g_vstate == V_QUITTING) {                      /* switching programs: wait until the old one is gone */
         if (!w) { int m = g_vwant_mode; g_vstate = V_IDLE; g_vwant_mode = -1; if (m >= 0) video_start(m); }
@@ -2075,34 +2080,31 @@ static void paint_sd(HANDLE dc) {
     m_icon(dc, A_MNEXT, 0, 742, 352);
     m_volbar(dc);
 }
-/* ---- AV: the video input (tvd_service), the picture in the box on the left or full screen ---- */
+/* ---- AV: the video input (tvd_service). The picture starts by itself in the box on the left; a tap on it goes
+   full screen, a tap on the full-screen picture comes back here (and the box starts again). Holding the box 2 s
+   tries the next box size. ---- */
 static void paint_av(HANDLE dc) {
     WCHAR t[40];
     const DWORD *bx = VBOXES[0];
-    int i, on = g_vstate == V_BOX, x0 = 410, w = (g_sw - 20 - x0) / 5;
+    int i, on = g_vstate == V_BOX, x0 = 410, h = 50, gap = 6;
     __imp_wsprintfW(t, L"Input %d", g_vport);
     m_top(dc, L"Video in", 0, t);
     m_tabs(dc, 7);
+    add_btn(bx[0], bx[1], bx[2], bx[3], A_VBOX, 0);
     if (!on) {                                          /* the overlay draws over this box */
+        int busy = g_vstate == V_STARTING || g_vstate == V_QUITTING;
         m_box(dc, bx[0], bx[1], bx[2] - 1, bx[3] - 1, 2);
-        text(dc, g_vstate == V_STARTING || g_vstate == V_QUITTING ? L"STARTING..." : L"PICTURE", bx[0], (bx[1] + bx[3]) / 2 - 30, bx[2], (bx[1] + bx[3]) / 2, f_mtab, T->dim, DT_C);
-        text(dc, L"camera / AV-in", bx[0], (bx[1] + bx[3]) / 2, bx[2], (bx[1] + bx[3]) / 2 + 26, f_mtime, T->mute, DT_C);
+        text(dc, busy ? L"STARTING..." : L"PICTURE", bx[0], (bx[1] + bx[3]) / 2 - 30, bx[2], (bx[1] + bx[3]) / 2, f_mtab, T->dim, DT_C);
+        text(dc, busy ? L"camera / AV-in" : L"tap to show", bx[0], (bx[1] + bx[3]) / 2, bx[2], (bx[1] + bx[3]) / 2 + 26, f_mtime, T->mute, DT_C);
+        if (g_vsz) { __imp_wsprintfW(t, L"box %s", VBOX_L[g_vsz]); text(dc, t, bx[0], bx[3] - 34, bx[2], bx[3] - 8, f_mtime, T->mute, DT_C); }
     }
-    text(dc, L"INPUT", x0, 124, g_sw - 20, 150, f_mtime, T->dim, DT_ONE);
-    for (i = 0; i < 5; i++) {
-        int l = x0 + i * w, pr = g_press >= 0 && g_btn[g_press].id == A_VPORT && g_btn[g_press].arg == i;
-        __imp_wsprintfW(t, L"%d", i);
-        add_btn(l, 150, l + w, 196, A_VPORT, i);
-        text(dc, t, l, 150, l + w, 196, f_artist, i == g_vport || pr ? T->accent : T->mute, DT_C);
-        if (i == g_vport) fill(dc, l + w / 2 - 12, 196, l + w / 2 + 12, 198, b_accent);
+    for (i = 0; i < 5; i++) {                           /* the five inputs, the current one in white */
+        int top = bx[1] + i * (h + gap), pr = g_press >= 0 && g_btn[g_press].id == A_VPORT && g_btn[g_press].arg == i;
+        __imp_wsprintfW(t, L"Video source %d", i);
+        add_btn(x0, top, g_sw - 20, top + h, A_VPORT, i);
+        rrect(dc, x0 + 2, top + 2, g_sw - 22, top + h - 2, pr ? b_line : b_btn, 10);
+        text(dc, t, x0, top, g_sw - 20, top + h, f_artist, i == g_vport || pr ? T->text : T->mute, DT_C);
     }
-    m_tbtn(dc, x0, 208, g_sw - 20, 248, on ? L"Stop" : L"Show here", A_VSHOW, 1, on);
-    m_tbtn(dc, x0, 256, g_sw - 20, 296, L"Full screen", A_VSHOW, 0, 0);
-    __imp_wsprintfW(t, L"Box %s", VBOX_L[g_vsz]);
-    m_tbtn(dc, x0, 304, g_sw - 20, 344, t, A_VSIZE, 0, g_vsz != 0);
-    if (g_banner[0] && (int)(__imp_GetTickCount() - g_banner_until) < 0)
-        text(dc, g_banner, x0, 352, g_sw - 20, 404, f_mtime, T->text, 0x0810);   /* WORDBREAK | NOPREFIX */
-    else text(dc, L"Full screen: tap it or press NAVI to come back.", x0, 352, g_sw - 20, 404, f_mtime, T->mute, 0x0810);
     m_volbar(dc);
 }
 static void paint_bt(HANDLE dc) {                    /* PG_BT: Media page (BT music + sources), PG_PHONE: calls etc. */
@@ -2199,7 +2201,7 @@ static void action(int id, int arg) {
     case A_CLOCKS: g_page = PG_CLOCKS; break;
     case A_CTAB: g_ctab = arg; break;
     case A_SETTINGS: g_page = PG_SETTINGS; break;
-    case A_VIDEO: g_page = PG_VIDEO; break;
+    case A_VIDEO: g_page = PG_VIDEO; g_vauto = 1; break;
     case A_MUSIC: g_page = PG_MUSIC; break;
     case A_MEDIA: g_page = PG_BT; bt_read(now, 1); break;
     case A_BT: g_page = PG_PHONE; if (g_btab == BT_MUSIC) g_btab = BT_CALLS; g_bscroll = 0; bt_read(now, 1); break;
@@ -2207,7 +2209,7 @@ static void action(int id, int arg) {
     case A_SRC:
         if (arg == 1) { g_page = PG_BT; bt_read(now, 1); }
         else if (arg == 2) { if (g_page == PG_MUSIC) g_mlist = !g_mlist; g_page = PG_MUSIC; }   /* SD again: the song list */
-        else if (arg == 7) g_page = PG_VIDEO;
+        else if (arg == 7) { g_page = PG_VIDEO; g_vauto = 1; }
         else if (arg == 3 || arg == 4 || arg == 6) {    /* Radio / CD / AUX: our page; switch the car's source if needed */
             static const DWORD want[7] = { 0, 0, 0, 1, 2, 0, 8 };
             g_page = arg == 3 ? PG_RADIO : arg == 4 ? PG_CD : PG_AUX;
@@ -2286,6 +2288,11 @@ static void action(int id, int arg) {
         if (g_vstate == V_BOX) { HANDLE w = tvd_window(); if (w) video_send(w); }   /* new input in the running box */
         break;
     case A_VSNAP: video_snap(); break;
+    case A_VBOX:                                       /* the box: tap = full screen (or start), hold 2 s = next size */
+        if (now - g_down_t >= 2000) { action(A_VSIZE, 0); return; }
+        if (g_vstate == V_BOX) video_start(0);
+        else if (g_vstate == V_IDLE) video_start(1);
+        break;
     case A_VSIZE:
         g_vsz = (g_vsz + 1) % NVBOX;
         LOG(LV_INFO, L"Video: box size %s", VBOX_L[g_vsz]);
