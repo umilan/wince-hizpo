@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.15"
+#define VERSION L"v0.16"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -150,7 +150,7 @@ static void scan_apps(void) {
 enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE };   /* PG_BT: the Media page (start page) */
 enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
-       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP,
+       A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP, A_VSIZE,
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR,
        A_BT, A_MEDIA, A_SRC, A_MREP, A_CMUTE, A_BSET, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO };
@@ -787,11 +787,26 @@ static void paint_music(HANDLE dc) {
     banner(dc, bar_y() - 56);
     src_bar(dc, 2);
 }
+/* Box sizes to try (Dec 2026: the 368 x 272 box showed no picture although PAL was found on input 2; maybe the overlay
+   refuses to scale down that far). Each size has its own copy: tvd_box.exe (the first), tvd_box1.exe ... Sizes that
+   cover the button bar stop by themselves after VBIG_MS. */
+#define NVBOX 5
+#define VBIG_MS 10000
+static const DWORD VBOXES[NVBOX][4] = {                /* left, top, right, bottom */
+    { 16, 80, 384, 352 },                              /* 368 x 272, 4:3 (v0.8 box) */
+    { 0, 0, 800, 480 },                                /* whole screen, through the patched copy */
+    { 40, 0, 760, 480 },                               /* 720 x 480: no sideways scaling */
+    { 40, 0, 760, 384 },                               /* 720 x 384: above the button bar */
+    { 200, 80, 600, 380 },                             /* 400 x 300 */
+};
+static const WCHAR *const VBOX_L[NVBOX] = { L"368x272", L"800x480", L"720x480", L"720x384", L"400x300" };
+static int g_vsz, g_vsz_run;                           /* chosen size; size of the running box */
+#define VBOX VBOXES[g_vsz]
 static void paint_video(HANDLE dc) {                 /* picture box left (the overlay covers it), inputs right */
     WCHAR t[40];
     int i, x0 = 400, y = HDR_H + 8, w = (g_sw - 12 - x0 - 2 * 10) / 3, on = g_vstate == V_BOX, gap = 12, bw = (g_sw - 24 - 2 * gap) / 3;
     header(dc, L"Video input");
-    fill(dc, 16, 80, 384, 352, __imp_GetStockObject(4));   /* black: the overlay draws here */
+    fill(dc, 16, 80, 384, 352, __imp_GetStockObject(4));   /* black: the (first size's) overlay draws here */
     if (!on) {
         text(dc, g_vstate == V_STARTING || g_vstate == V_QUITTING ? L"Starting..." : L"Picture shows here", 16, 180, 384, 214, f_bold, T->dim, DT_C);
         text(dc, L"Show here: Home keeps working", 16, 216, 384, 246, f_small, T->dim, DT_C);
@@ -817,7 +832,8 @@ static void paint_video(HANDLE dc) {                 /* picture box left (the ov
     bw = (g_sw - 24 - 3 * gap) / 4;
     button(dc, 12, bar_y(), 12 + bw, cbot() - 8, L"Menu", A_HOME, 0, 0);
     button(dc, 12 + bw + gap, bar_y(), 12 + 2 * bw + gap, cbot() - 8, on ? L"Stop" : L"Show here", A_VSHOW, 1, !on);
-    if (on) button(dc, 12 + 2 * (bw + gap), bar_y(), 12 + 3 * bw + 2 * gap, cbot() - 8, L"Snapshot", A_VSNAP, 0, 0);
+    __imp_wsprintfW(t, L"Box %s", VBOX_L[g_vsz]);      /* box size test: tap for the next size */
+    button(dc, 12 + 2 * (bw + gap), bar_y(), 12 + 3 * bw + 2 * gap, cbot() - 8, t, A_VSIZE, 0, g_vsz != 0);
     button(dc, 12 + 3 * (bw + gap), bar_y(), g_sw - 12, cbot() - 8, L"Full screen", A_VSHOW, 0, 0);
 }
 static void vol_strip(HANDLE dc);
@@ -909,7 +925,6 @@ static void launch(int i) {
 #define TVD_SIZE  17920
 #define TVD_INS   0x2340
 #define TVD_RECT  0x728
-static const DWORD VBOX[4] = { 16, 80, 384, 352 };     /* left, top, right, bottom: 368 x 272, 4:3 */
 static int g_vmode, g_vwant_mode = -1;                 /* g_vmode: what we started, 0 full screen, 1 box */
 static DWORD g_vt0, g_vfound;
 static UINT g_tvdmsg;
@@ -925,12 +940,16 @@ static int tvd_box_exe(WCHAR *out) {                   /* the patched copy, made
     DWORD got = 0;
     HANDLE h;
     int i, ok;
-    path_join(out, g_dir, L"tvd_box.exe");
+    WCHAR nm[20];
+    if (g_vsz) __imp_wsprintfW(nm, L"tvd_box%d.exe", g_vsz); else wcpy(nm, L"tvd_box.exe", 20);
+    path_join(out, g_dir, nm);
     h = fopen_r(out);
-    if (h != INVALID_HANDLE) {                         /* already made: check it is ours */
-        ok = __imp_ReadFile(h, b, TVD_SIZE, &got, NULL) && got == TVD_SIZE && le32(b + TVD_INS) == 0xE24F3D70u && le32(b + TVD_RECT + 12) == VBOX[3];
+    if (h != INVALID_HANDLE) {                         /* already made: use it only if it is ours with this size, never replace it */
+        ok = __imp_ReadFile(h, b, TVD_SIZE, &got, NULL) && got == TVD_SIZE && le32(b + TVD_INS) == 0xE24F3D70u;
+        for (i = 0; ok && i < 4; i++) ok = le32(b + TVD_RECT + 4 * i) == VBOX[i];
         __imp_CloseHandle(h);
-        if (ok) return 1;
+        if (!ok) LOG(LV_WARN, L"Video: %s is not the expected copy: left as it is", out);
+        return ok;
     }
     h = fopen_r(TVD_EXE);
     if (h == INVALID_HANDLE) return 0;
@@ -954,7 +973,8 @@ static void video_send(HANDLE w) {
         g_vstate = V_IDLE;
         return;
     }
-    LOG(LV_OK, L"Video: input %d %s", g_vport, g_vmode ? L"in the box" : L"on the front screen");
+    if (g_vmode) LOG(LV_OK, L"Video: input %d in the box %s", g_vport, VBOX_L[g_vsz_run]);
+    else LOG(LV_OK, L"Video: input %d on the front screen", g_vport);
     g_banner[0] = 0;
     g_vt0 = __imp_GetTickCount();
     if (g_vmode) {                                     /* box: Home stays in front and gets the taps */
@@ -998,6 +1018,7 @@ static void video_start(int box) {
     if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
     LOG(LV_INFO, L"Video: started %s", exe);
     g_vmode = box;
+    g_vsz_run = g_vsz;
     g_vstate = V_STARTING;
     g_vt0 = __imp_GetTickCount();
     g_vfound = 0;
@@ -1112,6 +1133,10 @@ static void video_tick(DWORD now) {                    /* 100 ms timer */
     if (g_vstate == V_BOX) {                           /* the box lives only on the Video page while Home shows */
         if (!w) { g_vstate = V_IDLE; redraw(); return; }
         if (g_page != PG_VIDEO || !(p_IsWindowVisible && p_IsWindowVisible(g_hwnd))) video_stop();
+        else if (VBOXES[g_vsz_run][3] > 390 && now - g_vt0 > VBIG_MS) {   /* it covers the buttons: end the test */
+            video_stop();
+            say(L"Test size ended after 10 s. Did you see a picture?");
+        }
         return;
     }
     /* full screen: done when the user tapped the picture (window hidden) or the program ended */
@@ -1848,6 +1873,15 @@ static void action(int id, int arg) {
         if (g_vstate == V_BOX) { HANDLE w = tvd_window(); if (w) video_send(w); }   /* new input in the running box */
         break;
     case A_VSNAP: video_snap(); break;
+    case A_VSIZE:
+        g_vsz = (g_vsz + 1) % NVBOX;
+        LOG(LV_INFO, L"Video: box size %s", VBOX_L[g_vsz]);
+        if (g_vstate == V_BOX) {                       /* running: restart it with the new size */
+            video_quit(tvd_window());
+            g_vwant_mode = 1; g_vstate = V_QUITTING; g_vt0 = __imp_GetTickCount();
+        } else if (VBOXES[g_vsz][3] > 390) say(L"This size covers the buttons: it stops by itself after 10 s.");
+        redraw();
+        break;
     case A_VSHOW: if (arg == 1 && (g_vstate == V_BOX || g_vstate == V_STARTING)) video_stop(); else video_start(arg); break;
     case A_CEPROBE:
         if (g_ceprobe >= 0) launch(g_ceprobe);

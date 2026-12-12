@@ -444,7 +444,11 @@ picture on a DirectDraw overlay, and never touches audio. The car's own AV-IN sc
   0x65400 = 720 × 576 bytes: sized for PAL), VirC 0xD0D35400, +0x10 = 1, +0x2C..+0x33 = ASCII "YCBUFID0". VirY is a
   kernel address: ReadProcessMemory fails, so the snapshot only wrote the .txt [confirmed]. A snapshot needs the
   physical buffer mapped (VirtualCopy, not allowed for a user app on CE 6) or a kernel-mode helper: open.
-  The box started and switched inputs 0..4 without errors; whether the picture showed is for the owner to say.
+  The box started and switched inputs 0..4 without errors, but the owner saw **no picture in the box** [confirmed].
+  Guess [unknown]: the overlay refuses the downscale 720 × 576 → 368 × 272, or the patched copy shows nothing at all.
+  v0.16 adds a **Box size** test: copies `tvd_box1.exe`..`tvd_box4.exe` with the RECTs 800 × 480, 720 × 480 (40,0),
+  720 × 384 (40,0) and 400 × 300 (200,80); `tvd_box.exe` stays the 368 × 272 one. If 800 × 480 through the copy
+  shows a picture the patch works and the size is the limit; if nothing shows at any size, the patch itself fails.
 - `fastcameraui.exe` (reversing camera, starts before the HMI) uses `FSC1:` + `TVD1:` and a resource hand-over
   (`MTK_BACKCAR_START_EVENT`, `SYSTECH_BACKCAR_FILEMAP`). Home quits `tvd_service` when the picture closes so the
   decoder is free again. Still to check on the unit: reversing while Home's video is on screen.

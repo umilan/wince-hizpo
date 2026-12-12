@@ -710,17 +710,17 @@ const CEPreview = (() => {
     if (a >= TVD_C && a < TVD_C + W * H) { const o = a - TVD_C, b = bars[((o % W) * 8 / W) | 0]; return b[1 + (o & 1)]; }
     return -1;
   }
-  const TVD_HWND = 0x2040, TVD_MSG = 0xC0DE, tvd = { running: false, vis: false, on: false, box: false, port: 0 };
+  const TVD_HWND = 0x2040, TVD_MSG = 0xC0DE, tvd = { running: false, vis: false, on: false, box: false, port: 0, rect: [16, 80, 384, 352] };
   function tvdMsg(msg, wp, lp) {
     if (!tvd.running || msg !== TVD_MSG) return 0;
     if (wp === 0xffff && lp === 0xffff) { setTimeout(() => { tvd.running = tvd.vis = tvd.on = false; present(); }, 300); return 1; }  // quit
     if ((wp & 0xffff) === 0x41) { tvd.on = false; present(); return 1; }                       // 'A': stop channel A
     tvd.port = wp >>> 16; tvd.vis = tvd.on = true; setTimeout(present, 0); return 1;           // start: CHA port << 16 | CHB port
   }
-  // the overlay: full screen from the ROM program, the box (16,80)-(384,352) from Home's patched copy tvd_box.exe
+  // the overlay: full screen from the ROM program, the box RECT stored in Home's patched copies tvd_box*.exe
   function drawVideo() {
     const c = dctx, bars = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"];
-    const [l, t, r, b] = tvd.box ? [16, 80, 384, 352] : [0, 0, W, H], w = r - l, h = b - t, cx = (l + r) / 2, cy = (t + b) / 2;
+    const [l, t, r, b] = tvd.box ? tvd.rect : [0, 0, W, H], w = r - l, h = b - t, cx = (l + r) / 2, cy = (t + b) / 2;
     c.setTransform(S, 0, 0, S, 0, 0);
     bars.forEach((bc, i) => { c.fillStyle = bc; c.fillRect(l + i * w / 7, t, w / 7 + 1, h); });
     c.fillStyle = "rgba(0,0,0,.7)"; c.fillRect(cx - w * 0.31, cy - 50, w * 0.62, 100);
@@ -764,12 +764,13 @@ const CEPreview = (() => {
     CreateProcessW(papp, pcmd) {
       const p = wstr(papp) || wstr(pcmd);
       if (!lookup(p)) return fail(2);
-      if (/tvd_(service|box)\.exe$/i.test(p)) {
+      if (/tvd_(service|box\d?)\.exe$/i.test(p)) {
         if (tvd.running) { if (shell.toast) shell.toast("tvd_service.exe is already running!"); return 1; }   // its one-instance box
-        tvd.box = /tvd_box\.exe$/i.test(p);
+        tvd.box = /tvd_box\d?\.exe$/i.test(p);
         if (tvd.box) {                                     // check Home's patch like the unit would run it
           const f = lookup(p), d = f && f.data, w = (o) => d[o] | d[o + 1] << 8 | d[o + 2] << 16 | (d[o + 3] << 24 >>> 0);
-          if (!d || (w(0x2340) >>> 0) !== 0xE24F3D70 || w(0x728) !== 16 || w(0x734) !== 352) { if (shell.toast) shell.toast("tvd_box.exe is not patched as expected"); return 1; }
+          if (!d || (w(0x2340) >>> 0) !== 0xE24F3D70 || w(0x734) <= w(0x72c) || w(0x734) > H) { if (shell.toast) shell.toast("tvd_box.exe is not patched as expected"); return 1; }
+          tvd.rect = [w(0x728), w(0x72c), w(0x730), w(0x734)];
         }
         setTimeout(() => { tvd.running = true; }, 400); return 1;
       }
