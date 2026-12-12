@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.19: one style for the whole app** (the BT page's black look: top line, outlined buttons and tiles,
+  tick volume bar) and every colour from the theme's named slots (bg, panel, tile, btn, accent, text, light, dim, mute,
+  icon, line, track). Five themes in that style.
 - Dec 12: **Home v0.18 own Radio, CD and AUX pages**, and SD / AV redone in the BT page's black style (one frame for
   every source). Radio: frequency, band, six presets (tap / hold to store), seek, step, scan, all with the car's own keys;
   source and band changes show the car's screen briefly, then NAVI brings Home back. CD next / previous keys are a
