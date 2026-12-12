@@ -407,8 +407,15 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   -> `0x1334ac(0)` (seek up / down [likely]); 0x432 / 0x434 / 0xa021 -> `0x133480(1)`, 0x332 / 0x334 / 0x5221 ->
   `0x133480(0)` (tune step up / down [likely]); 0xc11 / 0x8221 (Radio key while on radio) -> `0x13377c(1)` (next band);
   0x51ff -> `0x133dec` (AMS), 0x52ff -> `0x133e18`, 0x8a21 -> `0x133e38`, 0x55ff / 0x56ff -> RDS on / off (`0x137e3c` /
-  `0x137e5c`). The current frequency's field is not pinned yet (a read-only dump of 0x31cffc8..+0x200 while tuning
-  settles it).
+  `0x137e5c`). The car's own radio getter (`0x754ec`, used by the CAN / dashboard code) reads band = byte +0x4e
+  (0..2 FM1..3, 3.. AM), +0x80, +0x81 (bytes, unknown) and the frequency from `0x1333b0`: record [+0xa0] at
+  +0xa4 + n × 0x20, dword 0 (or the live value while seeking); FM in 10 kHz (8750 = 87.50 MHz; the CAN code subtracts
+  8750 and divides by 10), AM in kHz. **Home v0.18** reads 0x31cffc8..+0x1a4 (only when the key handler's literal at
+  0x1d8d8 holds 0x31cffc8), shows frequency / band / preset and assumes record dwords 2..7 are the presets (shown only
+  when they look like frequencies); it logs the raw object twice per run (`Radio +xxx:` lines) to check the fields.
+  Band from the navigation screen: 0xc11 opens the car's radio screen (main handler 0x1d778: GotoWin 2 unless the radio
+  screen is up), so Home sends 0xc11, 0xc11, then NAVI (0x811, which starts GOCE.exe: Home comes back). Source changes
+  do the same: source key (or MODE for AUX), wait for 0x31cdd68 +0 to change, NAVI. Not tried on the unit yet.
 - Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
