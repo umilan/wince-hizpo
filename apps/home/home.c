@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.21"
+#define VERSION L"v0.22"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -2015,7 +2015,7 @@ static void paint_aux(HANDLE dc) {
     m_top(dc, L"AUX", 0, NULL);
     m_tabs(dc, 6);
     m_big(dc, on ? L"AUX in" : g_kqn || g_auxwant ? L"Switching..." : L"AUX is off", 130, 206);
-    m_sub(dc, on ? L"sound from the AUX socket" : g_kqn || g_auxwant ? L"to the AUX input" : L"tap AUX above to switch to it", 204, 244);
+    if (!on) m_sub(dc, g_kqn || g_auxwant ? L"to the AUX input" : L"tap AUX above to switch to it", 204, 244);
     m_info(dc, 20, 252, g_sw - 20, 280, NULL);
     m_icon(dc, A_CMUTE, 0, 400, 345);
     m_volbar(dc);
@@ -2057,7 +2057,7 @@ static void paint_sd(HANDLE dc) {
         m_sub(dc, t, 212, 254);
     } else {
         m_big(dc, g_nsong ? L"SD card music" : g_scanned ? L"No music" : L"Looking...", 140, 218);
-        m_sub(dc, g_nsong ? L"tap here for the song list" : L"mp3, wma or wav on the SD card", 212, 254);
+        if (!g_nsong) m_sub(dc, L"mp3, wma or wav on the SD card", 212, 254);
     }
     t[0] = 0;
     if (g_gb && music_pos(&pos, &dur)) {
