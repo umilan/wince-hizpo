@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.26"
+#define VERSION L"v0.27"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -1937,15 +1937,16 @@ static void m_tbtn(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, in
     text(dc, u, l, t, r, b, f_mtab, pr || on ? T->text : T->dim, DT_C);
 }
 /* A menu sheet (the owner's design, Dec 12): the whole screen black, the options as dark grey tiles, one column for up
-   to four, two columns for more, and Cancel under them. A tap on Cancel or beside the tiles closes it (action id,
+   to four, two columns for more, and Cancel under them. The rows and Cancel share the height evenly (2 options:
+   a third each), from y = 76 (the unit ignores taps above 72) to the bottom. A tap on Cancel or beside the tiles closes it (action id,
    arg 0); a tile is arg 1..n. Tile `check` (0-based, -1 none) has a check box showing g_ta. Nothing above y = 72. */
 static void m_sheet(HANDLE dc, const WCHAR *const *opt, int n, int check, int id) {
-    int i, cols = n > 4 ? 2 : 1, rows = (n + cols - 1) / cols, l = 43, r = g_sw - 43, gap = 8, h = 76, t0 = 80;
-    int cw = (r - l - gap * (cols - 1)) / cols, cb = t0 + rows * (h + gap) + 4;
+    int i, cols = n > 4 ? 2 : 1, rows = (n + cols - 1) / cols, l = 43, r = g_sw - 43, gap = 8, t0 = 76;
+    int slot = (g_sh - 8 - t0) / (rows + 1), h = slot - gap, cw = (r - l - gap * (cols - 1)) / cols, cb = t0 + rows * slot;
     add_btn(0, 0, g_sw, g_sh, id, 0);
     fill(dc, 0, 0, g_sw, g_sh, b_bg);
     for (i = 0; i < n; i++) {
-        int x = l + (i % cols) * (cw + gap), t = t0 + (i / cols) * (h + gap), pr = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == i + 1;
+        int x = l + (i % cols) * (cw + gap), t = t0 + (i / cols) * slot, pr = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == i + 1;
         add_btn(x, t, x + cw, t + h, id, i + 1);
         rrect(dc, x, t, x + cw, t + h, pr ? b_line : b_btn, 8);
         if (i == check) {                               /* check box, then the label */
@@ -1955,7 +1956,7 @@ static void m_sheet(HANDLE dc, const WCHAR *const *opt, int n, int check, int id
             text(dc, opt[i], bx + 36, t, x + cw, t + h, f_mhdr, pr || g_ta ? T->text : T->dim, DT_ONE);
         } else text(dc, opt[i], x, t, x + cw, t + h, f_mhdr, pr ? T->text : T->dim, DT_C);
     }
-    text(dc, L"Cancel", l, cb, r, cb + 52, f_mhdr, T->text, DT_C);
+    text(dc, L"Cancel", l, cb, r, cb + h, f_mhdr, T->text, DT_C);
 }
 static void bt_media(HANDLE dc) {
     WCHAR t[140], u[140], a[24], b[24];

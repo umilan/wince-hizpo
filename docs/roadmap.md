@@ -25,6 +25,7 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.27**: sheet rows and Cancel share the screen height evenly (2 options: a third each).
 - Dec 12: **Home v0.26**: menu sheets in the owner's design: full black screen, dark grey option tiles (one column up
   to four options, two columns above), Cancel under them.
 - Dec 12: **Home v0.25**: new Radio page (owner's design): Home's own FM station list (owner's Bratislava list +
