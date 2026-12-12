@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.22"
+#define VERSION L"v0.23"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -2001,7 +2001,7 @@ static void paint_cd(HANDLE dc) {
     m_top(dc, L"CD", 0, NULL);
     m_tabs(dc, 4);
     m_big(dc, on ? L"CD" : g_kqn ? L"Switching..." : L"CD is off", 130, 206);
-    m_sub(dc, on ? L"playing from the car's CD player" : g_kqn ? L"to the car's CD player" : L"tap CD above to switch to it", 204, 244);
+    if (!on) m_sub(dc, g_kqn ? L"to the car's CD player" : L"tap CD above to switch to it", 204, 244);
     m_info(dc, 20, 252, g_sw - 20, 280, on ? L"track list and details: the car's CD screen (middle icon)" : NULL);
     m_icon(dc, A_CDKEY, -1, 100, 345);
     m_icon(dc, A_CMUTE, 0, 300, 345);
