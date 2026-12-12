@@ -25,6 +25,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.17 Touch test** tile on the menu: touches drawn where they land, nine targets with the offset,
+  top-strip counter, points per second. Needs a device run.
 - Dec 12: **Home v0.16 box size test** on the Video page (no picture showed in the 368 × 272 box on Dec 10): five
   sizes, each through its own patched copy. Needs a device run.
 - Dec 10: **Home v0.12 BT screen in the owner's design** (black, text tabs HOME BT RADIO CD AUX SD AV, big song /

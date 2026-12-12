@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.16"
+#define VERSION L"v0.17"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -147,13 +147,13 @@ static void scan_apps(void) {
 }
 
 /* ---------------- pages, buttons ---------------- */
-enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE };   /* PG_BT: the Media page (start page) */
+enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE, PG_TOUCH };   /* PG_BT: the Media page (start page) */
 enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
        A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP, A_VSIZE,
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR,
        A_BT, A_MEDIA, A_SRC, A_MREP, A_CMUTE, A_BSET, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
-       A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO };
+       A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
@@ -277,6 +277,12 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         rrect(dc, cx - 22, cy - 38, cx + 22, cy + 38, ic, 12);
         rrect(dc, cx - 16, cy - 28, cx + 16, cy + 22, bg, 4);
         disc(dc, cx, cy + 30, 4, bg);
+        break;
+    case A_TOUCH:                                          /* target: ring with a cross */
+        ring(dc, cx, cy, 30, 6, ic, bg);
+        fill(dc, cx - 3, cy - 40, cx + 3, cy + 41, ic);
+        fill(dc, cx - 40, cy - 3, cx + 41, cy + 3, ic);
+        disc(dc, cx, cy, 8, ic);
         break;
     case A_CAR:
         rrect(dc, cx - 40, cy - 6, cx + 40, cy + 18, ic, 12);
@@ -507,7 +513,7 @@ static void header(HANDLE dc, const WCHAR *title) {
     }
 }
 static int media_page(void) { return g_page == PG_BT || g_page == PG_MUSIC; }
-static int cbot(void) { return media_page() ? g_sh : g_sh - VOL_H; }   /* bottom of a page's own content: the volume strip is below (not on the Media pages) */
+static int cbot(void) { return media_page() || g_page == PG_TOUCH ? g_sh : g_sh - VOL_H; }   /* bottom of a page's own content: the volume strip is below (not on the Media pages) */
 static int bar_y(void) { return cbot() - BAR_H + 8; }
 static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, int primary) {
     int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, y = bar_y(), i;
@@ -563,10 +569,18 @@ static void paint_home(HANDLE dc) {
         }
     }
     i = top + h + g;
-    tile(dc, g, i, g + w4, fy - 10, A_APPS, L"Apps", g_scanned ? s2 : L"");
-    tile(dc, g + (w4 + g), i, g + (w4 + g) + w4, fy - 10, A_SETTINGS, L"Settings", T->name);
-    tile(dc, g + 2 * (w4 + g), i, g + 2 * (w4 + g) + w4, fy - 10, A_CAR, L"Car UI", L"radio, phone, setup");
-    tile(dc, g + 3 * (w4 + g), i, g_sw - g, fy - 10, A_CEPROBE, L"CE Probe", g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"");
+    {
+        int w5 = (g_sw - 2 * g - 4 * g) / 5, k;
+        static const int ids[5] = { A_APPS, A_SETTINGS, A_CAR, A_CEPROBE, A_TOUCH };
+        (void)w4;
+        for (k = 0; k < 5; k++) {
+            int l = g + k * (w5 + g), r = k == 4 ? g_sw - g : l + w5;
+            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Settings" : k == 2 ? L"Car UI" : k == 3 ? L"CE Probe" : L"Touch test";
+            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? T->name : k == 2 ? L"radio, setup"
+                             : k == 3 ? (g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"") : L"screen check";
+            tile(dc, l, i, r, fy - 10, ids[k], lab, sub);
+        }
+    }
     banner(dc, fy - 54);
 }
 #define ROW_H 64
@@ -836,6 +850,104 @@ static void paint_video(HANDLE dc) {                 /* picture box left (the ov
     button(dc, 12 + 2 * (bw + gap), bar_y(), 12 + 3 * bw + 2 * gap, cbot() - 8, t, A_VSIZE, 0, g_vsz != 0);
     button(dc, 12 + 3 * (bw + gap), bar_y(), g_sw - 12, cbot() - 8, L"Full screen", A_VSHOW, 0, 0);
 }
+/* ---------------- touch screen test ----------------
+   Every WM_LBUTTONDOWN / MOUSEMOVE / UP the window gets is kept (the last TP_MAX) and drawn where it landed:
+   downs as big dots, moves as small ones (gaps between them show the sampling rate), ups as red squares. Nine
+   targets show how far a tap lands from where it was aimed. Taps along the top strip (y < 72) are counted too:
+   the unit seems to drop them, this shows whether any arrive. */
+#define TP_MAX 1500
+typedef struct { short x, y; BYTE kind; } TPt;         /* kind 0 down, 1 move, 2 up */
+static TPt g_tp[TP_MAX];
+static int g_tpn, g_tph;                               /* count kept, next slot */
+static DWORD g_tdowns, g_tmoves, g_tups, g_ttop, g_tstroke, g_tt0, g_tlast_ms, g_tlast_n;
+static int g_tx = -1, g_ty, g_tminx, g_tmaxx, g_tminy, g_tmaxy, g_tdown;
+static int g_tgt_dx[9], g_tgt_dy[9];
+static BYTE g_tgt_hit[9];
+static const short TGT_X[3] = { 30, 400, 770 }, TGT_Y[3] = { 30, 240, 450 };
+static HANDLE tb_grid, tb_move, tb_down, tb_up, tb_cross, tb_tgt, tb_hit, tb_top;
+static void touch_clear(void) {
+    g_tpn = g_tph = 0; g_tdowns = g_tmoves = g_tups = g_ttop = 0; g_tx = -1; g_tdown = 0; g_tlast_n = 0;
+    memset(g_tgt_hit, 0, sizeof g_tgt_hit);
+}
+static void touch_event(int x, int y, int kind) {
+    TPt *p = &g_tp[g_tph];
+    p->x = (short)x; p->y = (short)y; p->kind = (BYTE)kind;
+    g_tph = (g_tph + 1) % TP_MAX;
+    if (g_tpn < TP_MAX) g_tpn++;
+    if (g_tdowns + g_tmoves + g_tups == 0) { g_tminx = g_tmaxx = x; g_tminy = g_tmaxy = y; }
+    if (x < g_tminx) g_tminx = x;
+    if (x > g_tmaxx) g_tmaxx = x;
+    if (y < g_tminy) g_tminy = y;
+    if (y > g_tmaxy) g_tmaxy = y;
+    g_tx = x; g_ty = y;
+    if (kind == 0) {
+        int i, best = -1, bd = 45 * 45;
+        g_tdowns++; g_tdown = 1; g_tstroke = 1; g_tt0 = __imp_GetTickCount();
+        if (y < HDR_H) g_ttop++;
+        for (i = 0; i < 9; i++) {                       /* the nearest target within 45 px takes the tap */
+            int dx = x - TGT_X[i % 3], dy = y - TGT_Y[i / 3], d = dx * dx + dy * dy;
+            if (d < bd) { bd = d; best = i; }
+        }
+        if (best >= 0) { g_tgt_hit[best] = 1; g_tgt_dx[best] = x - TGT_X[best % 3]; g_tgt_dy[best] = y - TGT_Y[best / 3]; }
+    } else if (kind == 1) { g_tmoves++; g_tstroke++; }
+    else { g_tups++; g_tdown = 0; g_tstroke++; g_tlast_n = g_tstroke; g_tlast_ms = __imp_GetTickCount() - g_tt0; }
+}
+static void paint_touch(HANDLE dc) {
+    WCHAR t[80];
+    int i, k, n, bw = 140, by = 424;
+    if (!tb_grid) {
+        tb_grid = __imp_CreateSolidBrush(0x00302820); tb_move = __imp_CreateSolidBrush(0x00D0D0D0);
+        tb_down = __imp_CreateSolidBrush(0x00FFB040); tb_up = __imp_CreateSolidBrush(0x003030F0);
+        tb_cross = __imp_CreateSolidBrush(0x00505050); tb_tgt = __imp_CreateSolidBrush(0x00A0A0A0);
+        tb_hit = __imp_CreateSolidBrush(0x0040D040); tb_top = __imp_CreateSolidBrush(0x00201818);
+    }
+    fill(dc, 0, 0, g_sw, g_sh, __imp_GetStockObject(4));
+    fill(dc, 0, 0, g_sw, HDR_H, tb_top);               /* the top strip the unit seems to ignore */
+    for (i = 80; i < g_sw; i += 80) fill(dc, i, 0, i + 1, g_sh, tb_grid);
+    for (i = 80; i < g_sh; i += 80) fill(dc, 0, i, g_sw, i + 1, tb_grid);
+    fill(dc, 0, HDR_H, g_sw, HDR_H + 1, tb_cross);
+    __imp_wsprintfW(t, L"Top strip (y < %d): %u taps", HDR_H, g_ttop);
+    text(dc, t, 130, 0, 380, HDR_H, f_small, 0x00808080, DT_ONE);
+    for (i = 0; i < 9; i++) {                           /* targets */
+        int cx = TGT_X[i % 3], cy = TGT_Y[i / 3];
+        HANDLE c = g_tgt_hit[i] ? tb_hit : tb_tgt;
+        fill(dc, cx - 18, cy, cx + 19, cy + 1, c);
+        fill(dc, cx, cy - 18, cx + 1, cy + 19, c);
+        ring(dc, cx, cy, 10, 2, c, __imp_GetStockObject(4));
+        if (g_tgt_hit[i]) {
+            int tl = cx + 16, tr = cx + 120;
+            __imp_wsprintfW(t, L"%d, %d", g_tgt_dx[i], g_tgt_dy[i]);
+            if (cx > 600) { tl = cx - 120; tr = cx - 16; }
+            text(dc, t, tl, cy + (cy > 400 ? -34 : 6), tr, cy + (cy > 400 ? -8 : 32), f_small, 0x0040D040, cx > 600 ? DT_R : DT_ONE);
+        }
+    }
+    if (g_tx >= 0) {                                    /* crosshair through the last point */
+        fill(dc, 0, g_ty, g_sw, g_ty + 1, tb_cross);
+        fill(dc, g_tx, 0, g_tx + 1, g_sh, tb_cross);
+    }
+    n = g_tpn;
+    for (k = 0; k < n; k++) {                           /* oldest first, so the newest is on top */
+        const TPt *p = &g_tp[(g_tph - n + k + TP_MAX) % TP_MAX];
+        int r = p->kind == 0 ? 5 : p->kind == 2 ? 4 : 1;
+        fill(dc, p->x - r, p->y - r, p->x + r + 1, p->y + r + 1, p->kind == 0 ? tb_down : p->kind == 2 ? tb_up : tb_move);
+    }
+    /* readout in the middle */
+    if (g_tx >= 0) __imp_wsprintfW(t, L"x %d   y %d   %s", g_tx, g_ty, g_tdown ? L"down" : L"up");
+    else wcpy(t, L"Touch anywhere. Tap the targets.", 80);
+    text(dc, t, 100, 120, g_sw - 100, 160, f_bold, 0x00FFFFFF, DT_C);
+    __imp_wsprintfW(t, L"downs %u   moves %u   ups %u", g_tdowns, g_tmoves, g_tups);
+    text(dc, t, 100, 290, g_sw - 100, 318, f_small, 0x00A0A0A0, DT_C);
+    if (g_tdowns) {
+        __imp_wsprintfW(t, L"seen x %d..%d   y %d..%d", g_tminx, g_tmaxx, g_tminy, g_tmaxy);
+        text(dc, t, 100, 318, g_sw - 100, 346, f_small, 0x00A0A0A0, DT_C);
+    }
+    if (g_tlast_n && g_tlast_ms) {
+        __imp_wsprintfW(t, L"last stroke: %u points in %u ms (%u per second)", g_tlast_n, g_tlast_ms, g_tlast_n * 1000 / g_tlast_ms);
+        text(dc, t, 100, 346, g_sw - 100, 374, f_small, 0x00A0A0A0, DT_C);
+    }
+    button(dc, 70, by, 70 + bw, g_sh - 8, L"Menu", A_HOME, 0, 0);
+    button(dc, 80 + bw, by, 80 + 2 * bw, g_sh - 8, L"Clear", A_TCLEAR, 0, 0);
+}
 static void vol_strip(HANDLE dc);
 static void paint_bt(HANDLE dc);
 static void paint(HANDLE dc) {
@@ -847,12 +959,13 @@ static void paint(HANDLE dc) {
     case PG_CLOCKS: paint_clocks(dc); break;
     case PG_SETTINGS: paint_settings(dc); break;
     case PG_VIDEO: paint_video(dc); break;
+    case PG_TOUCH: paint_touch(dc); break;
     case PG_MUSIC: paint_music(dc); break;
     case PG_BT: case PG_PHONE: paint_bt(dc); break;
     default: paint_home(dc); break;
     }
     if (g_page == PG_APPS) banner(dc, bar_y() - 56);
-    if (!media_page()) vol_strip(dc);
+    if (!media_page() && g_page != PG_TOUCH) vol_strip(dc);
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;
@@ -1887,6 +2000,8 @@ static void action(int id, int arg) {
         if (g_ceprobe >= 0) launch(g_ceprobe);
         else say(L"CEProbe.exe is not on the SD card: copy it next to GOCE.exe.");
         break;
+    case A_TOUCH: touch_clear(); g_page = PG_TOUCH; break;
+    case A_TCLEAR: touch_clear(); break;
     case A_CAR:
         LOG(LV_INFO, L"Car UI: hiding");
         hide(1, 0);
@@ -1931,6 +2046,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case 0x000F: on_paint(hwnd); return 0;                 /* WM_PAINT */
     case 0x0201:                                           /* WM_LBUTTONDOWN */
         __imp_SetCapture(hwnd);
+        if (g_page == PG_TOUCH) touch_event(x, y, 0);
         g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_MUSIC ? g_mscroll : g_page == PG_PHONE ? g_bscroll : g_scroll; g_dragged = 0;
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
         g_press = y >= HDR_H ? hit(x, y) : -1;
@@ -1939,6 +2055,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         redraw();
         return 0;
     case 0x0200:                                           /* WM_MOUSEMOVE: drag the app list, the volume */
+        if (g_page == PG_TOUCH) { if (wp & 1) { touch_event(x, y, 1); redraw(); } return 0; }
         if ((wp & 1) && g_mseek >= 0) { DWORD pos, dur; if (music_pos(&pos, &dur) && dur) { int v = ms_from_x(x, dur); if (v != g_mseek) { g_mseek = v; redraw(); } } return 0; }
         if ((wp & 1) && g_vdrag && g_vok) { int v = vol_from_x(x); if (v != g_vwant) { car_vol_set(v); redraw(); } return 0; }
         if ((wp & 1) && g_page == PG_MUSIC && g_msrc == 0 && g_down_y >= music_top() && g_down_y < bar_y() && g_down_x < 460) {
@@ -1976,6 +2093,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int i = g_press;
         __imp_ReleaseCapture();
         g_press = -1;
+        if (g_page == PG_TOUCH) touch_event(x, y, 2);
         if (g_vdrag) { g_vdrag = 0; redraw(); return 0; }
         if (g_mseek >= 0) { music_seek((DWORD)g_mseek); g_mseek = -1; redraw(); return 0; }   /* SD player: jump on release */
         g_tap_x = x;
