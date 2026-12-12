@@ -21,7 +21,9 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 1. Put the SD card in the computer. **Don't delete or move anything already on it**: the
    map and navigation files may live there.
 2. If the card already has a `GOCE.exe` in its root (CE Probe or the Hello test app),
-   rename it to `GOCE_old.exe` so you can go back to it.
+   rename it to `GOCE_old.exe` so you can go back to it. When you **update** Home, copy the
+   old `GOCE.exe` to `Home\GOCE_prev.exe` first: if the new one fails to start twice in a row,
+   NAVI starts that copy instead (see the log).
 3. Copy **`GOCE.exe`** and **`CEProbe.exe`** to the **root** of the card (not into a folder).
    The names must be exactly these. Also copy the **`Wallpaper`** folder from the zip to the card
    root (a test picture for the Guide's wallpaper step).
@@ -182,3 +184,4 @@ To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile.
 | Log says output folder is NOT writable | The card is full or write-protected: check the lock switch, free some space. |
 | Screen looks frozen during Export | Big exports take minutes. Wait; the log line updates when it's done. |
 | Want the old app back | Delete `GOCE.exe`, rename `GOCE_old.exe` to `GOCE.exe`. |
+| Log says "starting GOCE_prev.exe instead" | The new `GOCE.exe` ended within 15 s twice: the previous build runs. Send `Home\log.txt` (old lines move to `log_old.txt` above 256 KB). The next start after the unit restarts tries the new build again. |

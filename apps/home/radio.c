@@ -1,0 +1,271 @@
+/* Home: Media page: radio. Part of home.c (a single translation unit: it #includes every part in order). */
+/* ---- Radio (the owner's design, Dec 12): Home's own FM station list on the right (tap = tune), the station's logo,
+   name and kind on the left, then previous / settings / mute / list / next station. Home tunes the car with its own
+   keys and checks the frequency after each one (tune_tick): a preset when the car has the station on one, else seek
+   toward it while far, then single steps. The settings sheet scans the band into the list, resets it to the owner's
+   list, switches to AM / FM and turns traffic info (RDS) on / off. AM keeps a plain frequency page. ---- */
+typedef struct { WORD f; const WCHAR *name, *kind, *logo; int def; } Station;   /* def: in the default list */
+static const Station KNOWN[] = {                       /* the owner's list (Bratislava) and Vienna's stations nearby */
+    { 8930, L"Rádio_FM", L"alternative / indie / electronic", L"radio_fm", 1 },
+    { 8990, L"Radio Wien", L"regional, Vienna", L"radio_wien", 1 },
+    { 9200, L"Ö1", L"culture / news / classical", L"oe1", 1 },
+    { 9380, L"Rádio Lumen", L"Christian / talk", L"radio_lumen", 1 },
+    { 9430, L"Fun Rádio", L"pop / hits", L"fun_radio", 1 },
+    { 9660, L"Rádio Slovensko", L"news / talk", L"radio_slovensko", 1 },
+    { 9930, L"Rádio Regina Západ", L"regional, western Slovakia", L"radio_regina_zapad", 1 },
+    { 9990, L"Hitradio Ö3", L"pop / hits", L"oe3", 1 },
+    { 10180, L"Rádio Vlna", L"oldies / hits", L"radio_vlna", 1 },
+    { 10380, L"FM4", L"alternative / indie", L"fm4", 1 },
+    { 10440, L"Rádio Devín", L"culture / arts / classical", L"radio_devin", 1 },
+    { 10480, L"Europa 2", L"hits / dance", L"europa_2", 1 },
+    { 10580, L"Kronehit", L"hits", L"kronehit", 1 },
+    { 10660, L"Rádio Melody", L"pop / hits", L"radio_melody", 1 },
+    { 10760, L"Rádio Expres", L"news / pop / hits", L"radio_expres", 1 },
+    /* known names and logos for stations a scan may find (not in the default list) */
+    { 9330, L"R\u00e1dio Viva", L"pop / hits", L"radio_viva", 0 },
+    { 9490, L"R\u00e1dio Viva", L"pop / hits", L"radio_viva", 0 },
+    { 10110, L"R\u00e1dio Viva", L"pop / hits", L"radio_viva", 0 },
+};
+#define NKNOWN (int)(sizeof KNOWN / sizeof KNOWN[0])
+#define RL_L 390                                        /* the station list: x from RL_L */
+static HANDLE g_logo[NKNOWN];
+static BYTE g_logo_try[NKNOWN];
+static int g_rscroll;
+static int known_at(DWORD f) { int i; for (i = 0; i < NKNOWN; i++) if (KNOWN[i].f == f) return i; return -1; }
+static void st_default(void) { int i; g_nst = 0; for (i = 0; i < NKNOWN; i++) if (KNOWN[i].def) g_stf[g_nst++] = KNOWN[i].f; }
+static void st_ready(void) { if (g_nst < 0) st_default(); }
+static int st_index(DWORD f) { int i; for (i = 0; i < g_nst; i++) if (g_stf[i] == f) return i; return -1; }
+static void st_name(WCHAR *t, DWORD f) {               /* "Fun Rádio", or "FM 95.1" for a station not in KNOWN */
+    int k = known_at(f);
+    WCHAR fq[16];
+    if (k >= 0) { wcpy(t, KNOWN[k].name, 40); return; }
+    radio_ftext(fq, f, 1);
+    __imp_wsprintfW(t, L"FM %s", fq);
+}
+static HANDLE logo_get(int k) {                         /* \SDMMC\Home\Radio\<logo>.bmp, loaded once */
+    WCHAR p[MAXP], nm[40];
+    if (k < 0 || !p_SHLoadDIBitmap) return NULL;
+    if (!g_logo_try[k]) {
+        g_logo_try[k] = 1;
+        __imp_wsprintfW(nm, L"Radio\\%s.bmp", KNOWN[k].logo);
+        path_join(p, g_dir, nm);
+        if (exists(p)) { g_logo[k] = p_SHLoadDIBitmap(p); if (!g_logo[k]) LOG(LV_WARN, L"Radio: %s is not a BMP Windows CE can read", p); }
+    }
+    return g_logo[k];
+}
+typedef struct { LONG type, w, h, wb; WORD planes, bpp; void *bits; } BMPINFO_;
+static void draw_logo(HANDLE dc, DWORD f, int l, int t, int r, int b) {   /* the logo in a rounded box, else the name */
+    HANDLE bm = logo_get(known_at(f));
+    BMPINFO_ bi;
+    rrect(dc, l, t, r, b, b_line, 14);
+    rrect(dc, l + 2, t + 2, r - 2, b - 2, b_bg, 12);
+    if (bm && p_GetObjectW && p_StretchBlt && p_GetObjectW(bm, sizeof bi, &bi) && bi.w > 0 && bi.h != 0) {
+        int bh = bi.h < 0 ? -bi.h : bi.h, mw = r - l - 4, mh = b - t - 4, w = mw, h = mh;   /* 96 x 96 logos: 1:1 */
+        HANDLE mdc = __imp_CreateCompatibleDC(dc), old;
+        if (bi.w * mh > bh * mw) h = bh * mw / bi.w; else w = bi.w * mh / bh;   /* fit, keep the shape */
+        if (mdc) {
+            old = __imp_SelectObject(mdc, bm);
+            p_StretchBlt(dc, (l + r - w) / 2, (t + b - h) / 2, w, h, mdc, 0, 0, bi.w, bh, 0x00CC0020);
+            __imp_SelectObject(mdc, old);
+            __imp_DeleteDC(mdc);
+            return;
+        }
+    }
+    {   WCHAR n[40];
+        st_name(n, f);
+        text(dc, n, l + 6, (t + b) / 2 - 20, r - 6, b - 6, f_mtime, T->dim, 0x0811); }   /* CENTER | WORDBREAK | NOPREFIX: two lines */
+}
+/* Tuning and scanning with the car's keys, closed loop (100 ms timer, also while Home is hidden). */
+static DWORD g_tune, g_tune_t0, g_tune_kt, g_tune_from, g_tune_seen, g_tune_chg, g_tune_step;
+static int g_tune_keys, g_tune_wait, g_tune_noseek, g_tune_dir, g_scan, g_scan_wrap, g_ta_send = -1;
+static WORD g_scan_f[MAXST];
+static int g_scan_n;
+static DWORD g_scan_back;
+static void tune_stop(const WCHAR *why) {
+    if (why) say(why);
+    g_tune = 0; g_scan = 0; g_tune_wait = 0;
+    redraw();
+}
+static void st_show(DWORD f) {                          /* scroll the station list so f is in view */
+    int i = st_index(f), rows = music_rows();
+    if (i < 0 || (i >= g_rscroll && i < g_rscroll + rows)) return;
+    g_rscroll = i - rows / 2;
+    if (g_rscroll > g_nst - rows) g_rscroll = g_nst - rows;
+    if (g_rscroll < 0) g_rscroll = 0;
+}
+static void tune_to(DWORD f) {
+    WCHAR n[40];
+    st_show(f);
+    g_tune = f; g_tune_t0 = __imp_GetTickCount(); g_tune_keys = 0; g_tune_wait = 0; g_tune_noseek = 0; g_tune_dir = 0;
+    st_name(n, f);
+    LOG(LV_INFO, L"Radio: tuning to %u (%s)", f, n);
+}
+static void scan_end(void) {
+    int i, j;
+    for (i = 1; i < g_scan_n; i++) for (j = i; j > 0 && g_scan_f[j - 1] > g_scan_f[j]; j--) { WORD t = g_scan_f[j]; g_scan_f[j] = g_scan_f[j - 1]; g_scan_f[j - 1] = t; }
+    g_scan = 0;
+    if (g_scan_n) {
+        WCHAR t[60];
+        for (i = 0; i < g_scan_n; i++) g_stf[i] = g_scan_f[i];
+        g_nst = g_scan_n; g_rscroll = 0;
+        save_settings();
+        __imp_wsprintfW(t, L"Scan: %d stations found", g_scan_n);
+        say(t);
+        LOG(LV_OK, L"Radio: scan found %d stations", g_scan_n);
+    } else say(L"Scan: no stations found; the list stays as it was.");
+    if (g_scan_back) tune_to(g_scan_back);
+    redraw();
+}
+static void tune_tick(DWORD now) {
+    const DWORD *rec;
+    DWORD f, k = 0;
+    int d, i;
+    if (!g_tune && !g_scan && g_ta_send < 0) return;
+    if (g_kqn || g_ckey || g_auxwant) return;           /* source / band keys still going out */
+    g_rad_t = now - 1000; radio_read(now);
+    rec = g_radok && g_csrc == 1 ? radio_rec() : NULL;
+    if (!rec) { if ((g_tune || g_scan) && now - g_tune_t0 > 10000) tune_stop(L"Radio: the car's radio is not answering."); return; }
+    if (g_ta_send >= 0) {                               /* traffic info: RDS on 0x55FF / off 0x56FF */
+        if (car_key_put(g_ta_send ? 0x55FF : 0x56FF) > 0) { LOG(LV_INFO, L"Radio: RDS / traffic info %s", g_ta_send ? L"on" : L"off"); g_ta_send = -1; g_tune_kt = now; }
+        return;
+    }
+    f = rec[0];
+    if (f != g_tune_seen) { g_tune_seen = f; g_tune_chg = now; if (g_page == PG_RADIO) redraw(); }
+    if (g_tune_wait) {                                  /* the last key: a step / preset moves once, a seek settles */
+        if (g_tune_wait == 2) { if ((f == g_tune_from || now - g_tune_chg < 700) && now - g_tune_kt < 6000) return; }
+        else if (f == g_tune_from && now - g_tune_kt < 900) return;
+        if (g_tune_wait == 1 && f != g_tune_from) { DWORD st = f > g_tune_from ? f - g_tune_from : g_tune_from - f; if (st <= 50) g_tune_step = st; }
+        g_tune_wait = 0;
+        if (g_scan) {                                   /* a seek ended: keep the station, stop after one round */
+            if (f == g_tune_from) { scan_end(); return; }
+            if (f < g_tune_from) g_scan_wrap = 1;
+            if (g_scan_n && (f == g_scan_f[0] || (g_scan_wrap && f >= g_scan_f[0]))) { scan_end(); return; }
+            for (i = 0; i < g_scan_n && g_scan_f[i] != f; i++) {}
+            if (i == g_scan_n && g_scan_n < MAXST && radio_fm(f)) g_scan_f[g_scan_n++] = (WORD)f;
+            if (g_scan_n >= MAXST || now - g_tune_t0 > 180000) { scan_end(); return; }
+        }
+    }
+    if (!radio_fm(f)) { tune_stop(L"Radio: switch to FM first (settings)."); return; }
+    if (g_scan) { k = 0x443; g_tune_wait = 2; }
+    else if (g_tune) {
+        d = (int)g_tune - (int)f;
+        if (!d || (g_tune_step && (d < 0 ? -d : d) < (int)g_tune_step)) {
+            LOG(LV_OK, L"Radio: on %u after %d keys", f, g_tune_keys);
+            st_show(f);
+            g_tune = 0; redraw(); return;
+        }
+        if (g_tune_keys >= 80 || now - g_tune_t0 > 60000) {
+            LOG(LV_WARN, L"Radio: gave up tuning to %u (at %u)", g_tune, f);
+            tune_stop(L"Radio: could not reach that station."); return;
+        }
+        if (g_tune_dir && (d > 0) != (g_tune_dir > 0)) g_tune_noseek = 1;   /* passed it: single steps from here */
+        g_tune_dir = d > 0 ? 1 : -1;
+        if (!g_tune_keys)                               /* on one of this band's presets: one key */
+            for (i = 2; i < 8; i++) if (rec[i] == g_tune) { k = 0x21FF + 0x100 * (DWORD)(i - 2); g_tune_wait = 1; break; }
+        if (!k) {
+            if (!g_tune_noseek && (d > 60 || d < -60)) { k = d > 0 ? 0x443 : 0x543; g_tune_wait = 2; }
+            else { k = d > 0 ? 0x434 : 0x334; g_tune_wait = 1; }
+        }
+    } else return;
+    if (car_key_put(k) <= 0) { g_tune_wait = 0; return; }   /* the car has not taken the last key: next tick */
+    g_tune_keys++; g_tune_kt = now; g_tune_from = f; g_tune_chg = now;
+}
+static void scan_start(void) {
+    const DWORD *rec = g_radok ? radio_rec() : NULL;
+    g_scan = 1; g_scan_n = 0; g_scan_wrap = 0; g_tune = 0; g_tune_wait = 0; g_tune_keys = 0;
+    g_tune_t0 = __imp_GetTickCount();
+    g_scan_back = rec && radio_fm(rec[0]) ? rec[0] : 0;
+    LOG(LV_INFO, L"Radio: scanning the band");
+}
+static void paint_radio(HANDLE dc) {
+    WCHAR t[60], u[60], f[16];
+    const DWORD *rec = g_radok ? radio_rec() : NULL;
+    DWORD fq = rec ? rec[0] : 0, pre = rec ? rec[1] : 0;
+    int band = g_radok ? ((const BYTE *)g_rad)[0x4E] : 0, fm = radio_fm(fq), i, busy = g_kqn > 0, lst = g_rlist, cur;
+    st_ready();
+    t[0] = u[0] = 0;
+    if (rec && (fm || radio_am(fq))) __imp_wsprintfW(t, fm ? L"FM%d" : L"AM%d", fm ? (band < 3 ? band + 1 : 1) : (band >= 3 ? band - 2 : 1));
+    if (rec && pre >= 1 && pre <= 6) __imp_wsprintfW(u, L"PRESET %u", pre);
+    m_top(dc, t[0] ? t : L"Radio", 0, u);
+    m_tabs(dc, 3);
+    if (!g_carknown) { m_big(dc, L"Car app not found", 130, 206); m_volbar(dc); return; }
+    if (g_csrc != 1) {                                  /* not on radio (yet) */
+        m_big(dc, busy ? L"Switching..." : L"Radio is off", 130, 206);
+        if (!busy) m_sub(dc, L"tap RADIO above or a station to switch to it", 204, 244);
+        m_info(dc, 20, 244, g_sw - 20, 270, NULL);
+        m_icon(dc, A_CMUTE, 0, 400, 352);
+        m_volbar(dc);
+        return;
+    }
+    if (rec && radio_am(fq)) {                          /* AM: the frequency, seek down / settings / mute / seek up */
+        radio_ftext(f, fq, 0);
+        __imp_wsprintfW(t, L"%s kHz", f);
+        m_big(dc, t, 140, 218);
+        m_info(dc, 20, 252, g_sw - 20, 280, L"AM: seek with the arrows; FM again in settings");
+        m_icon(dc, A_RSEEK, -1, 58, 352);
+        m_icon(dc, A_BSET, 0, 290, 352);
+        m_icon(dc, A_CMUTE, 0, 510, 352);
+        m_icon(dc, A_RSEEK, 1, 742, 352);
+    } else {
+        int cx = lst ? RL_L / 2 : g_sw / 2, k = known_at(fq);
+        cur = st_index(fq);
+        if (lst) {                                      /* the list on the right: tap = tune; drag to scroll */
+            int rows = music_rows();
+            for (i = 0; i < rows && g_rscroll + i < g_nst; i++) {
+                int j = g_rscroll + i, y = music_top() + i * MROW, pr = g_press >= 0 && g_btn[g_press].id == A_RROW && g_btn[g_press].arg == j;
+                int on = j == cur, go = g_tune && g_tune == g_stf[j];
+                add_btn(RL_L, y, g_sw - 20, y + MROW, A_RROW, j);
+                if (on || pr || go) rrect(dc, RL_L + 10, y + 1, g_sw - 28, y + MROW - 1, pr || go ? b_line : b_btn, 8);
+                st_name(t, g_stf[j]);
+                text(dc, t, RL_L + 22, y, g_sw - 150, y + MROW, f_mtab, on || pr ? T->text : T->light, DT_ONE);
+                radio_ftext(f, g_stf[j], 1);
+                __imp_wsprintfW(u, L"%s MHz", f);
+                text(dc, u, g_sw - 155, y, g_sw - 36, y + MROW, f_mtab, on || pr ? T->text : T->dim, DT_R);
+            }
+            if (g_nst > rows) {
+                int h = 404 - music_top(), th = h * rows / g_nst, ty = music_top() + h * g_rscroll / g_nst;
+                fill(dc, g_sw - 14, music_top(), g_sw - 11, 404, mb_track);
+                fill(dc, g_sw - 14, ty, g_sw - 11, ty + (th < 12 ? 12 : th), mb_grey);
+            }
+        }
+        if (fm) {
+            radio_ftext(f, fq, 1);
+            draw_logo(dc, fq, cx - 50, 126, cx + 50, 226);
+            st_name(t, fq);
+            m_upper(u, t, 60);
+            if (lst) text(dc, u, 10, 230, RL_L - 10, 268, m_width(dc, u, f_artist) > RL_L - 20 ? f_mtab : f_artist, T->text, DT_C);
+            else text(dc, u, 20, 228, g_sw - 20, 274, m_width(dc, u, f_song2) > g_sw - 40 ? f_artist : f_song2, T->text, DT_C);
+            if (k >= 0) __imp_wsprintfW(t, L"%s MHz  ·  %s", f, KNOWN[k].kind); else __imp_wsprintfW(t, L"%s MHz", f);
+            m_upper(u, t, 60);
+            text(dc, u, lst ? 10 : 20, lst ? 268 : 274, lst ? RL_L - 10 : g_sw - 20, lst ? 292 : 302, f_mtime, T->light, DT_C);
+        } else m_big(dc, g_radok ? L"---" : L"No radio data", 140, 218);
+        if (g_scan) { WCHAR g[16]; radio_ftext(g, g_tune_seen, 1); __imp_wsprintfW(t, L"SCANNING... %s  (%d FOUND)", g, g_scan_n); text(dc, t, lst ? 10 : 20, lst ? 294 : 304, lst ? RL_L - 10 : g_sw - 20, lst ? 316 : 326, f_mtime, T->text, DT_C); }
+        else if (g_tune) { st_name(t, g_tune); m_upper(u, t, 60); __imp_wsprintfW(t, L"TUNING TO %s...", u); text(dc, t, lst ? 10 : 20, lst ? 294 : 304, lst ? RL_L - 10 : g_sw - 20, lst ? 316 : 326, f_mtime, T->text, DT_C); }
+        else m_info(dc, lst ? 10 : 20, lst ? 294 : 304, lst ? RL_L - 10 : g_sw - 20, lst ? 316 : 326, NULL);
+        if (lst) {                                      /* five small icons; the list one on a grey square (on) */
+            static const int X[5] = { 52, 120, 195, 270, 338 };
+            int y = 368;
+            g_icon_hw = 33;
+            rrect(dc, X[3] - 24, y - 24, X[3] + 24, y + 24, b_btn, 10);
+            m_icon(dc, A_RST, -1, X[0], y); m_icon(dc, A_BSET, 0, X[1], y); m_icon(dc, A_CMUTE, 0, X[2], y);
+            m_icon(dc, A_RLIST, 0, X[3], y); m_icon(dc, A_RST, 1, X[4], y);
+            g_icon_hw = 62;
+        } else {
+            m_icon(dc, A_RST, -1, 58, 362);
+            m_icon(dc, A_BSET, 0, 220, 362);
+            m_icon(dc, A_CMUTE, 0, 400, 362);
+            m_icon(dc, A_RLIST, 0, 580, 362);
+            m_icon(dc, A_RST, 1, 742, 362);
+        }
+    }
+    m_volbar(dc);
+    if (g_sheet) {
+        const WCHAR *opt[5];
+        opt[0] = g_scan ? L"Stop scan" : L"Scan stations";
+        opt[1] = L"Reset to my list";
+        opt[2] = rec && radio_am(fq) ? L"Switch to FM" : L"Switch to AM";
+        opt[3] = L"Traffic info (RDS)";
+        opt[4] = L"Car radio screen";
+        m_sheet(dc, opt, 5, 3, A_RSHEET);
+    }
+}

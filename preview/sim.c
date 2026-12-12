@@ -14,6 +14,7 @@
 #define section(x) annotate(x)
 #ifdef APP_HOME                                         /* the Home launcher instead of CE Probe */
 #include "../home/home.c"
+static volatile int g_job_running;                     /* Home runs no jobs; the page still asks */
 #else
 #include "base.h"
 #include "info.c"

@@ -1,0 +1,320 @@
+/* Home: stopwatch and timer, painting of the Home, Apps, Clocks and Settings pages. Part of home.c (a single translation unit: it #includes every part in order). */
+/* ---------------- stopwatch & timer state ---------------- */
+static int g_sw_run;
+static DWORD g_sw_t0, g_sw_acc, g_laps[60];
+static int g_nlap;
+static DWORD sw_ms(void) { return g_sw_acc + (g_sw_run ? __imp_GetTickCount() - g_sw_t0 : 0); }
+static void fmt_ms(WCHAR *o, DWORD ms, int tenths) {
+    DWORD s = ms / 1000, h = s / 3600;
+    if (h) __imp_wsprintfW(o, L"%u:%02u:%02u", h, (s / 60) % 60, s % 60);
+    else if (tenths) __imp_wsprintfW(o, L"%02u:%02u.%u", s / 60, s % 60, (ms / 100) % 10);
+    else __imp_wsprintfW(o, L"%02u:%02u", s / 60, s % 60);
+}
+static int g_tm_run, g_tm_alarm;
+static DWORD g_tm_set = 5 * 60, g_tm_end, g_tm_left = 5 * 60 * 1000, g_tm_alarm_t;
+static DWORD tm_left(void) {
+    DWORD now = __imp_GetTickCount();
+    if (!g_tm_run) return g_tm_left;
+    return (int)(g_tm_end - now) > 0 ? g_tm_end - now : 0;
+}
+
+/* alarm sound: three short beeps (waveOut, optional) */
+static short g_beep[22050];
+static DWORD beep_thread(void *arg) {
+    static const short q[8] = { 0, 8485, 12000, 8485, 0, -8485, -12000, -8485 };   /* 1378 Hz at 11025 Hz */
+    DWORD wfw[5], hdr[8];
+    BYTE *wf = (BYTE *)wfw;
+    HANDLE wo = NULL;
+    int i, t;
+    (void)arg;
+    if (!p_waveOutOpen) return 0;
+    for (i = 0; i < 22050; i++) g_beep[i] = ((i / 2205) & 1) || i >= 6 * 2205 ? 0 : q[i & 7];
+    memset(wf, 0, 20);
+    *(WORD *)wf = 1; *(WORD *)(wf + 2) = 1; *(DWORD *)(wf + 4) = 11025; *(DWORD *)(wf + 8) = 22050;
+    *(WORD *)(wf + 12) = 2; *(WORD *)(wf + 14) = 16;
+    if (p_waveOutOpen(&wo, 0xFFFFFFFFu, wf, 0, 0, 0)) return 0;
+    memset(hdr, 0, sizeof hdr);
+    hdr[0] = (DWORD)g_beep; hdr[1] = sizeof g_beep;
+    if (!p_waveOutPrepareHeader(wo, hdr, 32) && !p_waveOutWrite(wo, hdr, 32))
+        for (t = 0; !(hdr[4] & 1) && t < 60; t++) __imp_Sleep(50);
+    p_waveOutReset(wo);
+    p_waveOutUnprepareHeader(wo, hdr, 32);
+    p_waveOutClose(wo);
+    return 0;
+}
+
+/* ---------------- painting ---------------- */
+static void clock_text(WCHAR *o) {
+    SYSTEMTIME t;
+    __imp_GetLocalTime(&t);
+    if (g_clock24) __imp_wsprintfW(o, L"%d:%02d", t.hour, t.minute);
+    else __imp_wsprintfW(o, L"%d:%02d %s", t.hour % 12 ? t.hour % 12 : 12, t.minute, t.hour < 12 ? L"AM" : L"PM");
+}
+static void clock_text_s(WCHAR *o) {                    /* with seconds, for the big clock */
+    SYSTEMTIME t;
+    __imp_GetLocalTime(&t);
+    if (g_clock24) __imp_wsprintfW(o, L"%d:%02d:%02d", t.hour, t.minute, t.second);
+    else __imp_wsprintfW(o, L"%d:%02d:%02d", t.hour % 12 ? t.hour % 12 : 12, t.minute, t.second);
+}
+static void date_text(WCHAR *o) {
+    static const WCHAR *const dn[7] = { L"Sunday", L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday" };
+    static const WCHAR *const mn[12] = { L"January", L"February", L"March", L"April", L"May", L"June", L"July", L"August", L"September", L"October", L"November", L"December" };
+    SYSTEMTIME t;
+    __imp_GetLocalTime(&t);
+    if (t.year < 2020) { o[0] = 0; return; }            /* clock not set yet (starts at 2013-08-08 after power-on) */
+    __imp_wsprintfW(o, L"%s, %d %s", dn[t.dow % 7], t.day, mn[(t.month + 11) % 12]);
+}
+static void m_top(HANDLE dc, const WCHAR *left, int mark, const WCHAR *right);
+static void header(HANDLE dc, const WCHAR *title) {    /* every page: the Media pages' top line (title | clock | date) */
+    WCHAR d[60], u[60];
+    date_text(d);
+    m_upper(u, title ? title : L"", 60);
+    m_top(dc, u, 0, d);
+}
+static int media_page(void) { return g_page == PG_BT || g_page == PG_MUSIC || g_page == PG_RADIO || g_page == PG_CD || g_page == PG_AUX || g_page == PG_VIDEO; }
+static int cbot(void) { return media_page() || g_page == PG_TOUCH ? g_sh : g_sh - VOL_H; }   /* bottom of a page's own content: the volume strip is below (not on the Media pages) */
+static int bar_y(void) { return cbot() - BAR_H + 8; }
+static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, int primary) {
+    int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, y = bar_y(), i;
+    for (i = 0; i < n; i++) button(dc, 12 + i * (w + gap), y, 12 + i * (w + gap) + w, cbot() - 8, labels[i], ids[i], 0, i == primary);
+}
+static void banner(HANDLE dc, int y) {
+    if (!g_banner[0] || (int)(__imp_GetTickCount() - g_banner_until) > 0) { g_banner[0] = 0; return; }
+    rrect(dc, 12, y, g_sw - 12, y + 44, b_btn, 10);
+    text(dc, g_banner, 28, y, g_sw - 28, y + 44, f_mtab, T->text, DT_ONE);
+}
+
+static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *label, const WCHAR *sub) {
+    int pressed = g_press >= 0 && g_btn[g_press].id == id;
+    HANDLE bg = b_tile, ic = pressed ? b_text : b_icon;
+    WCHAR u[40];
+    add_btn(l, t, r, b, id, 0);
+    rrect(dc, l + 2, t + 2, r - 2, b - 2, pressed ? b_line : bg, 12);   /* dark grey, no border */
+    icon(dc, id, (l + r) / 2, t + (b - t - 66) / 2, ic, bg);
+    m_upper(u, label, 40);
+    text(dc, u, l + 2, b - 72, r - 2, b - 40, f_mtab, pressed ? T->text : T->light, DT_C);
+    if (sub && sub[0]) text(dc, sub, l + 2, b - 42, r - 2, b - 14, f_mtime, T->dim, DT_C);
+}
+static void paint_home(HANDLE dc) {
+    WCHAR s1[40], s2[40], s3[40], t[40], d[60];
+    int g = 12, top = HDR_H + 12, fy = cbot() - 2, h = (fy - 10 - top - g) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
+    WCHAR s4[48];
+    date_text(d);
+    m_top(dc, d, 0, VERSION);                          /* the Media pages' top line: date | clock | version */
+    (void)t;
+    if (!g_scanned) wcpy(s1, L"looking...", 40);
+    else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
+    else wcpy(s1, L"not on SD card", 40);
+    __imp_wsprintfW(s2, L"%d on SD card", g_napp);
+    if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
+    else if (g_tm_run) { fmt_ms(s1, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", s1); }
+    else if (g_sw_run || g_sw_acc) { fmt_ms(s1, sw_ms(), 0); __imp_wsprintfW(s3, L"stopwatch %s", s1); }
+    else wcpy(s3, L"timer, stopwatch", 40);
+    if (!g_scanned) wcpy(s1, L"looking...", 40);
+    else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
+    else wcpy(s1, L"not on SD card", 40);
+    if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"BT, SD, radio", 48);
+    {
+        int w5 = (g_sw - 2 * g - 4 * g) / 5, k;
+        static const int ids[5] = { A_NAV, A_MEDIA, A_BT, A_VIDEO, A_CLOCKS };
+        for (k = 0; k < 5; k++) {
+            int l = g + k * (w5 + g), r = k == 4 ? g_sw - g : l + w5;
+            const WCHAR *lab = k == 0 ? L"Navigation" : k == 1 ? L"Media" : k == 2 ? L"Phone" : k == 3 ? L"Video in" : L"Clock";
+            const WCHAR *sub = k == 0 ? s1 : k == 1 ? s4 : k == 2 ? L"calls, contacts" : k == 3 ? L"camera / AV-in" : s3;
+            tile(dc, l, top, r, top + h, ids[k], lab, sub);
+        }
+    }
+    i = top + h + g;
+    {
+        int w5 = (g_sw - 2 * g - 4 * g) / 5, k;
+        static const int ids[5] = { A_APPS, A_SETTINGS, A_CAR, A_CEPROBE, A_TOUCH };
+        (void)w4;
+        for (k = 0; k < 5; k++) {
+            int l = g + k * (w5 + g), r = k == 4 ? g_sw - g : l + w5;
+            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Settings" : k == 2 ? L"Car UI" : k == 3 ? L"CE Probe" : L"Touch test";
+            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? T->name : k == 2 ? L"radio, setup"
+                             : k == 3 ? (g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"") : L"screen check";
+            tile(dc, l, i, r, fy - 10, ids[k], lab, sub);
+        }
+    }
+    banner(dc, fy - 54);
+}
+#define ROW_H 64
+static int apps_top(void) { return HDR_H + 8; }
+static int apps_rows(void) { return (bar_y() - 8 - apps_top()) / ROW_H; }
+static void paint_apps(HANDLE dc) {
+    static const WCHAR *const L3[] = { L"Menu", L"Up", L"Down", L"Search again" };
+    static const int I3[] = { A_HOME, A_UP, A_DOWN, A_RESCAN };
+    int top = apps_top(), rows = apps_rows(), i;
+    WCHAR t[MAXP];
+    header(dc, L"Apps on the SD card");
+    if (!g_napp) text(dc, L"No programs (.exe) found on the SD card. Copy Windows CE programs for ARM onto it.", 24, top, g_sw - 24, top + ROW_H, f_text, T->dim, DT_ONE);
+    for (i = 0; i < rows && g_scroll + i < g_napp; i++) {
+        App *a = &g_apps[g_scroll + i];
+        int y = top + i * ROW_H, pressed = g_press >= 0 && g_btn[g_press].id == A_APP && g_btn[g_press].arg == g_scroll + i;
+        add_btn(12, y, g_sw - 12, y + ROW_H - 8, A_APP, g_scroll + i);
+        if (LINES) grid_cell(dc, 12, y, g_sw - 12, y + ROW_H - 8);
+        if (!LINES || pressed) box(dc, 12, y, g_sw - 12, y + ROW_H - 8, pressed ? b_accent : b_tile, 14);
+        rrect(dc, 26, y + 12, 58, y + ROW_H - 20, pressed ? b_text : b_icon, 6);   /* app mark */
+        text(dc, a->name, 76, y, 420, y + ROW_H - 8, f_bold, pressed ? T->on_accent : T->text, DT_ONE);
+        wcpy(t, a->path, MAXP);
+        path_parent(t);
+        text(dc, t, 420, y, g_sw - 30, y + ROW_H - 8, f_small, pressed ? T->on_accent : T->dim, DT_R);
+    }
+    if (g_napp > rows) {
+        __imp_wsprintfW(t, L"%d-%d of %d", g_scroll + 1, g_scroll + i, g_napp);
+        text(dc, t, 520, 0, g_sw - 140, HDR_H, f_small, T->dim, DT_R);
+    }
+    bar(dc, 4, L3, I3, -1);
+}
+/* Clock page: no top bar (the time itself fills the top); every button along the bottom:
+   an action row (stopwatch / timer) above the tab row [Home | Clock | Stopwatch | Timer]. */
+#define ACT_Y (bar_y() - 64)                           /* action row */
+static void row(HANDLE dc, int y, int n, const WCHAR *const *labels, const int *ids, int primary) {
+    int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, i;
+    for (i = 0; i < n; i++) button(dc, 12 + i * (w + gap), y, 12 + i * (w + gap) + w, y + 56, labels[i], ids[i], 0, i == primary);
+}
+static void clock_tabs(HANDLE dc) {
+    static const WCHAR *const tabs[3] = { L"Clock", L"Stopwatch", L"Timer" };
+    int gap = 12, w = (g_sw - 24 - 3 * gap) / 4, y = bar_y(), i;
+    button(dc, 12, y, 12 + w, cbot() - 8, L"Menu", A_HOME, 0, 0);
+    for (i = 0; i < 3; i++) {
+        int l = 12 + (i + 1) * (w + gap);
+        button(dc, l, y, l + w, cbot() - 8, tabs[i], A_CTAB, i, i == g_ctab);
+    }
+}
+static void paint_stopwatch(HANDLE dc) {
+    static const WCHAR *const Lrun[] = { L"Lap", L"Stop" }, *const Lstop[] = { L"Reset", L"Start" };
+    static const int Irun[] = { A_SW_LAP, A_SW_GO }, Istop[] = { A_SW_RESET, A_SW_GO };
+    WCHAR t[40], l[60];
+    int i, n, y;
+    fmt_ms(t, sw_ms(), 1);
+    text(dc, t, 0, 16, g_nlap ? 520 : g_sw, ACT_Y - 12, f_huge, g_sw_run ? T->text : T->dim, DT_C);
+    if (g_nlap) {                                       /* last laps, newest first */
+        panel(dc, 530, 16, g_sw - 16, ACT_Y - 12, 16);
+        n = (ACT_Y - 12 - 26) / 50;                          /* as many as fit above the buttons */
+        if (n > g_nlap) n = g_nlap;
+        for (i = 0, y = 26; i < n; i++, y += 50) {
+            int k = g_nlap - 1 - i;
+            DWORD prev = k ? g_laps[k - 1] : 0;
+            fmt_ms(t, g_laps[k] - prev, 1);
+            __imp_wsprintfW(l, L"Lap %d", k + 1);
+            text(dc, l, 548, y, 640, y + 44, f_text, T->dim, DT_ONE);
+            text(dc, t, 640, y, g_sw - 32, y + 44, f_bold, T->text, DT_R);
+        }
+    }
+    row(dc, ACT_Y, 2, g_sw_run ? Lrun : Lstop, g_sw_run ? Irun : Istop, 1);
+}
+static void paint_timer(HANDLE dc) {
+    static const WCHAR *const Lgo[] = { L"Reset", L"Start" }, *const Lrun[] = { L"Reset", L"Pause" }, *const Lok[] = { L"Reset", L"OK" };
+    static const int I[] = { A_TM_RESET, A_TM_GO };
+    static const int pre[6] = { 1, 3, 5, 10, 15, 30 };
+    WCHAR t[40];
+    int i, w = (g_sw - 24 - 5 * 12) / 6, y = ACT_Y - 68;
+    DWORD left = tm_left();
+    int flash = g_tm_alarm && ((__imp_GetTickCount() - g_tm_alarm_t) / 500) % 2 == 0;
+    if (flash) fill(dc, 0, 0, g_sw, ACT_Y - 8, b_accent);
+    fmt_ms(t, (left + 999) / 1000 * 1000, 0);
+    if (!g_tm_run && !g_tm_alarm) {                     /* -1 / +1 beside the time, below the no-touch strip */
+        button(dc, 24, HDR_H + 20, 124, HDR_H + 110, L"-1", A_TM_MINUS, 0, 0);
+        button(dc, g_sw - 124, HDR_H + 20, g_sw - 24, HDR_H + 110, L"+1", A_TM_PLUS, 0, 0);
+    }
+    text(dc, g_tm_alarm ? L"Time is up" : t, 136, 16, g_sw - 136, y - 8, g_tm_alarm ? f_title : f_huge, flash ? T->on_accent : T->text, DT_C);
+    if (!g_tm_run && !g_tm_alarm)
+        for (i = 0; i < 6; i++) {
+            __imp_wsprintfW(t, L"%d min", pre[i]);
+            button(dc, 12 + i * (w + 12), y, 12 + i * (w + 12) + w, y + 56, t, A_TM_PRESET, pre[i], g_tm_set == (DWORD)pre[i] * 60);
+        }
+    row(dc, ACT_Y, 2, g_tm_alarm ? Lok : g_tm_run ? Lrun : Lgo, I, 1);
+}
+static void paint_bigclock(HANDLE dc) {
+    WCHAR t[40], d[60];
+    clock_text_s(t);
+    date_text(d);
+    text(dc, t, 0, 24, g_sw, bar_y() - 110, f_huge, T->text, DT_C);
+    text(dc, d, 0, bar_y() - 110, g_sw, bar_y() - 40, f_title, T->dim, DT_C);
+}
+static void paint_clocks(HANDLE dc) {                 /* one page: big clock, stopwatch, timer */
+    if (g_ctab == 1) paint_stopwatch(dc);
+    else if (g_ctab == 2) paint_timer(dc);
+    else paint_bigclock(dc);
+    clock_tabs(dc);
+}
+static void paint_settings(HANDLE dc) {
+    static const WCHAR *const L2[] = { L"Menu", L"Close Home" };
+    static const int I2[] = { A_HOME, A_CLOSE };
+    WCHAR t[300];
+    int i, y = HDR_H + 16, w = (g_sw - 24 - (NTHEME - 1) * 12) / NTHEME;
+    header(dc, L"Settings");
+    text(dc, L"Theme", 24, y, 300, y + 34, f_bold, T->text, DT_ONE);
+    y += 40;
+    for (i = 0; i < NTHEME; i++) {
+        const Theme *th = &g_themes[i];
+        HANDLE b1 = __imp_CreateSolidBrush(th->tile), b2 = __imp_CreateSolidBrush(th->accent), b3 = __imp_CreateSolidBrush(th->bg);
+        int l = 12 + i * (w + 12);
+        add_btn(l, y, l + w, y + 96, A_THEME, i);
+        box(dc, l, y, l + w, y + 96, i == g_theme ? b_accent : b_btn, 16);
+        box(dc, l + 5, y + 5, l + w - 5, y + 91, b3, 12);
+        box(dc, l + 14, y + 14, l + 50, y + 46, b1, 8);   /* tile swatch, accent dot and bar, name below */
+        disc(dc, l + 32, y + 30, 8, b2);
+        fill(dc, l + 60, y + 26, l + w - 14, y + 34, b2);
+        text(dc, th->name, l + 8, y + 52, l + w - 8, y + 86, f_small, th->text, DT_C);
+        __imp_DeleteObject(b1); __imp_DeleteObject(b2); __imp_DeleteObject(b3);
+    }
+    y += 112;
+    text(dc, L"Clock", 24, y, 300, y + 54, f_bold, T->text, DT_ONE);
+    button(dc, 300, y, 470, y + 54, L"24 hours", A_CLOCK, 1, g_clock24);
+    button(dc, 482, y, 652, y + 54, L"12 hours", A_CLOCK, 0, !g_clock24);
+    y += 70;
+    __imp_wsprintfW(t, L"Home %s  -  settings and log in %s", VERSION, g_dir);
+    text(dc, t, 24, y, g_sw - 24, y + 30, f_small, T->dim, DT_ONE);
+    banner(dc, bar_y() - 56);
+    bar(dc, 2, L2, I2, -1);
+}
+/* The Media pages' bottom row: Home, then the sources. BT and SD are Home's own pages, Video is the Video page;
+   Radio / CD / USB / AUX open the car's own screens (car_source below). */
+static const WCHAR *const SRC_L[7] = { L"Menu", L"BT", L"Radio", L"CD", L"AUX", L"SD", L"AV" };   /* the owner's design order */
+static const int SRC_A[7] = { 0, 1, 3, 4, 6, 2, 7 };   /* A_SRC args: 1 BT, 2 SD, 3 Radio, 4 CD, 5 USB, 6 AUX, 7 Video */
+static void src_bar(HANDLE dc, int active) {
+    int gap = 8, w = (g_sw - 24 - 6 * gap) / 7, y = bar_y(), i;
+    for (i = 0; i < 7; i++)
+        button(dc, 12 + i * (w + gap), y, i == 6 ? g_sw - 12 : 12 + i * (w + gap) + w, cbot() - 8, SRC_L[i], i ? A_SRC : A_HOME, SRC_A[i], SRC_A[i] == active);
+}
+#define MROW 46                                         /* SD page song list: 6 rows from y 124 */
+static int music_top(void) { return 124; }
+static int music_rows(void) { return (404 - music_top()) / MROW; }
+static void tri_right(HANDLE dc, int x, int cy, int w, int hh, HANDLE br) {   /* triangle pointing right */
+    for (int i = 0; i < w; i++) { int k = hh - hh * i / w; fill(dc, x + i, cy - k, x + i + 1, cy + k + 1, br); }
+}
+static void tri_left(HANDLE dc, int x, int cy, int w, int hh, HANDLE br) {    /* x = right edge */
+    for (int i = 0; i < w; i++) { int k = hh - hh * i / w; fill(dc, x - i - 1, cy - k, x - i, cy + k + 1, br); }
+}
+static void round_btn(HANDLE dc, int cx, int cy, int r, int id, int primary) {
+    int pressed = g_press >= 0 && g_btn[g_press].id == id;
+    HANDLE bg = (pressed || primary) ? b_accent : b_btn, ic = (pressed || primary) ? b_on : b_text;
+    add_btn(cx - r, cy - r, cx + r, cy + r, id, 0);
+    disc(dc, cx, cy, r, bg);
+    if (id == A_MPLAY) {
+        if (g_mplaying) { fill(dc, cx - 11, cy - 14, cx - 3, cy + 15, ic); fill(dc, cx + 4, cy - 14, cx + 12, cy + 15, ic); }
+        else tri_right(dc, cx - 8, cy, 22, 15, ic);
+    } else if (id == A_MNEXT) { tri_right(dc, cx - 11, cy, 14, 11, ic); fill(dc, cx + 4, cy - 11, cx + 9, cy + 12, ic); }
+    else { tri_left(dc, cx + 11, cy, 14, 11, ic); fill(dc, cx - 9, cy - 11, cx - 4, cy + 12, ic); }
+}
+static int g_mlist;                                     /* SD page shows the song list */
+static int g_rlist = 1;                                 /* radio page shows the station list */
+/* Box sizes to try (Dec 2026: the 368 x 272 box showed no picture although PAL was found on input 2; maybe the overlay
+   refuses to scale down that far). Each size has its own copy: tvd_box.exe (the first), tvd_box1.exe ... Sizes that
+   cover the button bar stop by themselves after VBIG_MS. */
+#define NVBOX 5
+#define VBIG_MS 10000
+static const DWORD VBOXES[NVBOX][4] = {                /* left, top, right, bottom */
+    { 16, 124, 384, 404 },                             /* 368 x 280: the AV page's box */
+    { 0, 0, 800, 480 },                                /* whole screen, through the patched copy */
+    { 40, 0, 760, 480 },                               /* 720 x 480: no sideways scaling */
+    { 40, 0, 760, 384 },                               /* 720 x 384: above the button bar */
+    { 200, 80, 600, 380 },                             /* 400 x 300 */
+};
+static const WCHAR *const VBOX_L[NVBOX] = { L"368x280", L"800x480", L"720x480", L"720x384", L"400x300" };
+static int g_vsz, g_vsz_run;                           /* chosen size; size of the running box */
+static int g_vauto;                                    /* show the box by itself on the AV page (set on entering it) */
+#define VBOX VBOXES[g_vsz]

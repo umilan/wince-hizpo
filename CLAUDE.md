@@ -74,7 +74,14 @@ without flashing firmware. Read `docs/device.md` before changing anything device
 - `apps/ceprobe/`: `base.h` (types, runtime, dynamic APIs, strings, files, log, list model),
   `info.c` (system/devices/processes/windows/registry), `jobs.c` (background jobs, tests,
   copying, crawlers, PE reader), `ui.c` (touch UI, monitor, entry point), `ceprobe.c` includes them.
-- `apps/home/`: **Home**, the launcher (`home.c`); shares `apps/ceprobe/base.h` and `imports.h` (symlink). New pages/tiles go here.
+- `apps/home/`: **Home**, the launcher; shares `apps/ceprobe/base.h` and `imports.h` (symlink). `home.c` is the one translation
+  unit: globals, the `#include` list of its parts (in order, each uses the earlier ones) and startup. Parts: `theme.c`
+  (themes, settings.txt), `draw.c` (SD programs, buttons, drawing), `music.c`, `pages.c` (Home/Apps/Clocks/Settings),
+  `touch.c` (touch test, show/hide), `video.c`, `car.c` (volume, keys, key queue, radio data), `bt.c`, `media.c`
+  (icons, tabs, sheet, BT source), `radio.c`, `sources.c` (CD, AUX, SD, AV), `guard.c` (start guard, log size),
+  `actions.c` (actions, window procedure). New pages go in a new part, included before `guard.c`.
+- Start guard: `Home\starts.txt` counts starts that died within 15 s; after two, `Home\GOCE_prev.exe` (the previous
+  build, copied there before GOCE.exe is replaced) starts instead. Deploys: copy the old GOCE.exe there first.
 - `apps/hello/`: minimal single-file app, the template for new apps.
 - `preview/`: browser preview (`sim.c` glue, `host.js` simulated unit, `index.html` page).
 - `docs/`: device notes and plans. Update `docs/device.md` when a device run teaches us something.
