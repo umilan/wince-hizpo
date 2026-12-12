@@ -394,6 +394,21 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   MODE keys until +0 reads 8. BtServer has no shuffle / repeat (no AVRCP player-setting calls in BtServer.exe or
   BlueZMW.dll), no seek / fast-forward (the car app only ever sends commands 3 and 5..18; AVRCP 1.3 has no set-position)
   and no cover art (no BIP / AVRCP 1.6 imaging; the car app's artwork code is for iPod over USB only).
+- **Radio by key** [likely, from code, Dec 12; not tried]. The tuner is driven by the car app itself (`TuneIcSetFreq`,
+  "fm ams", RDS PI / TA / PTY seek strings). Radio object **0x31cffc8** (.data, fixed; built by `0x13293c`): +0xa0 = band
+  index (FM 0..2, AM 3+ [likely]), per band a 0x20-byte record at +0xa4 + band × 0x20 (+4 = current preset 1..6, then
+  [likely] the preset list), +0x18 / +0x1c = pending action / argument for the radio thread (5 band, 6..8 seek / tune,
+  0xb preset recall, 0xc preset save, 0xd AMS, 0xe preset scan). Keys the main handler does not take go, while the
+  source (0x31cdd68 +0) is 1, to the radio key handler `0x24f0c` (jump table at 0x1d804 by source), which first
+  returns when `0x35038()` says so. Its keys (none of them taken by the main handler):
+  preset recall 1..6 = 0x21ff..0x26ff (also 0x6222 / 0xb022...), preset save 1..6 = 0x27ff..0x2cff (also 0x6223...);
+  0x442 / 0x641 / 0x1212 / 0x30ff / 0xe021 -> `0x133c7c` (next preset [likely]); 0x542 / 0x741 / 0x1312 / 0x31ff /
+  0x8021 -> `0x133d34` (previous preset [likely]); 0x443 / 0x1213 / 0x2eff -> `0x1334ac(1)` and 0x543 / 0x1313 / 0x2fff
+  -> `0x1334ac(0)` (seek up / down [likely]); 0x432 / 0x434 / 0xa021 -> `0x133480(1)`, 0x332 / 0x334 / 0x5221 ->
+  `0x133480(0)` (tune step up / down [likely]); 0xc11 / 0x8221 (Radio key while on radio) -> `0x13377c(1)` (next band);
+  0x51ff -> `0x133dec` (AMS), 0x52ff -> `0x133e18`, 0x8a21 -> `0x133e38`, 0x55ff / 0x56ff -> RDS on / off (`0x137e3c` /
+  `0x137e5c`). The current frequency's field is not pinned yet (a read-only dump of 0x31cffc8..+0x200 while tuning
+  settles it).
 - Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:
