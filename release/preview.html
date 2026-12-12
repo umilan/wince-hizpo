@@ -551,6 +551,7 @@ const CEPreview = (() => {
     if (code === 0x224) { carVol.level = Math.max(0, carVol.level - 1); carVol.mute = carVol.level === 0 ? 1 : 0; }
     if (code === 0x712) { carVol.mute = carVol.mute ? 0 : 1; if (shell.toast) shell.toast("Car: mute key -> " + (carVol.mute ? "muted" : "sound on")); }
     const SRC = { 0xC11: [1, "Radio"], 0xA11: [2, "Disc"], 0x17FF: [3, "USB"], 0x18FF: [4, "SD"] }, NAMES = { 1: "Radio", 2: "Disc", 3: "USB", 4: "SD", 5: "BT", 8: "AUX", 9: "AV-in" };
+    if (code === 0x511) { rad.onScreen = false; if (shell.toast) shell.toast("Car: main menu key"); return; }
     if (code === 0x811) { rad.onScreen = false; if (shell.toast) shell.toast("Car: NAVI -> starts GOCE.exe"); setTimeout(navi, 300); return; }
     if (code === 0xC11 && carVol.src === 1 && rad.onScreen) { radSet((rad.band + 1) % 5); if (shell.toast) shell.toast("Car: band -> " + (rad.band < 3 ? "FM" + (rad.band + 1) : "AM" + (rad.band - 2))); return; }
     if (code === 0xC11) rad.onScreen = true;

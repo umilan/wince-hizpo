@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.19"
+#define VERSION L"v0.20"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -26,7 +26,7 @@ static int g_sw = 800, g_sh = 480;
 /* ---------------- themes ---------------- */
 /* Every colour in Home comes from the theme (T->...), in the style of the owner's black BT screen (Dec 10):
      bg      page background             panel   header line / panels
-     tile    card and list-row fill      btn     button fill
+     tile    tile and list-row fill      btn     button fill (both dark grey, no borders)
      accent  active things: selected tab, preset, input, lit volume ticks, progress; on_accent = text on it
      text    main text                   light   second text (artist, button labels)
      dim     quiet text (hints, tabs)    mute    very quiet text
@@ -35,15 +35,15 @@ static int g_sw = 800, g_sh = 480;
    Outline icons get a soft edge: the same colour blended 40 % into bg (b_h*). */
 typedef struct { const WCHAR *name; DWORD bg, panel, tile, btn, accent, on_accent, text, light, dim, mute, icon, line, track; } Theme;
 static const Theme g_themes[] = {
-    { L"Black",     RGBc(0, 0, 0),    RGBc(0, 0, 0),    RGBc(10, 10, 10), RGBc(0, 0, 0),    RGBc(255, 255, 255), RGBc(0, 0, 0),
+    { L"Black",     RGBc(0, 0, 0),    RGBc(0, 0, 0),    RGBc(32, 32, 32), RGBc(32, 32, 32), RGBc(255, 255, 255), RGBc(0, 0, 0),
       RGBc(255, 255, 255), RGBc(196, 196, 196), RGBc(138, 138, 138), RGBc(110, 110, 110), RGBc(128, 128, 128), RGBc(70, 70, 70), RGBc(28, 28, 28) },
-    { L"Black red", RGBc(0, 0, 0),    RGBc(0, 0, 0),    RGBc(10, 10, 10), RGBc(0, 0, 0),    RGBc(235, 40, 50),   RGBc(255, 255, 255),
+    { L"Black red", RGBc(0, 0, 0),    RGBc(0, 0, 0),    RGBc(32, 32, 32), RGBc(32, 32, 32), RGBc(235, 40, 50),   RGBc(255, 255, 255),
       RGBc(255, 255, 255), RGBc(196, 196, 196), RGBc(138, 138, 138), RGBc(110, 110, 110), RGBc(128, 128, 128), RGBc(70, 70, 70), RGBc(28, 28, 28) },
-    { L"Black blue", RGBc(0, 0, 0),   RGBc(0, 0, 0),    RGBc(10, 10, 10), RGBc(0, 0, 0),    RGBc(40, 150, 255),  RGBc(255, 255, 255),
+    { L"Black blue", RGBc(0, 0, 0),   RGBc(0, 0, 0),    RGBc(32, 32, 32), RGBc(32, 32, 32), RGBc(40, 150, 255),  RGBc(255, 255, 255),
       RGBc(255, 255, 255), RGBc(196, 196, 196), RGBc(138, 138, 138), RGBc(110, 110, 110), RGBc(128, 128, 128), RGBc(70, 70, 70), RGBc(28, 28, 28) },
-    { L"Graphite",  RGBc(18, 20, 24), RGBc(18, 20, 24), RGBc(28, 31, 38), RGBc(18, 20, 24), RGBc(255, 145, 30),  RGBc(20, 20, 20),
+    { L"Graphite",  RGBc(18, 20, 24), RGBc(18, 20, 24), RGBc(44, 48, 58), RGBc(44, 48, 58), RGBc(255, 145, 30),  RGBc(20, 20, 20),
       RGBc(238, 240, 245), RGBc(200, 204, 212), RGBc(145, 150, 162), RGBc(112, 116, 126), RGBc(140, 144, 152), RGBc(84, 88, 98), RGBc(40, 44, 52) },
-    { L"Midnight",  RGBc(8, 13, 26),  RGBc(8, 13, 26),  RGBc(16, 26, 46), RGBc(8, 13, 26),  RGBc(40, 150, 255),  RGBc(255, 255, 255),
+    { L"Midnight",  RGBc(8, 13, 26),  RGBc(8, 13, 26),  RGBc(24, 38, 66), RGBc(24, 38, 66), RGBc(40, 150, 255),  RGBc(255, 255, 255),
       RGBc(235, 242, 255), RGBc(190, 204, 228), RGBc(130, 150, 185), RGBc(100, 116, 146), RGBc(130, 150, 185), RGBc(60, 78, 112), RGBc(26, 38, 62) },
 };
 #define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
@@ -174,11 +174,12 @@ enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_
        A_MUSIC, A_MSRC, A_SONG, A_MPLAY, A_MPREV, A_MNEXT, A_MVOL, A_MSHUF, A_MSEEK, A_MUP, A_MDOWN, A_MCAR,
        A_BT, A_MEDIA, A_SRC, A_MREP, A_CMUTE, A_BSET, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR,
-       A_RSEEK, A_RTUNE, A_RPRE, A_RBAND, A_RSCAN, A_CDKEY, A_CARSCR, A_MLIST };
+       A_RSEEK, A_RTUNE, A_RPRE, A_RBAND, A_RSCAN, A_CDKEY, A_CARSCR, A_MLIST, A_SHEET };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
 static int g_tap_x;                                    /* x of the last tap (progress bar seeking) */
+static int g_sheet;                                    /* BT page: the settings sheet is open */
 static DWORD g_down_t;                                 /* when the finger went down (hold = store a preset...) */
 static WCHAR g_banner[200];                            /* message line above the bar / on the home screen */
 static DWORD g_banner_until;
@@ -232,7 +233,7 @@ static void grid_cell(HANDLE dc, int l, int t, int r, int b) {   /* line above t
 static void box(HANDLE dc, int l, int t, int r, int b, HANDLE br, int rad) { if (LINES) fill(dc, l, t, r + 1, b + 1, br); else rrect(dc, l, t, r, b, br, rad); }
 /* a panel: filled normally, only divided by lines in the lines theme */
 static void m_box(HANDLE dc, int l, int t, int r, int b, int col);
-static void panel(HANDLE dc, int l, int t, int r, int b, int rad) { (void)rad; rrect(dc, l, t, r, b, b_tile, 8); m_box(dc, l, t, r, b, 2); }
+static void panel(HANDLE dc, int l, int t, int r, int b, int rad) { (void)rad; rrect(dc, l, t, r, b, b_tile, 12); }
 #define MC(r, g, b) ((DWORD)(r) | (DWORD)(g) << 8 | (DWORD)(b) << 16)
 /* the Media pages' names for the theme's brushes */
 #define mb_black b_bg
@@ -294,13 +295,12 @@ static int m_width(HANDLE dc, const WCHAR *s, HANDLE font) {
     __imp_DrawTextW(dc, s, -1, &rc, 0x0C20);              /* CALCRECT | SINGLELINE | NOPREFIX */
     return rc.right;
 }
-/* buttons: an outline in the one pen, upper-case label; primary / on = accent outline and label, pressed = text */
+/* buttons: dark grey fill (T->btn), upper-case label; primary / on = accent label, pressed = lighter fill */
 static void button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, int id, int arg, int primary) {
     WCHAR u[48];
     int pressed = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
     add_btn(l, t, r, b, id, arg);
-    if (T->btn != T->bg) rrect(dc, l + 2, t + 2, r - 2, b - 2, b_btn, 6);
-    m_box(dc, l + 2, t + 2, r - 2, b - 2, pressed ? 1 : primary ? 3 : 2);
+    rrect(dc, l + 2, t + 2, r - 2, b - 2, pressed ? b_line : primary ? b_hicon : b_btn, 10);   /* dark grey, no border; lighter when on */
     m_upper(u, label, 48);
     text(dc, u, l + 4, t, r - 4, b, m_width(dc, u, f_mtab) > r - l - 12 ? f_mtime : f_mtab, pressed ? T->text : primary ? T->accent : T->light, DT_C);
 }
@@ -601,8 +601,7 @@ static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, in
 }
 static void banner(HANDLE dc, int y) {
     if (!g_banner[0] || (int)(__imp_GetTickCount() - g_banner_until) > 0) { g_banner[0] = 0; return; }
-    fill(dc, 12, y, g_sw - 12, y + 44, b_bg);
-    m_box(dc, 14, y + 2, g_sw - 14, y + 42, 2);
+    rrect(dc, 12, y, g_sw - 12, y + 44, b_btn, 10);
     text(dc, g_banner, 28, y, g_sw - 28, y + 44, f_mtab, T->text, DT_ONE);
 }
 
@@ -611,8 +610,7 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     HANDLE bg = b_tile, ic = pressed ? b_text : b_icon;
     WCHAR u[40];
     add_btn(l, t, r, b, id, 0);
-    rrect(dc, l + 2, t + 2, r - 2, b - 2, bg, 8);
-    m_box(dc, l + 2, t + 2, r - 2, b - 2, pressed ? 1 : 2);
+    rrect(dc, l + 2, t + 2, r - 2, b - 2, pressed ? b_line : bg, 12);   /* dark grey, no border */
     icon(dc, id, (l + r) / 2, t + (b - t - 66) / 2, ic, bg);
     m_upper(u, label, 40);
     text(dc, u, l + 2, b - 72, r - 2, b - 40, f_mtab, pressed ? T->text : T->light, DT_C);
@@ -678,7 +676,7 @@ static void paint_apps(HANDLE dc) {
         add_btn(12, y, g_sw - 12, y + ROW_H - 8, A_APP, g_scroll + i);
         if (LINES) grid_cell(dc, 12, y, g_sw - 12, y + ROW_H - 8);
         if (!LINES || pressed) box(dc, 12, y, g_sw - 12, y + ROW_H - 8, pressed ? b_accent : b_tile, 14);
-        m_box(dc, 26, y + 12, 58, y + ROW_H - 20, pressed ? 1 : 0);   /* app mark */
+        rrect(dc, 26, y + 12, 58, y + ROW_H - 20, pressed ? b_text : b_icon, 6);   /* app mark */
         text(dc, a->name, 76, y, 420, y + ROW_H - 8, f_bold, pressed ? T->on_accent : T->text, DT_ONE);
         wcpy(t, a->path, MAXP);
         path_parent(t);
@@ -1888,7 +1886,7 @@ static void m_tbtn(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, in
     WCHAR u[40];
     int pr = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
     add_btn(l, t, r, b, id, arg);
-    m_box(dc, l + 2, t + 2, r - 2, b - 2, pr || on ? 1 : 2);
+    rrect(dc, l + 2, t + 2, r - 2, b - 2, pr ? b_line : b_btn, 10);   /* dark grey, no border */
     m_upper(u, label, 40);
     text(dc, u, l, t, r, b, f_mtab, pr || on ? T->text : T->dim, DT_C);
 }
@@ -1924,6 +1922,20 @@ static void bt_media(HANDLE dc) {
     m_icon(dc, A_BSET, 0, 580, 345);
     m_icon(dc, A_BNEXT, 0, 742, 345);
     m_volbar(dc);
+    if (g_sheet) {                                      /* the settings icon's sheet: a tap outside closes it */
+        static const WCHAR *const opt[2] = { L"DEFAULT BT SCREEN", L"MAIN MENU" };
+        int i, l = 230, r = 570, t0 = 150, h = 66;
+        add_btn(0, 0, g_sw, g_sh, A_SHEET, 0);
+        fill(dc, 0, 120, g_sw, 404, b_bg);              /* the page behind steps back: only tabs and volume stay */
+        rrect(dc, l, t0, r, t0 + 40 + 2 * h + 8, b_tile, 18);
+        text(dc, L"CAR SCREENS", l, t0 + 8, r, t0 + 36, f_mtime, T->dim, DT_C);
+        for (i = 0; i < 2; i++) {                       /* rows darker than the sheet, lighter when pressed */
+            int t = t0 + 40 + i * h, pr = g_press >= 0 && g_btn[g_press].id == A_SHEET && g_btn[g_press].arg == i + 1;
+            add_btn(l + 12, t, r - 12, t + h - 8, A_SHEET, i + 1);
+            rrect(dc, l + 12, t, r - 12, t + h - 8, pr ? b_line : b_bg, 12);
+            text(dc, opt[i], l + 12, t, r - 12, t + h - 8, f_mtab, pr ? T->text : T->light, DT_C);
+        }
+    }
 }
 /* ---- Radio: the car's tuner, driven with its own keys (see car_go / radio_read) ---- */
 static void paint_radio(HANDLE dc) {
@@ -2165,7 +2177,19 @@ static void action(int id, int arg) {
         if (!g_vok) { say(g_carpid ? L"This car app is not the known one: mute with the knob." : L"The car app is not running."); break; }
         g_ckey = 0x712; g_ckey_t = now; car_src_tick(now);
         break;
-    case A_BSET: g_page = PG_PHONE; g_btab = BT_PHONE; g_bscroll = 0; bt_read(now, 1); break;
+    case A_BSET: g_sheet = 1; break;                    /* BT page: the sheet with the car's screens */
+    case A_SHEET:
+        g_sheet = 0;
+        if (!arg) break;
+        car_open();
+        if (!g_vok) { say(L"The car app is not the known one (or not running): use Car UI on the Menu."); break; }
+        /* 1: the car's own BT screen. Its key is not known yet (GotoWin 7 sits in the key path 0x39990, not mapped):
+           until then the car's main menu, where BT is one tap. 2: the car's main menu (0x511). */
+        kq_add(0x511);
+        if (g_mplaying) music_toggle();
+        LOG(LV_INFO, L"BT sheet: %s", arg == 1 ? L"car's BT screen (main menu for now)" : L"car's main menu");
+        hide(1, 0);
+        return;
     case A_CVOL: car_vol_set((g_vwant >= 0 ? g_vwant : g_vlev) + arg); break;
     case A_NAV:
         if (g_navit >= 0) launch(g_navit);
@@ -2327,7 +2351,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_MUSIC ? g_mscroll : g_page == PG_PHONE ? g_bscroll : g_scroll; g_dragged = 0;
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
         g_press = y >= HDR_H ? hit(x, y) : -1;
-        if (y >= (media_page() ? 410 : cbot()) && x >= VS_L - 16 && x < vs_r() + 16 && g_vlev >= 0) { g_vdrag = 1; g_press = -1; car_vol_set(vol_from_x(x)); }
+        if (!g_sheet && y >= (media_page() ? 410 : cbot()) && x >= VS_L - 16 && x < vs_r() + 16 && g_vlev >= 0) { g_vdrag = 1; g_press = -1; car_vol_set(vol_from_x(x)); }
         if (ms_hit(x, y)) { DWORD pos, dur; if (music_pos(&pos, &dur) && dur) { g_mseek = ms_from_x(x, dur); g_press = -1; } }
         redraw();
         return 0;
