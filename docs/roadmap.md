@@ -25,6 +25,7 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.29**: the list icon (SD and radio players) is pure white while the list is open.
 - Dec 12: **Home v0.28**: station logos drawn 1:1 (96 x 96 BMPs, rounded corners made by `tools/radio_logos.py`);
   Rádio Viva (93.3 / 94.9 / 101.1) known for scans. The owner's logo files go on the card, not into this repo.
 - Dec 12: **Home v0.27**: sheet rows and Cancel share the screen height evenly (2 options: a third each).

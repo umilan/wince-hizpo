@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.28"
+#define VERSION L"v0.29"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -854,6 +854,7 @@ static void round_btn(HANDLE dc, int cx, int cy, int r, int id, int primary) {
     else { tri_left(dc, cx + 11, cy, 14, 11, ic); fill(dc, cx - 9, cy - 11, cx - 4, cy + 12, ic); }
 }
 static int g_mlist;                                     /* SD page shows the song list */
+static int g_rlist = 1;                                 /* radio page shows the station list */
 /* Box sizes to try (Dec 2026: the 368 x 272 box showed no picture although PAL was found on input 2; maybe the overlay
    refuses to scale down that far). Each size has its own copy: tvd_box.exe (the first), tvd_box1.exe ... Sizes that
    cover the button bar stop by themselves after VBIG_MS. */
@@ -1859,7 +1860,8 @@ static void m_icon(HANDLE dc, int id, int arg, int cx, int cy) {   /* all in a 3
     } else if (id == A_CARSCR) {                        /* a screen: the car's own page */
         m_box(dc, cx - 19, cy - 14, cx + 19, cy + 8, c);
         m_seg(dc, cx - 8, cy + 15, cx + 8, cy + 15, c);
-    } else if (id == A_MLIST || id == A_RLIST) {        /* three lines: the song / station list */
+    } else if (id == A_MLIST || id == A_RLIST) {        /* three lines: the song / station list; white while it is open */
+        if ((id == A_MLIST && g_mlist) || (id == A_RLIST && g_rlist)) c = 1;
         for (i = -1; i <= 1; i++) m_seg(dc, cx - 14, cy + i * 9, cx + 14, cy + i * 9, c);
     } else if (id == A_MSHUF) {                         /* crossing arrows; white when on */
         if (!c) c = g_shuffle ? 1 : 2;
@@ -2026,7 +2028,7 @@ static const Station KNOWN[] = {                       /* the owner's list (Brat
 #define RL_L 390                                        /* the station list: x from RL_L */
 static HANDLE g_logo[NKNOWN];
 static BYTE g_logo_try[NKNOWN];
-static int g_rlist = 1, g_rscroll;
+static int g_rscroll;
 static int known_at(DWORD f) { int i; for (i = 0; i < NKNOWN; i++) if (KNOWN[i].f == f) return i; return -1; }
 static void st_default(void) { int i; g_nst = 0; for (i = 0; i < NKNOWN; i++) if (KNOWN[i].def) g_stf[g_nst++] = KNOWN[i].f; }
 static void st_ready(void) { if (g_nst < 0) st_default(); }
