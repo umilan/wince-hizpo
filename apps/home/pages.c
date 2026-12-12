@@ -95,6 +95,7 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     text(dc, u, l + 2, b - 72, r - 2, b - 40, f_mtab, pressed ? T->text : T->light, DT_C);
     if (sub && sub[0]) text(dc, sub, l + 2, b - 42, r - 2, b - 14, f_mtime, T->dim, DT_C);
 }
+static void m_sheet(HANDLE dc, const WCHAR *const *opt, int n, int check, int id);
 static void paint_home(HANDLE dc) {
     WCHAR s1[40], s2[40], s3[40], t[40], d[60];
     int g = 12, top = HDR_H + 12, fy = cbot() - 2, h = (fy - 10 - top - g) / 2, w4 = (g_sw - 2 * g - 3 * g) / 4, i;
@@ -127,17 +128,21 @@ static void paint_home(HANDLE dc) {
     i = top + h + g;
     {
         int w5 = (g_sw - 2 * g - 4 * g) / 5, k;
-        static const int ids[5] = { A_APPS, A_SETTINGS, A_CAR, A_CEPROBE, A_TOUCH };
+        static const int ids[5] = { A_APPS, A_SETTINGS, A_CAR, A_CEPROBE, A_WIN };
         (void)w4;
         for (k = 0; k < 5; k++) {
             int l = g + k * (w5 + g), r = k == 4 ? g_sw - g : l + w5;
-            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Settings" : k == 2 ? L"Car UI" : k == 3 ? L"CE Probe" : L"Touch test";
+            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Settings" : k == 2 ? L"Car UI" : k == 3 ? L"CE Probe" : L"Windows";
             const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? T->name : k == 2 ? L"radio, setup"
-                             : k == 3 ? (g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"") : L"screen check";
+                             : k == 3 ? (g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"") : L"desktop, files";
             tile(dc, l, i, r, fy - 10, ids[k], lab, sub);
         }
     }
     banner(dc, fy - 54);
+    if (g_sheet) {                                     /* the Windows tile's sheet */
+        static const WCHAR *const opt[3] = { L"Windows desktop", L"File explorer", L"Touch test" };
+        m_sheet(dc, opt, 3, -1, A_WSHEET);
+    }
 }
 #define ROW_H 64
 static int apps_top(void) { return HDR_H + 8; }

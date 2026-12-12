@@ -175,6 +175,13 @@ static void action(int id, int arg) {
         else say(L"CEProbe.exe is not on the SD card: copy it next to GOCE.exe.");
         break;
     case A_TOUCH: touch_clear(); g_page = PG_TOUCH; break;
+    case A_WIN: g_sheet = 1; break;                     /* Menu: Windows tile, the sheet */
+    case A_WSHEET:
+        g_sheet = 0;
+        if (arg == 1) wince_desktop();
+        else if (arg == 2) wince_files();
+        else if (arg == 3) { touch_clear(); g_page = PG_TOUCH; }
+        break;
     case A_TCLEAR: touch_clear(); break;
     case A_CAR:
         LOG(LV_INFO, L"Car UI: hiding");
@@ -310,6 +317,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             DWORD now = __imp_GetTickCount();
             int grace = now - g_shown_at < 4000;
             start_ok_tick(now);
+            wince_tick(now);
             if (car_took_over(g_hwnd, !grace)) {             /* car screen in front: get out of the way of its taps */
                 LOG(LV_INFO, L"Car screen came to the front - Home hidden");
                 hide(1, 0);

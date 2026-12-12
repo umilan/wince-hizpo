@@ -64,7 +64,9 @@ Factory-settings password.
 - **`explorer.exe`: conflicting notes.** One observation: starting `\Windows\explorer.exe`
   opens the shell *behind* the car UI (unusable). Another: it is not in ROM and fails.
   Either way it is useless; CE Probe has its own file browser. Verify which is true with
-  CE Probe → Files → `\Windows`.
+  CE Probe → Files → `\Windows`. Later CE Probe run: explorer.exe runs (§10). Home v0.31 (Menu → Windows) tries to
+  bring its window to the front while NAVI has the car's layer off, and to open a folder window (`fexplore.exe`, else
+  `explorer.exe \`); log.txt lists every explorer window (class, title, rect) [unknown: first unit run pending].
 
 ## 5. Filesystem map [confirmed, first CE Probe run]
 

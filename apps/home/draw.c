@@ -62,7 +62,7 @@ enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_
        A_BT, A_MEDIA, A_SRC, A_MREP, A_CMUTE, A_BSET, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR,
        A_RSEEK, A_RTUNE, A_RPRE, A_RBAND, A_RSCAN, A_CDKEY, A_CARSCR, A_MLIST, A_SHEET,
-       A_RST, A_RROW, A_RLIST, A_RSHEET };
+       A_RST, A_RROW, A_RLIST, A_RSHEET, A_WIN, A_WSHEET };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
@@ -252,6 +252,11 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         rrect(dc, cx - 22, cy - 38, cx + 22, cy + 38, ic, 12);
         rrect(dc, cx - 16, cy - 28, cx + 16, cy + 22, bg, 4);
         disc(dc, cx, cy + 30, 4, bg);
+        break;
+    case A_WIN:                                            /* a window: title bar and four panes */
+        rrect(dc, cx - 36, cy - 32, cx + 36, cy + 32, ic, 8);
+        fill(dc, cx - 30, cy - 16, cx - 3, cy + 6, bg); fill(dc, cx + 3, cy - 16, cx + 30, cy + 6, bg);
+        fill(dc, cx - 30, cy + 10, cx - 3, cy + 26, bg); fill(dc, cx + 3, cy + 10, cx + 30, cy + 26, bg);
         break;
     case A_TOUCH:                                          /* target: ring with a cross */
         ring(dc, cx, cy, 30, 6, ic, bg);

@@ -25,6 +25,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.31**: Menu tile **Windows** (sheet: Windows desktop, File explorer, Touch test). Experimental: brings
+  explorer.exe's window to the front / starts `fexplore.exe` or `explorer.exe \`, logs every explorer window. Needs a unit run.
 - Dec 12: **Home v0.30**: start guard (two starts that die within 15 s: `Home\GOCE_prev.exe` starts instead), log.txt
   moved to log_old.txt above 256 KB, "Home ended normally" line; home.c split into one file per page (same code).
 - Dec 12: **Home v0.29**: the list icon (SD and radio players) is pure white while the list is open.
