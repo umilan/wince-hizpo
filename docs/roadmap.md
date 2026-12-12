@@ -25,6 +25,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.26**: menu sheets in the owner's design: full black screen, dark grey option tiles (one column up
+  to four options, two columns above), Cancel under them.
 - Dec 12: **Home v0.25**: new Radio page (owner's design): Home's own FM station list (owner's Bratislava list +
   Vienna: Ö1, Ö3, FM4, Radio Wien, Kronehit), tuned closed loop with the car's preset / seek / step keys; settings
   sheet: scan the band into the list, reset to the default list, AM / FM, traffic info (RDS on / off key), car radio

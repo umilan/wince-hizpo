@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.25"
+#define VERSION L"v0.26"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -1936,25 +1936,26 @@ static void m_tbtn(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, in
     m_upper(u, label, 40);
     text(dc, u, l, t, r, b, f_mtab, pr || on ? T->text : T->dim, DT_C);
 }
-/* A settings sheet over a media page: a title and option rows; a tap outside closes it (action id, arg 0), a row is
-   arg 1..n. Row `check` (0-based, -1 none) has a check box showing g_ta. */
-static void m_sheet(HANDLE dc, const WCHAR *title, const WCHAR *const *opt, int n, int check, int id) {
-    int i, l = 220, r = 580, h = n > 3 ? 50 : 66, t0 = n > 3 ? 122 : 150;
+/* A menu sheet (the owner's design, Dec 12): the whole screen black, the options as dark grey tiles, one column for up
+   to four, two columns for more, and Cancel under them. A tap on Cancel or beside the tiles closes it (action id,
+   arg 0); a tile is arg 1..n. Tile `check` (0-based, -1 none) has a check box showing g_ta. Nothing above y = 72. */
+static void m_sheet(HANDLE dc, const WCHAR *const *opt, int n, int check, int id) {
+    int i, cols = n > 4 ? 2 : 1, rows = (n + cols - 1) / cols, l = 43, r = g_sw - 43, gap = 8, h = 76, t0 = 80;
+    int cw = (r - l - gap * (cols - 1)) / cols, cb = t0 + rows * (h + gap) + 4;
     add_btn(0, 0, g_sw, g_sh, id, 0);
-    fill(dc, 0, 120, g_sw, 404, b_bg);                  /* the page behind steps back: only tabs and volume stay */
-    rrect(dc, l, t0, r, t0 + 34 + n * h + 6, b_tile, 18);
-    text(dc, title, l, t0 + 6, r, t0 + 30, f_mtime, T->dim, DT_C);
-    for (i = 0; i < n; i++) {                           /* rows darker than the sheet, lighter when pressed */
-        int t = t0 + 34 + i * h, pr = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == i + 1;
-        add_btn(l + 12, t, r - 12, t + h - 6, id, i + 1);
-        rrect(dc, l + 12, t, r - 12, t + h - 6, pr ? b_line : b_bg, 12);
-        if (i == check) {                               /* check box on the left, the label after it */
-            int bt = t + (h - 6) / 2 - 11;
-            m_box(dc, l + 32, bt, l + 54, bt + 22, pr ? 1 : 0);
-            if (g_ta) fill(dc, l + 37, bt + 5, l + 50, bt + 18, b_accent);
-            text(dc, opt[i], l + 66, t, r - 12, t + h - 6, f_mtab, pr || g_ta ? T->text : T->light, DT_ONE);
-        } else text(dc, opt[i], l + 12, t, r - 12, t + h - 6, f_mtab, pr ? T->text : T->light, DT_C);
+    fill(dc, 0, 0, g_sw, g_sh, b_bg);
+    for (i = 0; i < n; i++) {
+        int x = l + (i % cols) * (cw + gap), t = t0 + (i / cols) * (h + gap), pr = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == i + 1;
+        add_btn(x, t, x + cw, t + h, id, i + 1);
+        rrect(dc, x, t, x + cw, t + h, pr ? b_line : b_btn, 8);
+        if (i == check) {                               /* check box, then the label */
+            int w = m_width(dc, opt[i], f_mhdr) + 36, bx = x + (cw - w) / 2, bt = t + h / 2 - 11;
+            m_box(dc, bx, bt, bx + 22, bt + 22, pr ? 1 : 0);
+            if (g_ta) fill(dc, bx + 5, bt + 5, bx + 18, bt + 18, b_accent);
+            text(dc, opt[i], bx + 36, t, x + cw, t + h, f_mhdr, pr || g_ta ? T->text : T->dim, DT_ONE);
+        } else text(dc, opt[i], x, t, x + cw, t + h, f_mhdr, pr ? T->text : T->dim, DT_C);
     }
+    text(dc, L"Cancel", l, cb, r, cb + 52, f_mhdr, T->text, DT_C);
 }
 static void bt_media(HANDLE dc) {
     WCHAR t[140], u[140], a[24], b[24];
@@ -1989,8 +1990,8 @@ static void bt_media(HANDLE dc) {
     m_icon(dc, A_BNEXT, 0, 742, 345);
     m_volbar(dc);
     if (g_sheet) {
-        static const WCHAR *const opt[2] = { L"DEFAULT BT SCREEN", L"MAIN MENU" };
-        m_sheet(dc, L"CAR SCREENS", opt, 2, -1, A_SHEET);
+        static const WCHAR *const opt[2] = { L"Default BT screen", L"Main menu" };
+        m_sheet(dc, opt, 2, -1, A_SHEET);
     }
 }
 /* ---- Radio (the owner's design, Dec 12): Home's own FM station list on the right (tap = tune), the station's logo,
@@ -2251,12 +2252,12 @@ static void paint_radio(HANDLE dc) {
     m_volbar(dc);
     if (g_sheet) {
         const WCHAR *opt[5];
-        opt[0] = g_scan ? L"STOP SCAN" : L"SCAN STATIONS";
-        opt[1] = L"RESET TO MY LIST";
-        opt[2] = rec && radio_am(fq) ? L"SWITCH TO FM" : L"SWITCH TO AM";
-        opt[3] = L"TRAFFIC INFO (RDS)";
-        opt[4] = L"CAR RADIO SCREEN";
-        m_sheet(dc, L"RADIO", opt, 5, 3, A_RSHEET);
+        opt[0] = g_scan ? L"Stop scan" : L"Scan stations";
+        opt[1] = L"Reset to my list";
+        opt[2] = rec && radio_am(fq) ? L"Switch to FM" : L"Switch to AM";
+        opt[3] = L"Traffic info (RDS)";
+        opt[4] = L"Car radio screen";
+        m_sheet(dc, opt, 5, 3, A_RSHEET);
     }
 }
 /* ---- CD: the car's disc player. Next / previous use the steering-wheel codes (0x442 / 0x542) [unknown for the disc
