@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.23"
+#define VERSION L"v0.24"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -434,6 +434,7 @@ static void make_order(int first) {
             int j; g_rand = g_rand * 1103515245u + 12345u; j = (int)((g_rand >> 8) % (DWORD)(i + 1));
             { int t = g_order[i]; g_order[i] = g_order[j]; g_order[j] = t; }
         }
+    if (!g_shuffle) { g_opos = first >= 0 && first < g_nsong ? first : 0; return; }   /* in order: carry on from the song picked */
     g_opos = 0;
     for (i = 0; i < g_nsong; i++) if (g_order[i] == first) { int t = g_order[0]; g_order[0] = g_order[i]; g_order[i] = t; break; }
 }
@@ -821,12 +822,7 @@ static void round_btn(HANDLE dc, int cx, int cy, int r, int id, int primary) {
     } else if (id == A_MNEXT) { tri_right(dc, cx - 11, cy, 14, 11, ic); fill(dc, cx + 4, cy - 11, cx + 9, cy + 12, ic); }
     else { tri_left(dc, cx + 11, cy, 14, 11, ic); fill(dc, cx - 9, cy - 11, cx - 4, cy + 12, ic); }
 }
-static int g_mseek = -1;                                /* SD player: position (s) while the runner is dragged */
-#define MS_L 114                                        /* the SD player's position bar (y 294), x from MS_L to ms_r() */
 static int g_mlist;                                     /* SD page shows the song list */
-static int ms_r(void) { return 686; }
-static int ms_hit(int x, int y) { return g_page == PG_MUSIC && !g_mlist && g_ms && y >= 278 && y < 312 && x >= MS_L - 16 && x < ms_r() + 16; }
-static int ms_from_x(int x, DWORD dur) { int w = ms_r() - MS_L; x -= MS_L; if (x < 0) x = 0; if (x > w) x = w; return (int)(dur * (DWORD)x / (DWORD)w); }
 /* Box sizes to try (Dec 2026: the 368 x 272 box showed no picture although PAL was found on input 2; maybe the overlay
    refuses to scale down that far). Each size has its own copy: tvd_box.exe (the first), tvd_box1.exe ... Sizes that
    cover the button bar stop by themselves after VBIG_MS. */
@@ -1786,9 +1782,10 @@ static void bt_call(HANDLE dc) {                      /* ringing / calling / in 
    Black, no tiles: phone + clock + unit name / PIN on top, the source names as a text row, big song / artist, time,
    outline icons (previous, mute, play-pause, Bluetooth settings, next) and the car volume as a tick bar with - / +.
    The tab row sits at y 72..116 instead of the mock-up's ~71: the unit ignores taps above y = 72. */
+static int g_icon_hw = 62;                              /* half the width an icon takes taps in (narrower in rows of small icons) */
 static void m_icon(HANDLE dc, int id, int arg, int cx, int cy) {   /* all in a 30 px tall box around (cx, cy), one pen */
     int c = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg ? 1 : 0, i, p[12];
-    add_btn(cx - 62, cy - 40, cx + 62, cy + 40, id, arg);
+    add_btn(cx - g_icon_hw, cy - 40, cx + g_icon_hw, cy + 40, id, arg);
     if (id == A_BPREV || id == A_BNEXT || id == A_MPREV || id == A_MNEXT || id == A_CDKEY) {   /* bar + triangle, mirrored for next */
         int s = id == A_BPREV || id == A_MPREV || (id == A_CDKEY && arg < 0) ? 1 : -1;
         m_seg(dc, cx - s * 11, cy - 14, cx - s * 11, cy + 14, c);
@@ -2020,64 +2017,67 @@ static void paint_aux(HANDLE dc) {
     m_icon(dc, A_CMUTE, 0, 400, 345);
     m_volbar(dc);
 }
-/* ---- SD: Home's own player (DirectShow). Song big, folder under it, time + a draggable position bar, the song list
-   when the title (or the list icon) is tapped. ---- */
+/* ---- SD: Home's own player (DirectShow), the owner's design (Dec 12). Song big, folder under it, the time, then
+   previous / mute / play-pause / list / next. The list icon (or SD again) toggles the song list on the right; the
+   player then moves into the left part with small icons. ---- */
+#define ML_L 390                                        /* the side list: x from ML_L */
 static void paint_sd(HANDLE dc) {
-    WCHAR t[MAXP], a[24], b[24];
+    WCHAR t[MAXP], u[MAXP], a[24], b[24];
     DWORD pos = 0, dur = 0;
-    int i;
+    int i, lst = g_mlist;
     __imp_wsprintfW(t, L"%d songs", g_nsong);
     m_top(dc, L"SD card", 0, g_nsong ? t : NULL);
     m_tabs(dc, 2);
-    if (g_mlist) {                                      /* the list: tap a song to play it; drag to scroll */
+    if (lst) {                                          /* the list on the right: tap a song to play it; drag to scroll */
         int rows = music_rows();
-        if (!g_nsong) m_sub(dc, g_scanned ? L"no music on the SD card" : L"looking for music...", 200, 240);
+        if (!g_nsong) text(dc, g_scanned ? L"NO MUSIC ON THE SD CARD" : L"LOOKING FOR MUSIC...", ML_L, 200, g_sw - 20, 240, f_mtab, T->dim, DT_C);
         for (i = 0; i < rows && g_mscroll + i < g_nsong; i++) {
             int k = g_mscroll + i, y = music_top() + i * MROW, pr = g_press >= 0 && g_btn[g_press].id == A_SONG && g_btn[g_press].arg == k, cur = k == g_cur;
-            add_btn(20, y, g_sw - 20, y + MROW, A_SONG, k);
+            add_btn(ML_L, y, g_sw - 20, y + MROW, A_SONG, k);
+            if (cur || pr) rrect(dc, ML_L + 10, y + 1, g_sw - 28, y + MROW - 1, pr ? b_line : b_btn, 8);
+            else if (i && k - 1 != g_cur) fill(dc, ML_L + 22, y, g_sw - 40, y + 1, mb_track);
             song_name(t, k, 80);
-            text(dc, t, 40, y, 520, y + MROW, f_mtab, pr || cur ? T->text : T->light, DT_ONE);
+            text(dc, t, ML_L + 22, y, g_sw - 130, y + MROW, f_mtab, pr || cur ? T->text : T->light, DT_ONE);
             song_folder(t, k, 60);
-            text(dc, t, 520, y, g_sw - 40, y + MROW, f_mtime, T->mute, DT_R);
-            if (i) fill(dc, 40, y, g_sw - 40, y + 1, mb_track);
+            text(dc, t, g_sw - 130, y, g_sw - 40, y + MROW, f_mtime, T->mute, DT_R);
         }
         if (g_nsong > rows) {                           /* where in the list: a thin bar on the right */
             int h = 404 - music_top(), th = h * rows / g_nsong, ty = music_top() + h * g_mscroll / g_nsong;
-            fill(dc, g_sw - 12, music_top(), g_sw - 9, 404, mb_track);
-            fill(dc, g_sw - 12, ty, g_sw - 9, ty + (th < 12 ? 12 : th), mb_grey);
+            fill(dc, g_sw - 14, music_top(), g_sw - 11, 404, mb_track);
+            fill(dc, g_sw - 14, ty, g_sw - 11, ty + (th < 12 ? 12 : th), mb_grey);
         }
-        m_volbar(dc);
-        return;
-    }
-    add_btn(20, 130, g_sw - 20, 250, A_MLIST, 0);      /* the title opens the list */
-    if (g_cur >= 0) {
-        song_name(t, g_cur, 140);
-        m_big(dc, t, 140, 218);
-        song_folder(t, g_cur, 140);
-        m_sub(dc, t, 212, 254);
+    } else add_btn(20, 130, g_sw - 20, 250, A_MLIST, 0);   /* the title opens the list too */
+    t[0] = 0;
+    if (g_cur >= 0) song_name(t, g_cur, 140);
+    else wcpy(t, g_nsong ? L"SD card music" : g_scanned ? L"No music" : L"Looking...", MAXP);
+    m_upper(u, t, 140);
+    if (lst) {                                          /* left part: smaller lines */
+        text(dc, u, 10, 186, ML_L - 10, 226, m_width(dc, u, f_artist) > ML_L - 20 ? f_mtab : f_artist, T->text, DT_C);
+        if (g_cur >= 0) { song_folder(t, g_cur, 140); m_upper(u, t, 140); text(dc, u, 10, 226, ML_L - 10, 248, f_mtab, T->light, DT_C); }
     } else {
-        m_big(dc, g_nsong ? L"SD card music" : g_scanned ? L"No music" : L"Looking...", 140, 218);
-        if (!g_nsong) m_sub(dc, L"mp3, wma or wav on the SD card", 212, 254);
+        m_big(dc, t, 140, 218);
+        if (g_cur >= 0) { song_folder(t, g_cur, 140); m_sub(dc, t, 212, 254); }
+        else if (!g_nsong) m_sub(dc, L"mp3, wma or wav on the SD card", 212, 254);
     }
     t[0] = 0;
-    if (g_gb && music_pos(&pos, &dur)) {
-        if (g_mseek >= 0) pos = (DWORD)g_mseek;
-        fmt_secs(a, pos); fmt_secs(b, dur);
-        __imp_wsprintfW(t, L"%s  /  %s", a, b);
+    if (g_gb && music_pos(&pos, &dur)) { fmt_secs(a, pos); fmt_secs(b, dur); __imp_wsprintfW(t, L"%s  /  %s", a, b); }
+    if (lst) m_info(dc, 10, 248, ML_L - 10, 270, t);
+    else m_info(dc, 20, 252, g_sw - 20, 280, t);
+    if (lst) {                                          /* five small icons; the list one on a grey square (on) */
+        static const int X[5] = { 51, 118, 195, 272, 339 };
+        int y = 371;
+        g_icon_hw = 33;
+        rrect(dc, X[3] - 24, y - 24, X[3] + 24, y + 24, b_btn, 10);
+        m_icon(dc, A_MPREV, 0, X[0], y); m_icon(dc, A_CMUTE, 0, X[1], y); m_icon(dc, A_MPLAY, 0, X[2], y);
+        m_icon(dc, A_MLIST, 0, X[3], y); m_icon(dc, A_MNEXT, 0, X[4], y);
+        g_icon_hw = 62;
+    } else {
+        m_icon(dc, A_MPREV, 0, 58, 345);
+        m_icon(dc, A_CMUTE, 0, 220, 345);
+        m_icon(dc, A_MPLAY, 0, 400, 345);
+        m_icon(dc, A_MLIST, 0, 580, 345);
+        m_icon(dc, A_MNEXT, 0, 742, 345);
     }
-    m_info(dc, 20, 252, g_sw - 20, 280, t);
-    rrect(dc, MS_L, 291, ms_r(), 297, mb_track, 6);     /* position: tap or drag */
-    if (dur) {
-        int k = MS_L + (int)((DWORD)(ms_r() - MS_L) * (pos > dur ? dur : pos) / dur);
-        rrect(dc, MS_L, 291, k, 297, mb_grey, 6);
-        disc(dc, k, 294, g_mseek >= 0 ? 9 : 6, mb_white);
-    }
-    m_icon(dc, A_MLIST, 0, 742, 266);
-    m_icon(dc, A_MPREV, 0, 58, 352);
-    m_icon(dc, A_MSHUF, 0, 220, 352);
-    m_icon(dc, A_MPLAY, 0, 400, 352);
-    m_icon(dc, A_MREP, 0, 580, 352);
-    m_icon(dc, A_MNEXT, 0, 742, 352);
     m_volbar(dc);
 }
 /* ---- AV: the video input (tvd_service). The picture starts by itself in the box on the left; a tap on it goes
@@ -2245,7 +2245,8 @@ static void action(int id, int arg) {
         if (car_source(arg)) { hide(1, 0); return; }
         break;
     case A_MLIST:
-        g_mlist = 1;
+        g_mlist = !g_mlist;
+        if (!g_mlist) break;
         if (g_cur >= 0 && (g_cur < g_mscroll || g_cur >= g_mscroll + music_rows())) {
             g_mscroll = g_cur;
             if (g_mscroll > g_nsong - music_rows()) g_mscroll = g_nsong - music_rows();
@@ -2254,7 +2255,7 @@ static void action(int id, int arg) {
         break;
     case A_BTAB: case A_BCLIST: case A_BPLAY: case A_BPREV: case A_BNEXT: case A_BCONN: case A_BPBSYNC: case A_BROW:
     case A_BKEY: case A_BDEL: case A_BDIAL: case A_BANS: case A_BHANG: case A_BMIC: case A_BAUDIO: bt_action(id, arg); break;
-    case A_SONG: make_order(arg); music_play(arg); g_mlist = 0; break;
+    case A_SONG: make_order(arg); music_play(arg); break;   /* the side list stays */
     case A_MPLAY: music_toggle(); break;
     case A_MNEXT: if (g_cur < 0) music_toggle(); else music_step(1); break;
     case A_MPREV: {
@@ -2359,14 +2360,12 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */
         g_press = y >= HDR_H ? hit(x, y) : -1;
         if (!g_sheet && y >= (media_page() ? 410 : cbot()) && x >= VS_L - 16 && x < vs_r() + 16 && g_vlev >= 0) { g_vdrag = 1; g_press = -1; car_vol_set(vol_from_x(x)); }
-        if (ms_hit(x, y)) { DWORD pos, dur; if (music_pos(&pos, &dur) && dur) { g_mseek = ms_from_x(x, dur); g_press = -1; } }
         redraw();
         return 0;
     case 0x0200:                                           /* WM_MOUSEMOVE: drag the app list, the volume */
         if (g_page == PG_TOUCH) { if (wp & 1) { touch_event(x, y, 1); redraw(); } return 0; }
-        if ((wp & 1) && g_mseek >= 0) { DWORD pos, dur; if (music_pos(&pos, &dur) && dur) { int v = ms_from_x(x, dur); if (v != g_mseek) { g_mseek = v; redraw(); } } return 0; }
         if ((wp & 1) && g_vdrag && g_vok) { int v = vol_from_x(x); if (v != g_vwant) { car_vol_set(v); redraw(); } return 0; }
-        if ((wp & 1) && g_page == PG_MUSIC && g_mlist && g_down_y >= music_top() && g_down_y < 404) {
+        if ((wp & 1) && g_page == PG_MUSIC && g_mlist && g_down_x >= ML_L && g_down_y >= music_top() && g_down_y < 404) {
             int dy = y - g_down_y, s;
             if (dy > 20 || dy < -20) { g_dragged = 1; g_press = -1; }
             if (g_dragged) {
@@ -2403,7 +2402,6 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_press = -1;
         if (g_page == PG_TOUCH) touch_event(x, y, 2);
         if (g_vdrag) { g_vdrag = 0; redraw(); return 0; }
-        if (g_mseek >= 0) { music_seek((DWORD)g_mseek); g_mseek = -1; redraw(); return 0; }   /* SD player: jump on release */
         g_tap_x = x;
         if (i >= 0 && !g_dragged && hit(x, y) == i && y >= HDR_H) action(g_btn[i].id, g_btn[i].arg);
         else redraw();

@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.24**: new SD player (owner's design): previous / mute / play-pause / list / next, no position
+  bar, shuffle or repeat buttons; the list icon toggles a song list on the right. Fixed: "next" after picking a song
+  went back to the previous one in the list.
 - Dec 12: **Home v0.23**: CD page too.
 - Dec 12: **Home v0.22**: SD and AUX pages without the second description line.
 - Dec 12: **Home v0.21**: new AV page: the picture starts by itself in the box on the left, five **Video source**
