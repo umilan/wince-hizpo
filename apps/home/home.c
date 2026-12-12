@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.31"
+#define VERSION L"v0.32"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -17,6 +17,7 @@
 #define BAR_H 72
 #define VOL_H 56          /* the car-volume strip, always along the bottom of every page */
 #define WM_COMEBACK 0x8001 /* WM_APP + 1: a second GOCE.exe (NAVI pressed again) asks us to show */
+#define WM_HOMESHOW 0x8002 /* WM_APP + 2: one of our apps (its Home button) asks us to show, at once (docs/apps.md) */
 
 static HANDLE g_hwnd;
 static WCHAR g_exe[MAXP], g_root[MAXP], g_dir[MAXP];   /* our exe, its volume (\SDMMC), \SDMMC\Home */
@@ -106,6 +107,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
         return other ? second_copy(other) : 0;
     }
     load_settings();
+    write_theme();
 
     g_sw = __imp_GetSystemMetrics(0);
     g_sh = __imp_GetSystemMetrics(1);

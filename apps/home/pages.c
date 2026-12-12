@@ -106,7 +106,7 @@ static void paint_home(HANDLE dc) {
     if (!g_scanned) wcpy(s1, L"looking...", 40);
     else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
     else wcpy(s1, L"not on SD card", 40);
-    __imp_wsprintfW(s2, L"%d on SD card", g_napp);
+    if (g_nreg) __imp_wsprintfW(s2, L"%d app%s", g_nreg, g_nreg == 1 ? L"" : L"s"); else __imp_wsprintfW(s2, L"%d on SD card", g_napp);
     if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
     else if (g_tm_run) { fmt_ms(s1, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", s1); }
     else if (g_sw_run || g_sw_acc) { fmt_ms(s1, sw_ms(), 0); __imp_wsprintfW(s3, L"stopwatch %s", s1); }
@@ -147,12 +147,53 @@ static void paint_home(HANDLE dc) {
 #define ROW_H 64
 static int apps_top(void) { return HDR_H + 8; }
 static int apps_rows(void) { return (bar_y() - 8 - apps_top()) / ROW_H; }
+static int g_apps_all;                                 /* Apps page: every exe on the card instead of our apps */
+#define GRID_C 4
+#define GRID_N 8                                       /* our apps: 4 x 2 tiles a page */
+static int apps_grid(void) { return g_nreg && !g_apps_all; }
+static void paint_grid(HANDLE dc) {
+    static const WCHAR *const L5[] = { L"Menu", L"Up", L"Down", L"All .exe", L"Rescan" };
+    static const int I5[] = { A_HOME, A_UP, A_DOWN, A_APPVIEW, A_RESCAN };
+    int g = 12, top = apps_top(), bot = bar_y() - 10, h = (bot - top - g) / 2, w = (g_sw - 2 * g - (GRID_C - 1) * g) / GRID_C, i;
+    WCHAR t[40], u[40];
+    __imp_wsprintfW(t, L"Apps (%d)", g_nreg);
+    header(dc, t);
+    for (i = 0; i < GRID_N && g_scroll + i < g_nreg; i++) {
+        RegApp *a = &g_reg[g_scroll + i];
+        int l = g + (i % GRID_C) * (w + g), tp = top + (i / GRID_C) * (h + g), r = l + w, b = tp + h, cx = (l + r) / 2, s = 72;
+        int pressed = g_press >= 0 && g_btn[g_press].id == A_RAPP && g_btn[g_press].arg == g_scroll + i;
+        HANDLE bm = reg_icon(a);
+        BMPINFO_ bi;
+        if (h - 62 < s) s = h - 62;
+        add_btn(l, tp, r, b, A_RAPP, g_scroll + i);
+        rrect(dc, l + 2, tp + 2, r - 2, b - 2, pressed ? b_line : b_tile, 12);
+        if (bm && p_GetObjectW && p_StretchBlt && p_GetObjectW(bm, sizeof bi, &bi) && bi.w > 0 && bi.h != 0) {
+            HANDLE mdc = __imp_CreateCompatibleDC(dc), old;
+            if (mdc) {
+                old = __imp_SelectObject(mdc, bm);
+                p_StretchBlt(dc, cx - s / 2, tp + 10, s, s, mdc, 0, 0, bi.w, bi.h < 0 ? -bi.h : bi.h, 0x00CC0020);
+                __imp_SelectObject(mdc, old);
+                __imp_DeleteDC(mdc);
+            }
+        } else {                                       /* no icon: a rounded square with the first letter */
+            rrect(dc, cx - s / 2, tp + 10, cx + s / 2, tp + 10 + s, pressed ? b_text : b_icon, 16);
+            t[0] = a->name[0] >= 'a' && a->name[0] <= 'z' ? (WCHAR)(a->name[0] - 32) : a->name[0]; t[1] = 0;
+            text(dc, t, cx - s / 2, tp + 10, cx + s / 2, tp + 10 + s, f_title, T->bg, DT_C);
+        }
+        m_upper(u, a->name, 40);
+        text(dc, u, l + 4, b - 54, r - 4, b - 30, f_mtab, pressed ? T->text : T->light, DT_C);
+        if (a->desc[0]) text(dc, a->desc, l + 4, b - 30, r - 4, b - 8, f_mtime, T->dim, DT_C);
+    }
+    bar(dc, 5, L5, I5, -1);
+}
 static void paint_apps(HANDLE dc) {
-    static const WCHAR *const L3[] = { L"Menu", L"Up", L"Down", L"Search again" };
-    static const int I3[] = { A_HOME, A_UP, A_DOWN, A_RESCAN };
+    static const WCHAR *const L3[] = { L"Menu", L"Up", L"Down", L"Our apps", L"Rescan" };
+    static const int I3[] = { A_HOME, A_UP, A_DOWN, A_APPVIEW, A_RESCAN };
     int top = apps_top(), rows = apps_rows(), i;
     WCHAR t[MAXP];
-    header(dc, L"Apps on the SD card");
+    if (apps_grid()) { paint_grid(dc); return; }
+    __imp_wsprintfW(t, L"All programs (%d)", g_napp);
+    header(dc, t);
     if (!g_napp) text(dc, L"No programs (.exe) found on the SD card. Copy Windows CE programs for ARM onto it.", 24, top, g_sw - 24, top + ROW_H, f_text, T->dim, DT_ONE);
     for (i = 0; i < rows && g_scroll + i < g_napp; i++) {
         App *a = &g_apps[g_scroll + i];
@@ -166,11 +207,12 @@ static void paint_apps(HANDLE dc) {
         path_parent(t);
         text(dc, t, 420, y, g_sw - 30, y + ROW_H - 8, f_small, pressed ? T->on_accent : T->dim, DT_R);
     }
-    if (g_napp > rows) {
-        __imp_wsprintfW(t, L"%d-%d of %d", g_scroll + 1, g_scroll + i, g_napp);
-        text(dc, t, 520, 0, g_sw - 140, HDR_H, f_small, T->dim, DT_R);
+    if (g_nreg) bar(dc, 5, L3, I3, -1);
+    else {
+        static const WCHAR *const L4[] = { L"Menu", L"Up", L"Down", L"Search again" };
+        static const int I4[] = { A_HOME, A_UP, A_DOWN, A_RESCAN };
+        bar(dc, 4, L4, I4, -1);
     }
-    bar(dc, 4, L3, I3, -1);
 }
 /* Clock page: no top bar (the time itself fills the top); every button along the bottom:
    an action row (stopwatch / timer) above the tab row [Home | Clock | Stopwatch | Timer]. */

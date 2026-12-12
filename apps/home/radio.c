@@ -53,7 +53,6 @@ static HANDLE logo_get(int k) {                         /* \SDMMC\Home\Radio\<lo
     }
     return g_logo[k];
 }
-typedef struct { LONG type, w, h, wb; WORD planes, bpp; void *bits; } BMPINFO_;
 static void draw_logo(HANDLE dc, DWORD f, int l, int t, int r, int b) {   /* the logo in a rounded box, else the name */
     HANDLE bm = logo_get(known_at(f));
     BMPINFO_ bi;

@@ -1,0 +1,2 @@
+name=Template
+desc=a starting point

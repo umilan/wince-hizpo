@@ -117,3 +117,24 @@ static void save_settings(void) {
     }
     __imp_CloseHandle(h);
 }
+/* \SDMMC\Home\theme.txt: the current theme's colours as RRGGBB hex, for our separate apps (docs/apps.md).
+   Written at start and on every theme change. */
+static void write_theme(void) {
+    static const char *const k[13] = { "bg", "panel", "tile", "btn", "accent", "on_accent", "text", "light", "dim", "mute", "icon", "line", "track" };
+    DWORD c[13];
+    WCHAR p[MAXP], t[40];
+    HANDLE h;
+    int i, j;
+    c[0] = T->bg; c[1] = T->panel; c[2] = T->tile; c[3] = T->btn; c[4] = T->accent; c[5] = T->on_accent; c[6] = T->text;
+    c[7] = T->light; c[8] = T->dim; c[9] = T->mute; c[10] = T->icon; c[11] = T->line; c[12] = T->track;
+    path_join(p, g_dir, L"theme.txt");
+    h = fopen_w(p, 0);
+    if (h == INVALID_HANDLE) return;
+    fput(h, L"name="); fput(h, T->name); fput(h, L"\r\n");
+    for (i = 0; i < 13; i++) {
+        for (j = 0; k[i][j] && j < 20; j++) t[j] = (WCHAR)k[i][j];
+        __imp_wsprintfW(t + j, L"=%02X%02X%02X\r\n", c[i] & 255, (c[i] >> 8) & 255, (c[i] >> 16) & 255);
+        fput(h, t);
+    }
+    __imp_CloseHandle(h);
+}

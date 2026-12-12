@@ -174,3 +174,19 @@ static void launch(int i) {
     LOG(LV_OK, L"Started %s", g_apps[i].path);
     hide(0, 8000);                                     /* the car app may re-launch us right away: stay away for 8 s */
 }
+static void launch_reg(int i) {                        /* one of our apps (\SDMMC\Apps): Home steps aside; the app's
+                                                          Home button posts WM_HOMESHOW to bring Home back (docs/apps.md) */
+    PROCESS_INFORMATION pi;
+    WCHAR t[120];
+    if (i < 0 || i >= g_nreg) return;
+    memset(&pi, 0, sizeof pi);
+    if (!__imp_CreateProcessW(g_reg[i].exe, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
+        __imp_wsprintfW(t, L"Could not start %s (error %u)", g_reg[i].name, __imp_GetLastError());
+        say(t);
+        return;
+    }
+    if (pi.hThread) __imp_CloseHandle(pi.hThread);
+    if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
+    LOG(LV_OK, L"Started app %s: %s", g_reg[i].name, g_reg[i].exe);
+    hide(0, 8000);
+}

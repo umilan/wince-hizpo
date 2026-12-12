@@ -13,10 +13,11 @@ BUILD := CLANG="$(CLANG)" LLD="$(LLD)" $(PY) tools/build.py
 CEPROBE_SRC := $(wildcard apps/ceprobe/*.c apps/ceprobe/*.h)
 HELLO_SRC   := $(wildcard apps/hello/*.c apps/hello/*.h)
 HOME_SRC    := $(wildcard apps/home/*.c) apps/ceprobe/base.h apps/ceprobe/imports.h
+TEMPLATE_SRC := apps/template/template.c apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
 
 .PHONY: all test package preview release clean
 
-all: dist/GOCE.exe dist/CEProbe.exe dist/Hello.exe
+all: dist/GOCE.exe dist/CEProbe.exe dist/Hello.exe dist/Template.exe
 
 # The head unit's NAVI button starts \SDMMC\GOCE.exe: that is Home (our launcher);
 # CE Probe sits next to it as CEProbe.exe and is started from Home's CE Probe tile.
@@ -31,6 +32,11 @@ dist/CEProbe.exe: $(CEPROBE_SRC) tools/build.py
 dist/Hello.exe: $(HELLO_SRC) tools/build.py
 	@mkdir -p dist
 	$(BUILD) apps/hello/hello.c $@
+
+# a separate app for \SDMMC\Apps\Template\ (docs/apps.md): the starting point for new apps
+dist/Template.exe: $(TEMPLATE_SRC) tools/build.py
+	@mkdir -p dist
+	$(BUILD) apps/template/template.c $@
 
 test: dist/CEProbe.exe
 	@mkdir -p build/host build/fixtures
@@ -62,15 +68,16 @@ dist/home-preview.html: dist/GOCE.exe $(HOME_SRC) preview/sim.c preview/host.js 
 	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/GOCE.exe home
 
 # release/ is committed: the SD-card exe, the zip and the instructions PDF (needs: pip3 install markdown, Chrome)
-release: dist/GOCE.exe dist/CEProbe.exe package dist/preview.html dist/home-preview.html
+release: dist/GOCE.exe dist/CEProbe.exe dist/Template.exe package dist/preview.html dist/home-preview.html
 	@mkdir -p release
 	cp dist/preview.html release/preview.html
 	cp dist/home-preview.html release/home-preview.html
 	cp dist/GOCE.exe release/GOCE.exe
 	cp dist/CEProbe.exe release/CEProbe.exe
+	mkdir -p release/Apps/Template && cp dist/Template.exe apps/template/app.txt release/Apps/Template/
 	cp dist/CEProbe-sdcard.zip release/CEProbe-sdcard.zip
 	$(PY) tools/make_pdf.py docs/sd-card-guide.md release/CEProbe-instructions.pdf
-	cd release && sha256sum GOCE.exe CEProbe.exe CEProbe-sdcard.zip > SHA256SUMS 2>/dev/null || shasum -a 256 GOCE.exe CEProbe.exe CEProbe-sdcard.zip > SHA256SUMS
+	cd release && sha256sum GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe > SHA256SUMS 2>/dev/null || shasum -a 256 GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe > SHA256SUMS
 
 clean:
 	rm -rf build dist

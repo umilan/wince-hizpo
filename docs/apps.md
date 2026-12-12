@@ -1,0 +1,50 @@
+# Separate apps (started from Home)
+
+Home (`\SDMMC\GOCE.exe`) stays small; other features ship as **their own exes** that Home lists and starts.
+For a new project that builds such an app, hand it [app-project-brief.md](app-project-brief.md).
+
+## On the SD card
+
+```
+\SDMMC\Apps\<Folder>\
+    <Name>.exe      the app (any name)
+    app.txt         optional, UTF-8, key=value lines
+    icon.bmp        optional, 96 x 96, 24-bit BMP, black background (tools/radio_logos.py makes these)
+    ...             anything else the app needs (its settings, log.txt, data)
+```
+
+`app.txt` keys (all optional):
+
+| Key | Meaning | Default |
+|---|---|---|
+| `name` | tile title (up to 31 characters) | the folder name |
+| `desc` | second line on the tile (up to 39) | none |
+| `exe` | the exe to start, file name in the folder | the first `*.exe` in the folder |
+| `icon` | the icon, file name in the folder | `icon.bmp`; missing: a tile with the first letter |
+
+Home's **Apps** tile shows these as a grid (4 x 2 a page, **Up** / **Down**); **All .exe** lists every exe on the card
+instead (Navit, games, ...). **Rescan** after copying a new app. Home logs each app it finds (`Home\log.txt`, `App: ...`).
+
+## What Home does, what the app must do
+
+1. Tap a tile: Home starts the exe (no command line) and hides. For 8 s it ignores NAVI re-launches (the car may
+   re-start GOCE.exe once), so the app gets the screen.
+2. The app shows a **full-screen `WS_EX_TOPMOST` window** (the car app is full-screen and topmost too).
+3. The app's **Home** button (leftmost on its bottom row) hides the app and posts `WM_HOMESHOW` (`0x8002`) to Home's
+   window (class `CarHomeWnd`): Home shows its Apps page at once.
+4. While running, every 100 ms (`ha_tick`): when the car's screen came to the front (MENU, a call, the reversing
+   camera: foreground class `MtkGps`) or Home is visible again (NAVI), the app **hides**. A hidden-but-topmost window
+   would stay under the car's OSD layer and take the taps meant for the car.
+5. Started again while it runs (tile tapped again): the new copy posts `0x8003` to the running one (found by its window
+   class) and ends; the running one shows itself (`ha_show`). Apps keep running hidden until the unit powers off,
+   unless they end themselves.
+6. Colours: `\SDMMC\Home\theme.txt` holds Home's current theme (`name=`, then `bg`, `panel`, `tile`, `btn`, `accent`,
+   `on_accent`, `text`, `light`, `dim`, `mute`, `icon`, `line`, `track` as `RRGGBB`). Home writes it at start and on
+   every theme change; `ha_theme_load` reads it (Black if missing).
+
+All of this is in `apps/sdk/homeapp.h`; `apps/template/` is a complete app using it (`make` builds `dist/Template.exe`).
+
+## Status
+
+Home v0.32: tested in the browser preview (grid, icons, app.txt, All .exe, start, theme.txt). The template only
+builds (the preview runs GOCE.exe only). First unit run pending: `\SDMMC\Apps\Template\` is on the car card.

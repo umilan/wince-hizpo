@@ -82,6 +82,9 @@ without flashing firmware. Read `docs/device.md` before changing anything device
   `actions.c` (actions, window procedure). New pages go in a new part, included before `guard.c`.
 - Start guard: `Home\starts.txt` counts starts that died within 15 s; after two, `Home\GOCE_prev.exe` (the previous
   build, copied there before GOCE.exe is replaced) starts instead. Deploys: copy the old GOCE.exe there first.
-- `apps/hello/`: minimal single-file app, the template for new apps.
+- Separate apps (`docs/apps.md`): `\SDMMC\Apps\<folder>\` with the exe, `app.txt`, `icon.bmp`; Home's Apps tile starts them.
+  `apps/sdk/homeapp.h` is their kit (topmost window, hide for car/Home, Home button = post 0x8002, theme.txt), `apps/template/`
+  the starting point; `docs/app-project-brief.md` is the brief for a separate project that builds one.
+- `apps/hello/`: minimal single-file app (the first one that ran on the unit).
 - `preview/`: browser preview (`sim.c` glue, `host.js` simulated unit, `index.html` page).
 - `docs/`: device notes and plans. Update `docs/device.md` when a device run teaches us something.

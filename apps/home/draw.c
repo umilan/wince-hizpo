@@ -37,10 +37,94 @@ static void scan_dir(const WCHAR *dir, int depth) {
     } while (__imp_FindNextFileW(h, &fd));
     __imp_FindClose(h);
 }
+/* ---------------- our own apps: \SDMMC\Apps\<folder>\ (separate exes, see docs/apps.md) ----------------
+   Each folder holds one app: its exe, optional app.txt (UTF-8 key=value: name, desc, exe, icon) and icon.bmp
+   (96 x 96, 24-bit BMP, black background). Without app.txt: the folder name and the first exe in it. */
+#define MAXREG 40
+typedef struct { LONG type, w, h, wb; WORD planes, bpp; void *bits; } BMPINFO_;   /* GetObject on a bitmap */
+typedef struct { WCHAR exe[MAXP], icon[MAXP], name[32], desc[40]; HANDLE bmp; int tried; } RegApp;
+static RegApp g_reg[MAXREG];
+static int g_nreg;
+static void ini_str(const char *buf, const char *key, WCHAR *out, int max) {   /* key=text (UTF-8) -> out; untouched if missing */
+    for (const char *p = buf; *p; p++) {
+        if (p != buf && p[-1] != '\n') continue;
+        int i = 0, n = 0;
+        while (key[i] && p[i] == key[i]) i++;
+        if (key[i] || p[i] != '=') continue;
+        const unsigned char *s = (const unsigned char *)p + i + 1;
+        while (*s == ' ') s++;
+        while (*s && *s != '\r' && *s != '\n' && n < max - 1) {
+            unsigned c = *s++;
+            if (c >= 0xE0 && s[0] && s[1]) { c = ((c & 15) << 12) | ((s[0] & 63) << 6) | (s[1] & 63); s += 2; }
+            else if (c >= 0xC0 && s[0]) { c = ((c & 31) << 6) | (s[0] & 63); s++; }
+            out[n++] = (WCHAR)c;
+        }
+        while (n && out[n - 1] == ' ') n--;
+        out[n] = 0;
+        return;
+    }
+}
+static void reg_folder(const WCHAR *dir, const WCHAR *folder) {
+    WIN32_FIND_DATAW fd;
+    WCHAR p[MAXP], f[48];
+    char buf[1024];
+    HANDLE h;
+    DWORD got = 0;
+    RegApp *a;
+    if (g_nreg >= MAXREG) return;
+    a = &g_reg[g_nreg];
+    memset(a, 0, sizeof *a);
+    wcpy(a->name, folder, 32);
+    buf[0] = 0;
+    path_join(p, dir, L"app.txt");
+    h = fopen_r(p);
+    if (h != INVALID_HANDLE) { __imp_ReadFile(h, buf, sizeof buf - 1, &got, NULL); __imp_CloseHandle(h); buf[got] = 0; }
+    ini_str(buf, "name", a->name, 32);
+    ini_str(buf, "desc", a->desc, 40);
+    f[0] = 0;
+    ini_str(buf, "exe", f, 48);
+    if (f[0]) path_join(a->exe, dir, f);
+    else {                                             /* the first exe in the folder */
+        path_join(p, dir, L"*.exe");
+        h = __imp_FindFirstFileW(p, &fd);
+        if (h != INVALID_HANDLE) { path_join(a->exe, dir, fd.name); __imp_FindClose(h); }
+    }
+    if (!a->exe[0] || !exists(a->exe)) { LOG(LV_WARN, L"Apps: %s has no exe (or app.txt names a missing one)", dir); return; }
+    wcpy(f, L"icon.bmp", 48);
+    ini_str(buf, "icon", f, 48);
+    path_join(a->icon, dir, f);
+    g_nreg++;
+}
+static void scan_reg(void) {
+    WIN32_FIND_DATAW fd;
+    WCHAR dir[MAXP], pat[MAXP], p[MAXP];
+    HANDLE h;
+    int i, j;
+    for (i = 0; i < g_nreg; i++) if (g_reg[i].bmp) __imp_DeleteObject(g_reg[i].bmp);
+    g_nreg = 0;
+    path_join(dir, g_root[1] ? g_root : L"\\", L"Apps");
+    path_join(pat, dir, L"*");
+    h = __imp_FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE) return;
+    do {
+        if (fd.name[0] == '.' || !(fd.attr & 0x10)) continue;
+        path_join(p, dir, fd.name);
+        reg_folder(p, fd.name);
+    } while (__imp_FindNextFileW(h, &fd));
+    __imp_FindClose(h);
+    for (i = 1; i < g_nreg; i++)
+        for (j = i; j > 0 && wicmp(g_reg[j - 1].name, g_reg[j].name) > 0; j--) { RegApp t = g_reg[j]; g_reg[j] = g_reg[j - 1]; g_reg[j - 1] = t; }
+    for (i = 0; i < g_nreg; i++) LOG(LV_INFO, L"App: %s (%s)", g_reg[i].name, g_reg[i].exe);
+}
+static HANDLE reg_icon(RegApp *a) {
+    if (!a->tried) { a->tried = 1; if (p_SHLoadDIBitmap && exists(a->icon)) a->bmp = p_SHLoadDIBitmap(a->icon); }
+    return a->bmp;
+}
 static void scan_apps(void) {
     int i, j;
     g_napp = 0; g_nsong = 0; g_visits = 0; g_navit = g_ceprobe = -1;
     scan_dir(g_root[1] ? g_root : L"\\", 0);
+    scan_reg();
     for (i = 1; i < g_napp; i++)                          /* sort by name */
         for (j = i; j > 0 && wicmp(g_apps[j - 1].name, g_apps[j].name) > 0; j--) { App t = g_apps[j]; g_apps[j] = g_apps[j - 1]; g_apps[j - 1] = t; }
     for (i = 1; i < g_nsong; i++)                         /* songs by path: folders (albums) stay together */
@@ -62,7 +146,7 @@ enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_
        A_BT, A_MEDIA, A_SRC, A_MREP, A_CMUTE, A_BSET, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR,
        A_RSEEK, A_RTUNE, A_RPRE, A_RBAND, A_RSCAN, A_CDKEY, A_CARSCR, A_MLIST, A_SHEET,
-       A_RST, A_RROW, A_RLIST, A_RSHEET, A_WIN, A_WSHEET };
+       A_RST, A_RROW, A_RLIST, A_RSHEET, A_WIN, A_WSHEET, A_RAPP, A_APPVIEW };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */

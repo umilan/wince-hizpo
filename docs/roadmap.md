@@ -25,6 +25,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 12: **Home v0.32**: separate apps: `\SDMMC\Apps\<folder>\` (exe, app.txt, icon.bmp) as a tile grid on Apps (All .exe:
+  every exe), WM_HOMESHOW (0x8002) brings Home back, `Home\theme.txt` for the apps; `apps/sdk/homeapp.h` + `apps/template/`.
 - Dec 12: **Home v0.31**: Menu tile **Windows** (sheet: Windows desktop, File explorer, Touch test). Experimental: brings
   explorer.exe's window to the front / starts `fexplore.exe` or `explorer.exe \`, logs every explorer window. Needs a unit run.
 - Dec 12: **Home v0.30**: start guard (two starts that die within 15 s: `Home\GOCE_prev.exe` starts instead), log.txt

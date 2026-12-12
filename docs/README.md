@@ -8,6 +8,8 @@
 | [ceprobe.md](ceprobe.md) | what each CE Probe page does and where its output goes |
 | [reverse-engineering.md](reverse-engineering.md) | the plan for changing the car UI (images, button positions) |
 | [toolchain.md](toolchain.md) | how CE ARM `.exe` files are built without the CE SDK |
+| [apps.md](apps.md) | separate apps that Home starts from `\SDMMC\Apps\` (folder layout, app.txt, the Home button, theme.txt) |
+| [app-project-brief.md](app-project-brief.md) | the brief to paste into a new project that builds such an app |
 | [roadmap.md](roadmap.md) | the owner's feature wish list, feasibility per item, suggested order |
 
 Device dumps brought back from the car go in `device-dumps/<date>/` (git-ignored: they can

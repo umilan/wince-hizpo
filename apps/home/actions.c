@@ -27,7 +27,7 @@ static void action(int id, int arg) {
         if (g_navit >= 0) launch(g_navit);
         else say(L"No Navit found on the SD card. Unpack navit for Windows CE onto the card (any folder).");
         break;
-    case A_APPS: g_page = PG_APPS; g_scroll = 0; break;
+    case A_APPS: g_page = PG_APPS; g_scroll = 0; g_apps_all = 0; break;
     case A_CLOCKS: g_page = PG_CLOCKS; break;
     case A_CTAB: g_ctab = arg; break;
     case A_SETTINGS: g_page = PG_SETTINGS; break;
@@ -188,8 +188,13 @@ static void action(int id, int arg) {
         hide(1, 0);
         return;
     case A_APP: launch(arg); break;
-    case A_UP: g_scroll -= apps_rows(); if (g_scroll < 0) g_scroll = 0; break;
-    case A_DOWN: if (g_scroll + apps_rows() < g_napp) g_scroll += apps_rows(); break;
+    case A_RAPP: launch_reg(arg); break;
+    case A_APPVIEW: g_apps_all = !g_apps_all; g_scroll = 0; break;
+    case A_UP: g_scroll -= apps_grid() ? GRID_N : apps_rows(); if (g_scroll < 0) g_scroll = 0; break;
+    case A_DOWN:
+        if (apps_grid()) { if (g_scroll + GRID_N < g_nreg) g_scroll += GRID_N; }
+        else if (g_scroll + apps_rows() < g_napp) g_scroll += apps_rows();
+        break;
     case A_RESCAN: scan_apps(); g_scroll = 0; break;
     case A_SW_GO:
         if (g_sw_run) { g_sw_acc += now - g_sw_t0; g_sw_run = 0; }
@@ -206,7 +211,7 @@ static void action(int id, int arg) {
         else { if (!g_tm_left) g_tm_left = g_tm_set * 1000; g_tm_end = now + g_tm_left; g_tm_run = 1; }
         break;
     case A_TM_RESET: g_tm_run = g_tm_alarm = 0; g_tm_left = g_tm_set * 1000; break;
-    case A_THEME: g_theme = arg; make_brushes(); save_settings(); LOG(LV_INFO, L"Theme: %s", T->name); break;
+    case A_THEME: g_theme = arg; make_brushes(); save_settings(); write_theme(); LOG(LV_INFO, L"Theme: %s", T->name); break;
     case A_CLOCK: g_clock24 = arg; save_settings(); break;
     case A_CLOSE: LOG(LV_INFO, L"Home closed"); __imp_DestroyWindow(g_hwnd); return;
     }
@@ -290,6 +295,13 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else redraw();
         return 0;
     }
+    case WM_HOMESHOW:                                      /* one of our apps: its Home button */
+        g_away_until = 0;
+        g_away_for_car = 0;
+        LOG(LV_INFO, L"Shown again (an app's Home button)");
+        g_page = PG_APPS;
+        show_again();
+        return 0;
     case WM_COMEBACK: {                                    /* NAVI pressed again, or the car app re-launched us */
         DWORD now = __imp_GetTickCount();
         if ((int)(g_away_until - now) > 0) return 0;     /* just started a program: let it have the screen */
