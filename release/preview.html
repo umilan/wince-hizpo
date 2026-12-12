@@ -462,9 +462,35 @@ const CEPreview = (() => {
     if (a >= 0x31CDD68 && a < 0x31CDD6C) return le(carVol.src, a - 0x31CDD68);       // current source (5 = BT)
     if (a >= 0x31CFA70 && a < 0x31CFA8E) return [1, 2, 3, 4, 6, 7, 9, 10, 11][a - 0x31CFA70] || 0;   // main icons: AUX (9) on
     if (a >= 0x1D920 && a < 0x1D924) return le(0x31CD770, a - 0x1D920);
+    if (a >= 0x1D8D8 && a < 0x1D8DC) return le(0x31CFFC8, a - 0x1D8D8);                // radio object literal
+    if (a >= 0x31CFFC8 && a < 0x31CFFC8 + 0x1A4) return radObj[a - 0x31CFFC8];
     if (a >= 0x31CD770 && a < 0x31CD790) return carKeys[a - 0x31CD770];
     if (a >= 0x32D508 && a < 0x32D508 + carObj.length) { btTick(); return carObj[a - 0x32D508]; }
     return 0;
+  }
+  // The car app's radio (object 0x31CFFC8; docs/device.md 12): +0x4E band, +0xA0 record, records of 8 dwords at +0xA4
+  // (frequency in 10 kHz for FM / kHz for AM, preset 1..6, the six presets). Stations are made up.
+  const radObj = new Uint8Array(0x1A4), rdv = new DataView(radObj.buffer), STATIONS = [8790, 9160, 9480, 9850, 10120, 10350, 10470, 10780];
+  const rad = { band: 0, onScreen: false };
+  const recAt = (b) => 0xA4 + b * 0x20;
+  function radSet(b) { rad.band = b; radObj[0x4E] = b; rdv.setUint32(0xA0, b, true); }
+  (function radInit() {
+    const fm = [[8790, 9160, 9480, 9850, 10120, 10350], [8890, 9500, 9700, 10000, 10200, 10600], [8750, 8750, 8750, 8750, 8750, 8750]], am = [[531, 693, 1017, 1215, 1458, 1602], [531, 531, 531, 531, 531, 531]];
+    [...fm, ...am].forEach((ps, b) => { const r = recAt(b); rdv.setUint32(r, ps[1], true); rdv.setUint32(r + 4, 2, true); ps.forEach((f, i) => rdv.setUint32(r + 8 + 4 * i, f, true)); });
+    radSet(0);
+  })();
+  function radKey(code) {                                  // like the radio key handler 0x24F0C
+    const r = recAt(rad.band), f = rdv.getUint32(r, true), fm = rad.band < 3, put = (v, p) => { rdv.setUint32(r, v, true); rdv.setUint32(r + 4, p, true); };
+    if (code >= 0x21FF && code <= 0x26FF && (code & 0xFF) === 0xFF) { const n = (code >> 8) - 0x20; put(rdv.getUint32(r + 4 + 4 * n, true), n); return "preset " + n; }
+    if (code >= 0x27FF && code <= 0x2CFF && (code & 0xFF) === 0xFF) { const n = (code >> 8) - 0x26; rdv.setUint32(r + 4 + 4 * n, f, true); put(f, n); return "store preset " + n; }
+    if (code === 0x443 || code === 0x543) {
+      const list = fm ? STATIONS : [531, 693, 1017, 1215, 1458, 1602], up = code === 0x443;
+      const nx = up ? list.find((v) => v > f) || list[0] : [...list].reverse().find((v) => v < f) || list[list.length - 1];
+      put(nx, 0); return "seek " + (up ? "up" : "down");
+    }
+    if (code === 0x434 || code === 0x334) { const st = fm ? 10 : 9; put(f + (code === 0x434 ? st : -st), 0); return "tune " + (code === 0x434 ? "up" : "down"); }
+    if (code === 0x51FF) { const ps = fm ? STATIONS.slice(0, 6) : [531, 693, 1017, 1215, 1458, 1602]; ps.forEach((v, i) => rdv.setUint32(r + 8 + 4 * i, v, true)); put(ps[0], 1); return "AMS: presets stored"; }
+    return null;
   }
   // The car app's Bluetooth data (object 0x32D508; docs/device.md 13). Names and numbers are made up.
   const carObj = new Uint8Array(0xB9400), cdv = new DataView(carObj.buffer);
@@ -525,6 +551,11 @@ const CEPreview = (() => {
     if (code === 0x224) { carVol.level = Math.max(0, carVol.level - 1); carVol.mute = carVol.level === 0 ? 1 : 0; }
     if (code === 0x712) { carVol.mute = carVol.mute ? 0 : 1; if (shell.toast) shell.toast("Car: mute key -> " + (carVol.mute ? "muted" : "sound on")); }
     const SRC = { 0xC11: [1, "Radio"], 0xA11: [2, "Disc"], 0x17FF: [3, "USB"], 0x18FF: [4, "SD"] }, NAMES = { 1: "Radio", 2: "Disc", 3: "USB", 4: "SD", 5: "BT", 8: "AUX", 9: "AV-in" };
+    if (code === 0x811) { rad.onScreen = false; if (shell.toast) shell.toast("Car: NAVI -> starts GOCE.exe"); setTimeout(navi, 300); return; }
+    if (code === 0xC11 && carVol.src === 1 && rad.onScreen) { radSet((rad.band + 1) % 5); if (shell.toast) shell.toast("Car: band -> " + (rad.band < 3 ? "FM" + (rad.band + 1) : "AM" + (rad.band - 2))); return; }
+    if (code === 0xC11) rad.onScreen = true;
+    if (carVol.src === 1) { const r = radKey(code); if (r) { if (shell.toast) shell.toast("Car radio: " + r); return; } }
+    if (carVol.src === 2 && (code === 0x442 || code === 0x542)) { if (shell.toast) shell.toast("Car CD: " + (code === 0x442 ? "next" : "previous") + " track"); return; }
     if (SRC[code]) { carVol.src = SRC[code][0]; if (shell.toast) shell.toast("Car: key " + code.toString(16) + " -> " + SRC[code][1] + " screen"); }
     if (code === 0x912) {                                  // MODE: next source that is on (radio, disc, USB, SD, BT, AUX, AV-in)
       const ring = [1, 2, 3, 4, 5, 8, 9], i = ring.indexOf(carVol.src);
@@ -877,9 +908,9 @@ const CEPreview = (() => {
     CreateProcessW(papp, pcmd) {
       const p = wstr(papp) || wstr(pcmd);
       if (!lookup(p)) return fail(2);
-      if (/tvd_(service|box\d?)\.exe$/i.test(p)) {
+      if (/tvd_(service|box[\d_]*)\.exe$/i.test(p)) {
         if (tvd.running) { if (shell.toast) shell.toast("tvd_service.exe is already running!"); return 1; }   // its one-instance box
-        tvd.box = /tvd_box\d?\.exe$/i.test(p);
+        tvd.box = /tvd_box[\d_]*\.exe$/i.test(p);
         if (tvd.box) {                                     // check Home's patch like the unit would run it
           const f = lookup(p), d = f && f.data, w = (o) => d[o] | d[o + 1] << 8 | d[o + 2] << 16 | (d[o + 3] << 24 >>> 0);
           if (!d || (w(0x2340) >>> 0) !== 0xE24F3D70 || w(0x734) <= w(0x72c) || w(0x734) > H) { if (shell.toast) shell.toast("tvd_box.exe is not patched as expected"); return 1; }
