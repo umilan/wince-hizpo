@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.27"
+#define VERSION L"v0.28"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -2000,23 +2000,27 @@ static void bt_media(HANDLE dc) {
    keys and checks the frequency after each one (tune_tick): a preset when the car has the station on one, else seek
    toward it while far, then single steps. The settings sheet scans the band into the list, resets it to the owner's
    list, switches to AM / FM and turns traffic info (RDS) on / off. AM keeps a plain frequency page. ---- */
-typedef struct { WORD f; const WCHAR *name, *kind, *logo; } Station;
+typedef struct { WORD f; const WCHAR *name, *kind, *logo; int def; } Station;   /* def: in the default list */
 static const Station KNOWN[] = {                       /* the owner's list (Bratislava) and Vienna's stations nearby */
-    { 8930, L"Rádio_FM", L"alternative / indie / electronic", L"radio_fm" },
-    { 8990, L"Radio Wien", L"regional, Vienna", L"radio_wien" },
-    { 9200, L"Ö1", L"culture / news / classical", L"oe1" },
-    { 9380, L"Rádio Lumen", L"Christian / talk", L"radio_lumen" },
-    { 9430, L"Fun Rádio", L"pop / hits", L"fun_radio" },
-    { 9660, L"Rádio Slovensko", L"news / talk", L"radio_slovensko" },
-    { 9930, L"Rádio Regina Západ", L"regional, western Slovakia", L"radio_regina_zapad" },
-    { 9990, L"Hitradio Ö3", L"pop / hits", L"oe3" },
-    { 10180, L"Rádio Vlna", L"oldies / hits", L"radio_vlna" },
-    { 10380, L"FM4", L"alternative / indie", L"fm4" },
-    { 10440, L"Rádio Devín", L"culture / arts / classical", L"radio_devin" },
-    { 10480, L"Europa 2", L"hits / dance", L"europa_2" },
-    { 10580, L"Kronehit", L"hits", L"kronehit" },
-    { 10660, L"Rádio Melody", L"pop / hits", L"radio_melody" },
-    { 10760, L"Rádio Expres", L"news / pop / hits", L"radio_expres" },
+    { 8930, L"Rádio_FM", L"alternative / indie / electronic", L"radio_fm", 1 },
+    { 8990, L"Radio Wien", L"regional, Vienna", L"radio_wien", 1 },
+    { 9200, L"Ö1", L"culture / news / classical", L"oe1", 1 },
+    { 9380, L"Rádio Lumen", L"Christian / talk", L"radio_lumen", 1 },
+    { 9430, L"Fun Rádio", L"pop / hits", L"fun_radio", 1 },
+    { 9660, L"Rádio Slovensko", L"news / talk", L"radio_slovensko", 1 },
+    { 9930, L"Rádio Regina Západ", L"regional, western Slovakia", L"radio_regina_zapad", 1 },
+    { 9990, L"Hitradio Ö3", L"pop / hits", L"oe3", 1 },
+    { 10180, L"Rádio Vlna", L"oldies / hits", L"radio_vlna", 1 },
+    { 10380, L"FM4", L"alternative / indie", L"fm4", 1 },
+    { 10440, L"Rádio Devín", L"culture / arts / classical", L"radio_devin", 1 },
+    { 10480, L"Europa 2", L"hits / dance", L"europa_2", 1 },
+    { 10580, L"Kronehit", L"hits", L"kronehit", 1 },
+    { 10660, L"Rádio Melody", L"pop / hits", L"radio_melody", 1 },
+    { 10760, L"Rádio Expres", L"news / pop / hits", L"radio_expres", 1 },
+    /* known names and logos for stations a scan may find (not in the default list) */
+    { 9330, L"R\u00e1dio Viva", L"pop / hits", L"radio_viva", 0 },
+    { 9490, L"R\u00e1dio Viva", L"pop / hits", L"radio_viva", 0 },
+    { 10110, L"R\u00e1dio Viva", L"pop / hits", L"radio_viva", 0 },
 };
 #define NKNOWN (int)(sizeof KNOWN / sizeof KNOWN[0])
 #define RL_L 390                                        /* the station list: x from RL_L */
@@ -2024,7 +2028,7 @@ static HANDLE g_logo[NKNOWN];
 static BYTE g_logo_try[NKNOWN];
 static int g_rlist = 1, g_rscroll;
 static int known_at(DWORD f) { int i; for (i = 0; i < NKNOWN; i++) if (KNOWN[i].f == f) return i; return -1; }
-static void st_default(void) { int i; for (i = 0; i < NKNOWN; i++) g_stf[i] = KNOWN[i].f; g_nst = NKNOWN; }
+static void st_default(void) { int i; g_nst = 0; for (i = 0; i < NKNOWN; i++) if (KNOWN[i].def) g_stf[g_nst++] = KNOWN[i].f; }
 static void st_ready(void) { if (g_nst < 0) st_default(); }
 static int st_index(DWORD f) { int i; for (i = 0; i < g_nst; i++) if (g_stf[i] == f) return i; return -1; }
 static void st_name(WCHAR *t, DWORD f) {               /* "Fun Rádio", or "FM 95.1" for a station not in KNOWN */
@@ -2052,7 +2056,7 @@ static void draw_logo(HANDLE dc, DWORD f, int l, int t, int r, int b) {   /* the
     rrect(dc, l, t, r, b, b_line, 14);
     rrect(dc, l + 2, t + 2, r - 2, b - 2, b_bg, 12);
     if (bm && p_GetObjectW && p_StretchBlt && p_GetObjectW(bm, sizeof bi, &bi) && bi.w > 0 && bi.h != 0) {
-        int bh = bi.h < 0 ? -bi.h : bi.h, mw = r - l - 16, mh = b - t - 16, w = mw, h = mh;
+        int bh = bi.h < 0 ? -bi.h : bi.h, mw = r - l - 4, mh = b - t - 4, w = mw, h = mh;   /* 96 x 96 logos: 1:1 */
         HANDLE mdc = __imp_CreateCompatibleDC(dc), old;
         if (bi.w * mh > bh * mw) h = bh * mw / bi.w; else w = bi.w * mh / bh;   /* fit, keep the shape */
         if (mdc) {

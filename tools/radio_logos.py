@@ -7,7 +7,7 @@ Save each logo (PNG, JPG, WEBP, GIF...) into one folder, named after the station
 
     python3 tools/radio_logos.py <folder with the pictures> <SD card>/Home/Radio
 
-Each picture is fitted into a 120 x 120 square on black (transparent parts become black) and written as
+Each picture is fitted into a 96 x 96 square on black (transparent parts become black) and written as
 <name>.bmp. Pictures whose names are not in the list are converted too (the name stays), so a station Home
 does not know yet only needs a matching entry in KNOWN (apps/home/home.c). Needs Pillow (pip install pillow).
 """
@@ -19,17 +19,22 @@ NAMES = {  # file name -> station (KNOWN in apps/home/home.c)
     "fun_radio": "Fun Rádio 94.3", "radio_slovensko": "Rádio Slovensko 96.6", "radio_regina_zapad": "Rádio Regina Západ 99.3",
     "oe3": "Hitradio Ö3 99.9", "radio_vlna": "Rádio Vlna 101.8", "fm4": "FM4 103.8", "radio_devin": "Rádio Devín 104.4",
     "europa_2": "Europa 2 104.8", "kronehit": "Kronehit 105.8", "radio_melody": "Rádio Melody 106.6", "radio_expres": "Rádio Expres 107.6",
+    "radio_viva": "Rádio Viva 93.3 / 94.9 / 101.1 (not in the default list)",
 }
-SIZE = 120
+SIZE = 96   # the Radio page's logo box (100 x 100) less its 2 px border: drawn 1:1
 
 
 def convert(src: Path, dst_dir: Path) -> Path:
     from PIL import Image
     im = Image.open(src)
     im = im.convert("RGBA")
-    im.thumbnail((SIZE - 8, SIZE - 8), Image.LANCZOS)
+    im.thumbnail((SIZE, SIZE), Image.LANCZOS)
     out = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
     out.paste(im, ((SIZE - im.width) // 2, (SIZE - im.height) // 2), im)
+    from PIL import ImageDraw  # round the corners (black, like the page) so the box's rounded border shows
+    mask = Image.new("L", (SIZE, SIZE), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, SIZE - 1, SIZE - 1], radius=11, fill=255)
+    out = Image.composite(out, Image.new("RGB", (SIZE, SIZE), (0, 0, 0)), mask)
     dst = dst_dir / (src.stem.lower() + ".bmp")
     out.save(dst, "BMP")
     return dst
