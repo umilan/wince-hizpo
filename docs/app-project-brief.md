@@ -43,7 +43,8 @@ and the rules every app must follow. The source of truth is the public repo **gi
 | `ha_home` | the app's Home button |
 | `ha_show` | handle `0x8003`: show the app again |
 | `ha_theme_load` | fills `HA.bg`, `HA.text`, ... from theme.txt |
-| `ha_font`, `ha_fill`, `ha_tile`, `ha_text` | drawing in Home's style |
+| `ha_font`, `ha_fill`, `ha_tile`, `ha_text` | basic drawing |
+| `ha_fonts`, `ha_top`, `ha_button`, `ha_stroke`, `ha_upper` | Home's fonts, top line, buttons, outline icons, upper case |
 
 `apps/template/template.c` is a complete app built this way. Start new apps from a copy of it.
 
@@ -82,17 +83,91 @@ and the rules every app must follow. The source of truth is the public repo **gi
   - DirectShow, used for MP3/WMA/WAV playback (see wince-hizpo's `apps/home/music.c`).
   - Files with `CreateFileW` and friends; the registry (read only).
 
-## UI rules (the owner's style)
+## UI style (look like Home)
 
-- Black page and dark grey rounded tiles, no borders. Bold Tahoma, white text, grey for quieter text.
-  Outline icons in grey; the active one is pure white.
-- **Nothing interactive above y = 72.** The unit ignores taps in the top ~70 px. The top line only shows things:
-  title on the left, clock in the middle, date on the right.
-- Buttons go along the **bottom**, and **Home is always the leftmost**. Big targets: at least ~60 px.
-- Act on release, on the same button that was pressed. Lists scroll by dragging.
-- Menus are full-screen sheets: dark grey option tiles, "Cancel" text under them, rows sharing the height evenly.
-  1 column up to 4 options, 2 columns above that.
-- 800 x 480 fixed. Paint into a memory bitmap, then one `BitBlt` (no flicker).
+Home's look is the owner's design. New apps copy it exactly. `homeapp.h` has the pieces: `ha_fonts`, `ha_top`,
+`ha_button`, `ha_tile`, `ha_text`, `ha_stroke`, `ha_upper`, and `HA.*` colours from Home's theme.
+
+**Colours** (Home's default "Black" theme; always read them with `ha_theme_load`, the owner can pick another theme):
+
+| Key | Black | Used for |
+|---|---|---|
+| `bg` | 000000 | every page background |
+| `tile`, `btn` | 202020 | tiles, buttons, list highlight |
+| `line` | 464646 | pressed fill, unlit ticks, thin separators |
+| `track` | 1C1C1C | slider tracks |
+| `text` | FFFFFF | main text, the clock, pressed / active things |
+| `light` | C4C4C4 | button labels, second lines |
+| `dim` | 8A8A8A | title line, quiet info, inactive tabs |
+| `mute` | 6E6E6E | disabled / very quiet |
+| `icon` | 808080 | outline icons at rest |
+| `accent` | FFFFFF | selected tab, lit volume ticks (red / blue in other themes) |
+
+**Screen layout** (800 x 480):
+- **y 0-72: top line.** It only shows things; the unit ignores taps up here.
+  - Left (x 22): the page title, upper case, 20 px bold, `dim`.
+  - Middle: the clock, 26 px bold, `text`.
+  - Right: the date or a status, 20 px bold, `dim`, right-aligned.
+- **y 72-118: tab row** (optional, for apps with sections).
+  - Equal-width text tabs, 19 px bold, upper case.
+  - The current tab is `accent`, the others `dim`.
+  - No boxes and no underline.
+- **y 124-404: content.**
+- **Bottom row:**
+  - Buttons from y 360 to 416, 12 px margins and gaps, equal widths.
+  - **Home is the leftmost**, then the page's actions.
+- Home's car-volume strip runs along the very bottom (y ~437). Apps leave the bottom 56 px free, or draw nothing there.
+
+**Text:**
+- Tahoma, bold almost everywhere.
+- Upper case for titles, button labels, tile titles and the big line. Mixed case for list items and descriptions.
+- Sizes:
+
+| Size | Used for |
+|---|---|
+| 58 px | the one big line of a page (a value, a song) |
+| 42 px | the big line when 58 px doesn't fit |
+| 32 px | the line under the big line (`light`) |
+| 20 px | top line, sheet options |
+| 19 px | buttons, tabs, tile titles |
+| 17 px | info line, tile second lines, list notes |
+
+- Too long: shrink the big line once (58 to 42 px), then end with an ellipsis. Never wrap button labels.
+
+**Controls** (all owner-drawn; no Windows buttons, list boxes or message boxes):
+- **Button:**
+  - Rounded rectangle, radius 10, `btn` fill, no border; label upper case, `light`.
+  - Pressed: `line` fill, white label.
+  - "On" (a toggle that is active): white label.
+  - Act on release over the same button.
+- **Tile:**
+  - Radius 12, `tile` fill, no border.
+  - Icon centred in the upper part (72-96 px), title 19 px upper case `light`, second line 17 px `dim`.
+  - Pressed: `line` fill.
+  - Grids use 12 px gaps: 4 or 5 columns, 2 rows.
+- **Outline icons:**
+  - Simple line drawings in a 30 px tall box, one pen: 3 px core with a 1 px soft edge (`ha_stroke`).
+  - Grey (`icon`) at rest; **pure white while pressed or while the thing it stands for is on** (mute active, list open).
+  - Icon rows: 5 icons evenly spread (x 58, 220, 400, 580, 742), each taking taps ±62 px wide and ±40 px high.
+  - The font has no symbol glyphs, so draw icons with lines.
+- **Lists:**
+  - Rows 46 px (dense) or 64 px (with a second column), text 20 px bold `light`, a right-aligned `dim` column.
+  - The current or playing row: `tile` fill and white text.
+  - Scroll by dragging (no scroll buttons needed), with a thin `line`-coloured bar at the right edge.
+- **Menus ("sheets"):**
+  - Black over the whole screen, option tiles from x 43 to w-43 starting at y 76.
+  - Radius 8, `btn` fill, label 20 px bold `dim` (white while pressed).
+  - The options and a final **Cancel** text row (white, no tile) share the height evenly, 8 px apart.
+  - 1 column up to 4 options, 2 columns above that.
+  - Options with a check box show a small box filled with `accent` when on.
+- **Messages:**
+  - No pop-ups. A one-line message replaces the info line (17 px, white) for about 6 s, then the line goes back to its
+    normal `dim` text.
+  - Errors also go to `log.txt`.
+- **Images:**
+  - 24-bit BMP only (`SHLoadDIBitmap`), on a black background, rounded corners drawn into the picture.
+  - Icons 96 x 96, drawn 1:1 or scaled with `StretchBlt`.
+- **Drawing:** paint the whole page into a memory bitmap, then one `BitBlt`. Taps show a pressed state at once.
 
 ## Safety rules (never break these)
 

@@ -147,4 +147,67 @@ static void ha_text(HANDLE dc, const WCHAR *s, int l, int t, int r, int b, HANDL
     __imp_DrawTextW(dc, s, -1, &rc, fmt);
 }
 
+/* ---- Home's patterns (same sizes as Home; see docs/app-project-brief.md "UI style") ---- */
+static HANDLE HA_F_HDR, HA_F_CLK, HA_F_LABEL, HA_F_SMALL, HA_F_BIG, HA_F_BIG2, HA_F_SUB;
+static void ha_fonts(void) {                            /* once, after ha_start: Home's font set (Tahoma bold) */
+    HA_F_HDR = ha_font(20, 1);                          /* top line: title, date */
+    HA_F_CLK = ha_font(26, 1);                          /* top line: clock */
+    HA_F_LABEL = ha_font(19, 1);                        /* buttons, tabs, tile titles (upper case) */
+    HA_F_SMALL = ha_font(17, 1);                        /* info line, tile second line, list notes */
+    HA_F_BIG = ha_font(58, 1);                          /* the one big line of a page (song, value) */
+    HA_F_BIG2 = ha_font(42, 1);                         /* ... when it does not fit */
+    HA_F_SUB = ha_font(32, 1);                          /* the line under it */
+}
+static void ha_upper(WCHAR *d, const WCHAR *s, int n) { /* labels and titles are upper case (Slovak / Czech letters too) */
+    int i;
+    for (i = 0; i < n - 1 && s[i]; i++) {
+        WCHAR c = s[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7)) c -= 0x20;
+        else if ((c >= 0x100 && c <= 0x137 && (c & 1)) || (c >= 0x14A && c <= 0x177 && (c & 1))) c--;
+        else if ((c >= 0x139 && c <= 0x148 && !(c & 1)) || (c >= 0x179 && c <= 0x17E && !(c & 1))) c--;
+        d[i] = c;
+    }
+    d[i] = 0;
+}
+static void ha_top(HANDLE dc, int w, const WCHAR *title, const WCHAR *right) {   /* y 0..72: shows, never takes taps */
+    WCHAR t[48];
+    SYSTEMTIME st;
+    ha_upper(t, title ? title : L"", 48);
+    ha_text(dc, t, 22, 6, 320, 50, HA_F_HDR, HA.dim, HA_DT_L);
+    __imp_GetLocalTime(&st);
+    __imp_wsprintfW(t, L"%d:%02d", st.hour, st.minute);
+    ha_text(dc, t, 300, 4, 500, 52, HA_F_CLK, HA.text, HA_DT_C);
+    if (right) ha_text(dc, right, 500, 6, w - 22, 50, HA_F_HDR, HA.dim, 0x8826 /* right */);
+}
+static void ha_button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, int pressed, int on) {
+    WCHAR u[48];                                        /* bottom-row button: dark grey, radius 10, upper-case label */
+    ha_tile(dc, l + 2, t + 2, r - 2, b - 2, pressed ? HA.line : HA.btn);
+    ha_upper(u, label, 48);
+    ha_text(dc, u, l + 4, t, r - 4, b, HA_F_LABEL, pressed || on ? HA.text : HA.light, HA_DT_C);
+}
+static void ha_stroke(HANDLE dc, const int *p, int n, int closed, int lit) {      /* outline icons: Home's pen */
+    /* points p[0..2n-1]; 3 px core over a 5 px edge in the colour 40 % of the way to the background;
+       grey (HA.icon) at rest, white (HA.text) when pressed or active. Keep icons inside a 30 px tall box. */
+    DWORD core = lit ? HA.text : HA.icon, edge, bg = HA.bg;
+    int pass, i, m = closed ? n : n - 1;
+    edge = (((core & 255) * 6 + (bg & 255) * 4) / 10) | (((((core >> 8) & 255) * 6 + ((bg >> 8) & 255) * 4) / 10) << 8)
+         | (((((core >> 16) & 255) * 6 + ((bg >> 16) & 255) * 4) / 10) << 16);
+    for (pass = 0; pass < 2; pass++) {
+        int w = pass ? 3 : 5, h = w / 2;
+        HANDLE br = __imp_CreateSolidBrush(pass ? core : edge);
+        for (i = 0; i < m; i++) {
+            int x0 = p[2 * i], y0 = p[2 * i + 1], x1 = p[2 * ((i + 1) % n)], y1 = p[2 * ((i + 1) % n) + 1];
+            int dx = x1 - x0, dy = y1 - y0, k, s = dx < 0 ? -dx : dx;
+            RECT rc;
+            if ((dy < 0 ? -dy : dy) > s) s = dy < 0 ? -dy : dy;
+            if (!s) s = 1;
+            for (k = 0; k <= s; k++) {
+                rc.left = x0 + dx * k / s - h; rc.top = y0 + dy * k / s - h; rc.right = rc.left + w; rc.bottom = rc.top + w;
+                __imp_FillRect(dc, &rc, br);
+            }
+        }
+        __imp_DeleteObject(br);
+    }
+}
+
 #endif

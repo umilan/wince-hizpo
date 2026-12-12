@@ -9,7 +9,7 @@
 #include "../sdk/homeapp.h"
 
 #define CLS L"TemplateAppWnd"                           /* unique per app: ha_start finds a running copy by it */
-static HANDLE f_title, f_big, f_btn;
+static HANDLE f_big;
 static int g_count, g_press = -1;                       /* pressed button: 0 Home, 1 Count */
 static int g_w = 800, g_h = 480;
 
@@ -22,13 +22,16 @@ static int btn_at(int x, int y) {                       /* bottom row: [Home] [C
 static void paint(HANDLE dc) {
     WCHAR t[40];
     ha_fill(dc, 0, 0, g_w, g_h, HA.bg);
-    ha_text(dc, L"TEMPLATE", 20, 0, g_w - 20, 72, f_title, HA.dim, HA_DT_L);     /* header: shows, never takes taps */
+    ha_top(dc, g_w, L"Template", NULL);               /* y 0..72: title | clock; shows, never takes taps */
     __imp_wsprintfW(t, L"%d", g_count);
     ha_text(dc, t, 0, 100, g_w, g_h - 100, f_big, HA.text, HA_DT_C);
-    ha_tile(dc, 12, g_h - 80, 212, g_h - 12, g_press == 0 ? HA.line : HA.btn);
-    ha_text(dc, L"Home", 12, g_h - 80, 212, g_h - 12, f_btn, g_press == 0 ? HA.text : HA.light, HA_DT_C);
-    ha_tile(dc, 224, g_h - 80, 524, g_h - 12, g_press == 1 ? HA.line : HA.btn);
-    ha_text(dc, L"Count", 224, g_h - 80, 524, g_h - 12, f_btn, g_press == 1 ? HA.text : HA.light, HA_DT_C);
+    ha_button(dc, 12, g_h - 80, 212, g_h - 12, L"Home", g_press == 0, 0);
+    ha_button(dc, 224, g_h - 80, 524, g_h - 12, L"Count", g_press == 1, 0);
+    {                                                   /* an outline icon in Home's pen: a plus, white while pressed */
+        int v[4] = { 640, g_h - 46, 680, g_h - 46 }, h[4] = { 660, g_h - 61, 660, g_h - 31 };
+        ha_stroke(dc, v, 2, 0, g_press == 1);
+        ha_stroke(dc, h, 2, 0, g_press == 1);
+    }
 }
 static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int x = (short)(lp & 0xFFFF), y = (short)((unsigned)lp >> 16);
@@ -78,7 +81,8 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     g_w = __imp_GetSystemMetrics(0); g_h = __imp_GetSystemMetrics(1);
     if (g_w < 320) g_w = 800;
     if (g_h < 240) g_h = 480;
-    f_title = ha_font(20, 1); f_big = ha_font(118, 1); f_btn = ha_font(22, 1);
+    ha_fonts();
+    f_big = ha_font(118, 1);
     if (!ha_window(CLS, L"Template", wndproc, inst)) return 1;
     __imp_SetTimer(ha_hwnd, 1, 100, NULL);
     while (__imp_GetMessageW(&m, NULL, 0, 0) > 0) {
