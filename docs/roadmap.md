@@ -41,6 +41,10 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 - Dec 13: owner's "NO NAME" card scanned (read-only): **Foxit Reader**, **XnView Pocket**, **ITaskMgr** packaged as Apps
   (`tools/mioapps.py`); Files opens PDFs in Foxit when it is there. AutoKit (Carlinkit CarPlay / Android Auto dongle)
   fits the unit too, needs the dongle. iGO Primo there: licence files not genuine, not set up.
+- Dec 13: **Drums** (`apps/drums`, `\SDMMC\Apps\Drums\`): 4-track 16-step drum sequencer (BD, SD, open / closed
+  hi-hat), tempo slider 60–200 BPM and Clear on top, drums synthesised in code, waveOut 22050 Hz from an audio thread;
+  pattern kept in `pattern.txt`. Checked in the preview (silent there) and the sounds rendered on the host; needs a
+  device run (sound, timing, playhead).
 - Dec 13: **Home v0.40**: Tools has a **Test guide** (what to try after a build, one screen a step, Open / Works /
   Problem, results and automatic checks in `Home\tests.txt`) and a **Log** page; Tools is 5 x 2 tiles. CE Probe's
   Guide keeps only the car-app copy step and points to Home's Test guide.

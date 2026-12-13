@@ -1,0 +1,3 @@
+name=Drums
+desc=4-track drum sequencer
+exe=Drums.exe

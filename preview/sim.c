@@ -16,6 +16,10 @@
 #include "../files/files.c"
 #define g_hwnd ha_hwnd
 static volatile int g_job_running;
+#elif defined(APP_DRUMS)                                /* the Drums app (apps/drums) */
+#include "../drums/drums.c"
+#define g_hwnd ha_hwnd
+static volatile int g_job_running;
 #elif defined(APP_NAV)                                  /* the Navigation app (apps/nav) */
 #include "../nav/nav.c"
 #define g_hwnd ha_hwnd

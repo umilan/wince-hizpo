@@ -16,11 +16,12 @@ HOME_SRC    := $(wildcard apps/home/*.c) apps/home/icons.gen.h apps/sdk/icons.h 
 TEMPLATE_SRC := apps/template/template.c apps/template/icons.gen.h apps/sdk/icons.h apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
 NAV_SRC     := apps/nav/nav.c apps/nav/icons.gen.h apps/sdk/icons.h apps/nav/imports.h apps/sdk/homeapp.h apps/ceprobe/base.h
 FILES_SRC   := apps/files/files.c apps/files/icons.gen.h apps/sdk/icons.h apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
+DRUMS_SRC   := apps/drums/drums.c apps/drums/icons.gen.h apps/sdk/icons.h apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
 NAV_MAP     := release/Apps/Navigation/home.map
 
 .PHONY: all test package preview release clean navmap icons extras
 
-all: dist/GOCE.exe dist/CEProbe.exe dist/Hello.exe dist/Template.exe dist/Nav.exe dist/Files.exe
+all: dist/GOCE.exe dist/CEProbe.exe dist/Hello.exe dist/Template.exe dist/Nav.exe dist/Files.exe dist/Drums.exe
 
 # The head unit's NAVI button starts \SDMMC\GOCE.exe: that is Home (our launcher);
 # CE Probe sits next to it as CEProbe.exe and is started from Home's CE Probe tile.
@@ -50,6 +51,11 @@ dist/Nav.exe: $(NAV_SRC) tools/build.py
 dist/Files.exe: $(FILES_SRC) tools/build.py
 	@mkdir -p dist
 	$(BUILD) apps/files/files.c $@
+
+# Drums (apps/drums): \SDMMC\Apps\Drums\, a 4-track 16-step drum sequencer
+dist/Drums.exe: $(DRUMS_SRC) tools/build.py
+	@mkdir -p dist
+	$(BUILD) apps/drums/drums.c $@
 
 # third-party apps for \SDMMC\Apps (Total Commander, TCPMP video player, PocketXpdf): downloaded, checked, unpacked
 # into build/extras/Apps (not committed: run on the machine that copies to the card)
@@ -91,7 +97,7 @@ package: dist/GOCE.exe dist/CEProbe.exe
 
 # Browser preview: CE Probe compiled to WebAssembly + simulated head unit, one self-contained HTML file
 WASMLD ?= wasm-ld
-preview: dist/preview.html dist/home-preview.html dist/nav-preview.html dist/files-preview.html
+preview: dist/preview.html dist/home-preview.html dist/nav-preview.html dist/files-preview.html dist/drums-preview.html
 dist/preview.html: dist/CEProbe.exe $(CEPROBE_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
 	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/CEProbe.exe
 dist/home-preview.html: dist/GOCE.exe $(HOME_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
@@ -102,9 +108,11 @@ dist/nav-preview.html: dist/Nav.exe $(NAV_MAP) preview/nav-track.json preview/si
 
 dist/files-preview.html: dist/Files.exe $(FILES_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
 	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/Files.exe files
+dist/drums-preview.html: dist/Drums.exe $(DRUMS_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
+	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/Drums.exe drums
 
 # release/ is committed: the SD-card exe, the zip and the instructions PDF (needs: pip3 install markdown, Chrome)
-release: dist/GOCE.exe dist/CEProbe.exe dist/Template.exe dist/Nav.exe dist/Files.exe package dist/preview.html dist/home-preview.html
+release: dist/GOCE.exe dist/CEProbe.exe dist/Template.exe dist/Nav.exe dist/Files.exe dist/Drums.exe package dist/preview.html dist/home-preview.html
 	@mkdir -p release
 	cp dist/preview.html release/preview.html
 	cp dist/home-preview.html release/home-preview.html
@@ -113,9 +121,10 @@ release: dist/GOCE.exe dist/CEProbe.exe dist/Template.exe dist/Nav.exe dist/File
 	mkdir -p release/Apps/Template && cp dist/Template.exe apps/template/app.txt apps/template/icon.bmp release/Apps/Template/
 	mkdir -p release/Apps/Navigation && cp dist/Nav.exe apps/nav/app.txt apps/nav/icon.bmp release/Apps/Navigation/
 	mkdir -p release/Apps/Files && cp dist/Files.exe apps/files/app.txt apps/files/icon.bmp release/Apps/Files/
+	mkdir -p release/Apps/Drums && cp dist/Drums.exe apps/drums/app.txt apps/drums/icon.bmp release/Apps/Drums/
 	cp dist/CEProbe-sdcard.zip release/CEProbe-sdcard.zip
 	$(PY) tools/make_pdf.py docs/sd-card-guide.md release/CEProbe-instructions.pdf
-	cd release && sha256sum GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe Apps/Navigation/Nav.exe Apps/Navigation/home.map Apps/Files/Files.exe > SHA256SUMS 2>/dev/null || shasum -a 256 GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe Apps/Navigation/Nav.exe Apps/Navigation/home.map Apps/Files/Files.exe > SHA256SUMS
+	cd release && sha256sum GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe Apps/Navigation/Nav.exe Apps/Navigation/home.map Apps/Files/Files.exe Apps/Drums/Drums.exe > SHA256SUMS 2>/dev/null || shasum -a 256 GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe Apps/Navigation/Nav.exe Apps/Navigation/home.map Apps/Files/Files.exe Apps/Drums/Drums.exe > SHA256SUMS
 
 clean:
 	rm -rf build dist

@@ -91,3 +91,8 @@ bmp:pdf       file-pdf           96
 bmp:foxit     book-open-text     96
 bmp:xnview    images             96
 bmp:taskmgr   cpu                96
+# Drums: bottom-row and Clear buttons
+drums   PLAY         play                36
+drums   STOP         stop                36
+drums   TRASH        trash               36
+bmp:drums     metronome          96

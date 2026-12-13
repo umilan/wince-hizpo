@@ -4,7 +4,7 @@
   apps/ceprobe/*  +  preview/sim.c  --clang/wasm-ld-->  sim.wasm
   preview/index.html  +  preview/host.js  +  sim.wasm  +  dist/GOCE.exe  -->  OUTPUT
 
-usage: build_preview.py OUTPUT.html [GOCE.exe] [home | files | nav MAP]
+usage: build_preview.py OUTPUT.html [GOCE.exe] [home | files | drums | nav MAP]
   "home": preview the Home launcher (apps/home) instead of CE Probe.
   "nav MAP": the Navigation app (apps/nav, pass its exe) with MAP on the simulated card and the GPS driving
   preview/nav-track.json.
@@ -16,13 +16,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = sys.argv[1]
 goce = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "dist", "GOCE.exe")
 mode = sys.argv[3] if len(sys.argv) > 3 else ""
-home = mode in ("home", "nav", "files")             # nav: the Navigation app (apps/nav) + its map, worded like Home
+home = mode in ("home", "nav", "files", "drums")             # nav: the Navigation app (apps/nav) + its map, worded like Home
 nav = mode == "nav"
 files = mode == "files"
+drums = mode == "drums"
 navmap = sys.argv[4] if nav and len(sys.argv) > 4 else ""
 clang = os.environ.get("CLANG", "clang")
 wasmld = os.environ.get("WASMLD", "wasm-ld")
-bdir = os.path.join(ROOT, "build", "preview-nav" if nav else "preview-files" if files else "preview-home" if home else "preview")
+bdir = os.path.join(ROOT, "build", "preview-nav" if nav else "preview-files" if files else "preview-drums" if drums else "preview-home" if home else "preview")
 os.makedirs(bdir, exist_ok=True)
 obj, wasm = os.path.join(bdir, "sim.o"), os.path.join(bdir, "sim.wasm")
 
@@ -30,7 +31,7 @@ def run(cmd):
     print("+", " ".join(cmd))
     subprocess.run(cmd, check=True)
 
-run([clang, "--target=wasm32", "-O2", "-ffreestanding", "-nostdlib", "-fshort-wchar", "-fno-builtin", "-w"] + (["-DAPP_NAV"] if nav else ["-DAPP_FILES"] if files else ["-DAPP_HOME"] if home else []) + [
+run([clang, "--target=wasm32", "-O2", "-ffreestanding", "-nostdlib", "-fshort-wchar", "-fno-builtin", "-w"] + (["-DAPP_NAV"] if nav else ["-DAPP_FILES"] if files else ["-DAPP_DRUMS"] if drums else ["-DAPP_HOME"] if home else []) + [
      "-I" + os.path.join(ROOT, "apps", "ceprobe"), "-c", os.path.join(ROOT, "preview", "sim.c"), "-o", obj])
 run([wasmld, "--no-entry", "--export-table", "--growable-table", "-z", "stack-size=1048576",
      "--initial-memory=" + str(33554432 if nav else 16777216), obj, "-o", wasm])
