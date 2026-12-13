@@ -127,14 +127,12 @@ static void paint_home(HANDLE dc) {
     }
     i = top + h + g;
     {
-        int w5 = (g_sw - 2 * g - 4 * g) / 5, k;
-        static const int ids[5] = { A_APPS, A_SETTINGS, A_CAR, A_CEPROBE, A_WIN };
-        (void)w4;
-        for (k = 0; k < 5; k++) {
-            int l = g + k * (w5 + g), r = k == 4 ? g_sw - g : l + w5;
-            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Settings" : k == 2 ? L"Car UI" : k == 3 ? L"CE Probe" : L"Windows";
-            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? T->name : k == 2 ? L"radio, setup"
-                             : k == 3 ? (g_ceprobe >= 0 ? L"explore the unit" : g_scanned ? L"CEProbe.exe missing" : L"") : L"desktop, files";
+        int k;                                          /* CE Probe is a tile on the Apps page (owner, Dec 13) */
+        static const int ids[4] = { A_APPS, A_SETTINGS, A_CAR, A_WIN };
+        for (k = 0; k < 4; k++) {
+            int l = g + k * (w4 + g), r = k == 3 ? g_sw - g : l + w4;
+            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Settings" : k == 2 ? L"Car UI" : L"Windows";
+            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? T->name : k == 2 ? L"radio, setup" : L"desktop, files";
             tile(dc, l, i, r, fy - 10, ids[k], lab, sub);
         }
     }
@@ -175,6 +173,8 @@ static void paint_grid(HANDLE dc) {
                 __imp_SelectObject(mdc, old);
                 __imp_DeleteDC(mdc);
             }
+        } else if (a->bicon) {                         /* one of Home's own icons (CE Probe: the magnifier) */
+            icon(dc, A_CEPROBE, cx, tp + 10 + s / 2 - 4, pressed ? b_text : b_icon, pressed ? b_line : b_tile);
         } else {                                       /* no icon: a rounded square with the first letter */
             rrect(dc, cx - s / 2, tp + 10, cx + s / 2, tp + 10 + s, pressed ? b_text : b_icon, 16);
             t[0] = a->name[0] >= 'a' && a->name[0] <= 'z' ? (WCHAR)(a->name[0] - 32) : a->name[0]; t[1] = 0;

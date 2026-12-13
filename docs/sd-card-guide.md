@@ -7,7 +7,7 @@ Two programs run from the SD card; neither flashes or changes the firmware:
   Navigation (Navit), Music, Video in, Clock (big clock, stopwatch, timer) on the top row; Apps on the SD card,
   Settings (themes), Car UI and CE Probe below.
 - **CE Probe** (`CEProbe.exe`): explores the unit (hardware, drivers, files, UI images) and saves
-  everything it finds to the SD card. Start it from Home's **CE Probe** tile.
+  everything it finds to the SD card. Start it from Home's **Apps** page (the **CE Probe** tile there).
 
 ## What you need
 
@@ -54,7 +54,7 @@ Home opens on the Media page. **Menu** (top-left on the Media page, bottom-left 
 | **Windows** | A sheet: **Windows desktop** (experimental) brings the Windows CE desktop to the front, **File explorer** (experimental) opens the unit's file browser, **Touch test** (below). **NAVI** brings Home back, **MENU** the car. What happened is in `Home\log.txt`. |
 | **Touch test** (in **Windows**) | A touch screen check. Every touch is drawn where it lands: blue dot = finger down, small grey dots = the finger moving (gaps between them show how often the screen reports), red square = finger up. Tap the nine targets: each turns green and shows how far the tap landed from its centre, in pixels (x, y). The readout shows the last position, the counts, the range of x / y seen and, after a swipe, how many points per second the screen sent. The dark strip at the top counts taps that arrive there (the unit seems to ignore the top ~70 px). **Clear** starts again, **Menu** goes back. |
 | **Video in** (AV on the Media row) | The camera / AV-in picture, while Bluetooth music keeps playing. The picture starts by itself in the box on the left when you open the page (leaving the page ends it). On the right, **Video source 0–4** picks the input (the current one is white; try them once to find yours; Home remembers it). **Tap the picture** for full screen; tap the full-screen picture (or press **NAVI**) to come back, and the box starts again. Holding the box 2 s tries the next box size (368x280, 800x480, 720x480, 720x384, 400x300; sizes that cover the volume bar stop by themselves after 10 s); each size has its own copy of the unit's video program, made once in `\SDMMC\Home\` (`tvd_box_<left>_<top>_<right>_<bottom>.exe`). |
-| **CE Probe** | Starts `CEProbe.exe` (section 3). |
+| **CE Probe** | On the **Apps** page, as a tile with the magnifier: starts `CEProbe.exe` (section 3). |
 | **Settings** | Five colour themes, all in the black style of the Media pages (dark grey buttons and tiles without borders, the same top line and volume bar on every page): **Black** (white highlights), **Black red**, **Black blue**, **Graphite**, **Midnight**; the highlight colour marks the active tab, preset, input, button and the volume. 24 / 12 hour clock, **Close Home**. Saved in `\SDMMC\Home\settings.txt`. |
 | **Car UI** | Steps aside for the car's own screens. The car app usually shows its NAVI screen again after ~2 s, so press the car's **MENU** key to reach radio, phone and setup. |
 
@@ -68,7 +68,7 @@ only the SD player's own level.
 Nothing along the top strip of the screen reacts to touch (the unit ignores the top 70 px), so
 every button is below it: on the start screen it shows the time and the date. Home writes a log to `\SDMMC\Home\log.txt`.
 
-Starting CE Probe: tap the **CE Probe** tile. At every start CE Probe writes a full system report to
+Starting CE Probe: **Apps**, then the **CE Probe** tile. At every start CE Probe writes a full system report to
 `\SDMMC\CEProbe\`, so even just starting it once and pressing **Exit** gives us useful data.
 
 ## 3. The screen
@@ -127,11 +127,11 @@ Dec 9 15:34: that copy ran but nothing changed. This CE Probe writes a "BT check
 switch (read-only: which start-up step the car app is at, connected or not, play status); keep music playing and
 leave the car on for 2 minutes after **Switch**, then bring the card back. New too: the car's top bar (home, title,
 back) is black with white icons instead of the red line (CE Probe asks to **Make copy** once for it). A video is only needed if something changes.
-Open CE Probe (NAVI, then Home's **CE Probe** tile); it opens on the Guide.
-To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile.
+Open CE Probe (NAVI, then **Apps** → **CE Probe**); it opens on the Guide.
+To get back to CE Probe from a car screen: **NAVI**, then **Apps** → **CE Probe**.
 
 1. **Before you start**: phone connected to the car, music playing over Bluetooth. Press the car's **CALL** key
-   (BAND / CALL) once: does the BT page open? Back with NAVI: does Home stay on screen? CE Probe tile, **Next**.
+   (BAND / CALL) once: does the BT page open? Back with NAVI: does Home stay on screen? Apps → CE Probe, **Next**.
 2. **Read the test list** and photograph it; you do it after the switch:
    - **A.** Is the pill green straight away? Are name and PIN shown under BLUETOOTH?
    - **B.** With music playing: does the middle button show **pause** (two bars)?
@@ -140,7 +140,7 @@ To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile.
    - **E.** NAVI: does Home stay on screen (count 10 s)? Then MENU → BT again.
 3. **Start the new BT page**: **Make copy** if it asks, then **Switch** and **Tap again** within 5 s. The car screen
    restarts (the Windows CE desktop flashes for a second: normal) and CE Probe hides by itself. Wait 10 s, MENU → BT,
-   do A–E. Afterwards NAVI → CE Probe tile → **Next**.
+   do A–E. Afterwards NAVI → Apps → CE Probe → **Next**.
    **Way back:** ignition off and on: the original car app starts as always.
 4. **Finish**: **Exit**, ignition off. Bring the SD card to the computer with the video and what the CALL key did.
 
@@ -183,7 +183,7 @@ To get back to CE Probe from a car screen: **NAVI**, then the **CE Probe** tile.
 | NAVI shows the map program or nothing | Check the file is named `GOCE.exe`, is in the card root, and the nav path in Setup points to `\SDMMC\GOCE.exe`. |
 | CE Probe closes straight away / car UI comes back | Look at `\SDMMC\CEProbe\log.txt` (and `\SDMMC\Home\log.txt`) on the computer and send it. |
 | Video in shows a black picture | That input has no signal: tap the next **Video source** on the right. |
-| Home's CE Probe tile says CEProbe.exe is missing | Copy `CEProbe.exe` to the card root next to `GOCE.exe`. |
+| No CE Probe tile on the Apps page | Copy `CEProbe.exe` to the card root next to `GOCE.exe`. |
 | Log says output folder is NOT writable | The card is full or write-protected: check the lock switch, free some space. |
 | Screen looks frozen during Export | Big exports take minutes. Wait; the log line updates when it's done. |
 | Want the old app back | Delete `GOCE.exe`, rename `GOCE_old.exe` to `GOCE.exe`. |

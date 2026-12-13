@@ -22,7 +22,7 @@ For a new project that builds such an app, hand it [app-project-brief.md](app-pr
 | `exe` | the exe to start, file name in the folder | the first `*.exe` in the folder |
 | `icon` | the icon, file name in the folder | `icon.bmp`; missing: a tile with the first letter |
 
-Home's **Apps** tile shows these as a grid (4 x 2 a page, **Up** / **Down**); **All .exe** lists every exe on the card
+Home's **Apps** tile shows these as a grid, plus **CE Probe** (`\CEProbe.exe` at the card root, magnifier icon) (4 x 2 a page, **Up** / **Down**); **All .exe** lists every exe on the card
 instead (Navit, games, ...). **Rescan** after copying a new app. Home logs each app it finds (`Home\log.txt`, `App: ...`).
 
 ## What Home does, what the app must do

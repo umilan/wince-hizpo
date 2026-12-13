@@ -42,7 +42,7 @@ static void scan_dir(const WCHAR *dir, int depth) {
    (96 x 96, 24-bit BMP, black background). Without app.txt: the folder name and the first exe in it. */
 #define MAXREG 40
 typedef struct { LONG type, w, h, wb; WORD planes, bpp; void *bits; } BMPINFO_;   /* GetObject on a bitmap */
-typedef struct { WCHAR exe[MAXP], icon[MAXP], name[32], desc[40]; HANDLE bmp; int tried; } RegApp;
+typedef struct { WCHAR exe[MAXP], icon[MAXP], name[32], desc[40]; HANDLE bmp; int tried, bicon; } RegApp;   /* bicon: Home's own icon (action id) */
 static RegApp g_reg[MAXREG];
 static int g_nreg;
 static void ini_str(const char *buf, const char *key, WCHAR *out, int max) {   /* key=text (UTF-8) -> out; untouched if missing */
@@ -105,13 +105,21 @@ static void scan_reg(void) {
     path_join(dir, g_root[1] ? g_root : L"\\", L"Apps");
     path_join(pat, dir, L"*");
     h = __imp_FindFirstFileW(pat, &fd);
-    if (h == INVALID_HANDLE) return;
-    do {
-        if (fd.name[0] == '.' || !(fd.attr & 0x10)) continue;
-        path_join(p, dir, fd.name);
-        reg_folder(p, fd.name);
-    } while (__imp_FindNextFileW(h, &fd));
-    __imp_FindClose(h);
+    if (h != INVALID_HANDLE) {
+        do {
+            if (fd.name[0] == '.' || !(fd.attr & 0x10)) continue;
+            path_join(p, dir, fd.name);
+            reg_folder(p, fd.name);
+        } while (__imp_FindNextFileW(h, &fd));
+        __imp_FindClose(h);
+    }
+    path_join(p, g_root[1] ? g_root : L"\\", L"CEProbe.exe");   /* CE Probe (card root, next to GOCE.exe) is a tile here too */
+    if (g_nreg < MAXREG && exists(p)) {
+        RegApp *a = &g_reg[g_nreg++];
+        memset(a, 0, sizeof *a);
+        wcpy(a->exe, p, MAXP); wcpy(a->name, L"CE Probe", 32); wcpy(a->desc, L"explore the unit", 40);
+        a->tried = 1; a->bicon = 1;                   /* 1: the CE Probe magnifier */
+    }
     for (i = 1; i < g_nreg; i++)
         for (j = i; j > 0 && wicmp(g_reg[j - 1].name, g_reg[j].name) > 0; j--) { RegApp t = g_reg[j]; g_reg[j] = g_reg[j - 1]; g_reg[j - 1] = t; }
     for (i = 0; i < g_nreg; i++) LOG(LV_INFO, L"App: %s (%s)", g_reg[i].name, g_reg[i].exe);

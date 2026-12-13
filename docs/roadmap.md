@@ -25,6 +25,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.36**: CE Probe moved from the Menu to the Apps page (a tile with the magnifier); the Menu's bottom
+  row is Apps, Settings, Car UI, Windows.
 - Dec 13: **Home v0.35**: the AV tab is out of the player tabs (MENU BT RADIO CD AUX SD); the video input is the Menu's
   Video in tile, its page has MENU where the tabs were.
 - Dec 13: **Home v0.34**: also on AM (the unit was on AM 522 kHz in the Dec 13 log, the reason the list was missing):
