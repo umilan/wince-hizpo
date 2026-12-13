@@ -98,7 +98,9 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
 static void m_sheet(HANDLE dc, const WCHAR *const *opt, int n, int check, int id);
 static void paint_home(HANDLE dc) {
     WCHAR s1[40], s2[40], s3[40], t[40], d[60];
-    int g = 12, top = HDR_H + 12, fy = cbot() - 2, h = (fy - 10 - top - g) / 2, i;
+    /* tiles from y 60, right under the header line (owner, Dec 13); the unit takes no taps above y 72 (HDR_H), so their
+       top 12 px only show */
+    int g = 12, top = 60, fy = cbot() - 2, h = (fy - 10 - top - g) / 2, i;
     WCHAR s4[48];
     date_text(d);
     m_top(dc, d, 0, VERSION);                          /* the Media pages' top line: date | clock | version */
@@ -142,7 +144,7 @@ static void paint_home(HANDLE dc) {
 /* Tools page (Menu > Tools): the unit's helpers, 4 x 2 tiles. */
 static void paint_tools(HANDLE dc) {
     static const int ids[8] = { A_BT, A_CLOCKS, A_CAL, A_TOUCH, A_CEPROBE, A_CAR, A_WDESK, A_WFILES };
-    int g = 12, top = HDR_H + 12, bot = cbot() - 10, h = (bot - top - g) / 2, w = (g_sw - 5 * g) / 4, k;   /* Home: the strip's */
+    int g = 12, top = 60, bot = cbot() - 10, h = (bot - top - g) / 2, w = (g_sw - 5 * g) / 4, k;   /* Home: the strip's */
     WCHAR s3[40], t[20];
     if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
     else if (g_tm_run) { fmt_ms(t, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", t); }
