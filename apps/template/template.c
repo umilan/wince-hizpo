@@ -34,7 +34,8 @@ static void paint(HANDLE dc) {
     }
 }
 static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    int x = (short)(lp & 0xFFFF), y = (short)((unsigned)lp >> 16);
+    int x, y;
+    ha_touch(lp, &x, &y);                               /* Home's touch calibration, if set */
     switch (msg) {
     case 0x000F: {                                      /* WM_PAINT: draw into a bitmap, then one copy (no flicker) */
         PAINTSTRUCT ps;

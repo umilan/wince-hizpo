@@ -35,7 +35,9 @@ instead (Navit, games, ...). **Rescan** after copying a new app. Home logs each 
 4. While running, every 100 ms (`ha_tick`): when the car's screen came to the front (MENU, a call, the reversing
    camera: foreground class `MtkGps`) or Home is visible again (NAVI), the app **hides**. A hidden-but-topmost window
    would stay under the car's OSD layer and take the taps meant for the car.
-5. Started again while it runs (tile tapped again): the new copy posts `0x8003` to the running one (found by its window
+5. Taps: decode mouse messages with `ha_touch(lp, &x, &y)`: it applies Home's touch calibration (Tools > Calibrate,
+   `calx=` / `caly=` in `\SDMMC\Home\settings.txt`, loaded by `ha_theme_load`), so taps land where the finger was.
+6. Started again while it runs (tile tapped again): the new copy posts `0x8003` to the running one (found by its window
    class) and ends; the running one shows itself (`ha_show`). Apps keep running hidden until the unit powers off,
    unless they end themselves.
 6. Colours: `\SDMMC\Home\theme.txt` holds Home's current theme (`name=`, then `bg`, `panel`, `tile`, `btn`, `accent`,

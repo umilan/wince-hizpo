@@ -8,6 +8,8 @@
  *   ha_tick()            call from a 100 ms WM_TIMER: hides the app when the car or Home takes the screen
  *   ha_home()            the app's Home button: hide and ask Home to show (WM_HOMESHOW)
  *   ha_show()            show the app again (e.g. when started a second time)
+ *   ha_touch(lp, &x, &y) mouse messages: the tap position, corrected with Home's touch calibration (Tools > Calibrate,
+ *                        calx= / caly= in \SDMMC\Home\settings.txt; loaded by ha_theme_load)
  * Rules that keep the car usable: nothing interactive above y = 72, the Home button is the leftmost one on the bottom
  * row, the window hides whenever it is not in front (a hidden-but-topmost window under the car's OSD layer would take
  * every tap meant for the car).
@@ -36,6 +38,7 @@ static int ha_hex(const char *p, DWORD *out) {          /* RRGGBB -> COLORREF */
     *out = ((v >> 16) & 255) | (v & 0xFF00) | ((v & 255) << 16);
     return 1;
 }
+static void ha_cal_load(void);
 static void ha_theme_load(void) {
     static const char *const k[13] = { "bg", "panel", "tile", "btn", "accent", "on_accent", "text", "light", "dim", "mute", "icon", "line", "track" };
     DWORD *f = &HA.bg;
@@ -43,6 +46,7 @@ static void ha_theme_load(void) {
     DWORD got = 0;
     HANDLE h = fopen_r(L"\\SDMMC\\Home\\theme.txt");
     int i, j;
+    ha_cal_load();                                      /* the touch calibration comes with the theme */
     if (h == INVALID_HANDLE) return;
     __imp_ReadFile(h, buf, sizeof buf - 1, &got, NULL);
     __imp_CloseHandle(h);
@@ -54,6 +58,53 @@ static void ha_theme_load(void) {
             if (!k[i][j] && p[j] == '=') { ha_hex(p + j + 1, &f[i]); break; }
         }
     }
+}
+/* Home's touch calibration: the raw position the panel reports at screen x 60/400/740 and y 40/240/440 (Home's
+   theme.c has the same mapping); piecewise linear between them. */
+static const short HA_CSX[3] = { 60, 400, 740 }, HA_CSY[3] = { 40, 240, 440 };
+static int ha_cal_on, ha_calx[3], ha_caly[3];
+static int ha_cal_ints(const char *buf, const char *key, int *out) {
+    int n = 0;
+    for (const char *p = buf; *p; p++) {
+        int i = 0;
+        if (p != buf && p[-1] != '\n') continue;
+        while (key[i] && p[i] == key[i]) i++;
+        if (key[i] || p[i] != '=') continue;
+        for (p += i + 1; n < 3; ) {
+            int v = 0, neg = *p == '-', any = 0;
+            if (neg) p++;
+            while (*p >= '0' && *p <= '9') { v = v * 10 + (*p++ - '0'); any = 1; }
+            if (!any) break;
+            out[n++] = neg ? -v : v;
+            if (*p == ',') p++; else break;
+        }
+        return n;
+    }
+    return 0;
+}
+static int ha_cal_ok(const int *raw, const short *scr) {
+    for (int i = 0; i < 2; i++) { int d = raw[i + 1] - raw[i], s = scr[i + 1] - scr[i]; if (d * 10 < s * 6 || d * 10 > s * 16) return 0; }
+    return 1;
+}
+static void ha_cal_load(void) {
+    char buf[2048];
+    DWORD got = 0;
+    HANDLE h = fopen_r(L"\\SDMMC\\Home\\settings.txt");
+    ha_cal_on = 0;
+    if (h == INVALID_HANDLE) return;
+    __imp_ReadFile(h, buf, sizeof buf - 1, &got, NULL);
+    __imp_CloseHandle(h);
+    buf[got] = 0;
+    ha_cal_on = ha_cal_ints(buf, "calx", ha_calx) == 3 && ha_cal_ints(buf, "caly", ha_caly) == 3
+                && ha_cal_ok(ha_calx, HA_CSX) && ha_cal_ok(ha_caly, HA_CSY);
+}
+static int ha_cal_map(int r, const int *raw, const short *scr, int max) {
+    int k = r < raw[1] ? 0 : 1, v = scr[k] + (r - raw[k]) * (scr[k + 1] - scr[k]) / (raw[k + 1] - raw[k]);
+    return v < 0 ? 0 : v >= max ? max - 1 : v;
+}
+static void ha_touch(LPARAM lp, int *x, int *y) {
+    *x = (short)(lp & 0xFFFF); *y = (short)((unsigned)lp >> 16);
+    if (ha_cal_on) { *x = ha_cal_map(*x, ha_calx, HA_CSX, 800); *y = ha_cal_map(*y, ha_caly, HA_CSY, 480); }
 }
 static int ha_start(const WCHAR *cls) {                 /* 0: already running, brought to the front: just return */
     HANDLE other;

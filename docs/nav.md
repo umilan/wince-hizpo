@@ -26,6 +26,12 @@ built from OpenStreetMap and guides turn by turn to **one fixed destination**. I
   app follows the next-pointers: the blue route on the map, the distance and time left, and the next manoeuvre (turn
   left/right, bear, sharp, keep left/right at exits, roundabout with exit number, destination).
 - **Off the route** is just a different start node: the guidance changes at the next GPS fix (no "recalculating").
+- **GPS jumps** (Dec 13 drive: 150 m jumps while driving at 7-10 km/h): a fix farther from the last one than the speed
+  allows (2 x the distance driven + 40 m) is ignored, at most 3 in a row; then the new position counts (logged as
+  "GPS jump of N m ignored").
+- **Arrival**: within 60 m of the destination along the road or in a straight line (the drive stood 45-55 m short
+  without it); "ARRIVED" stays until 150 m away.
+- **Taps** go through Home's touch calibration (Tools > Calibrate) when it is set (`ha_touch`, homeapp.h).
 - **Screen** (owner's layout, Dec 13): no top line. A 232 px panel on the left: the clock, then the speed (or the GPS state) on top, the
   manoeuvre arrow, the distance to it, what to do and the road after it, then the km / minutes left and the arrival
   time; zoom **−** / **+** (8, 4, 2, 1, 0.5 m per pixel) and a wide **Home** at the bottom. The map fills the rest,

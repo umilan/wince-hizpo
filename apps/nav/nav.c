@@ -284,7 +284,12 @@ static void plan(void) {                                /* distance left + the n
     if (e->dist == 0xFFFFFFFFu) { S.rem = 0; S.man = M_NONE; return; }
     S.rem = e->dist + (DWORD)along;
     S.eta_s = e->time + (DWORD)along / 10;
-    S.arrived = S.rem < 30;
+    {   /* arrived: within 60 m of the destination along the road or in a straight line (Dec 13 drive: standing
+           45-55 m short it never said so; the address point itself is 16 m off the road); stays until 150 m away */
+        NNode *dn = ND + H->dest;
+        int dl = dist2(S.x - dn->x, S.y - dn->y);
+        S.arrived = S.rem < 60 || dl < 60 || (S.arrived && S.rem < 150);
+    }
     S.man_d = (int)S.rem;
     d = along; px = S.px; py = S.py; v = S.exitn;
     for (steps = 0; steps < 20000 && ND[v].next >= 0; steps++) {
@@ -325,10 +330,24 @@ static void plan(void) {                                /* distance left + the n
     }
     S.man = M_ARRIVE; S.man_d = d;
 }
+static int g_jx, g_jy, g_jn;                           /* the last accepted position, fixes rejected in a row */
+static DWORD g_jt;
 static void on_fix(void) {
     int moving = g_fix.kmh10 >= 80;                     /* 8 km/h: below that the GPS course is noise */
+    int x, y;
     if (!H) return;
-    to_local(g_fix.lat, g_fix.lon, &S.x, &S.y);
+    to_local(g_fix.lat, g_fix.lon, &x, &y);
+    if (S.have) {                                       /* a jump the speed can't explain: keep the last position (at most 3 times) */
+        DWORD dt = g_fix.tick - g_jt;
+        int d = iabs(x - g_jx) > 20000 || iabs(y - g_jy) > 20000 ? 99999 : dist2(x - g_jx, y - g_jy), can = (int)((DWORD)g_fix.kmh10 * (dt > 5000 ? 5000 : dt) / 36000) * 2 + 40;
+        if (d > can && g_jn < 3) {
+            g_jn++;
+            LOG(LV_INFO, L"GPS jump of %d m ignored (%d km/h)", d, g_fix.kmh10 / 10);
+            return;
+        }
+    }
+    g_jn = 0; g_jx = x; g_jy = y; g_jt = g_fix.tick;
+    S.x = x; S.y = y;
     if (moving) S.head = g_fix.course;
     if (!snap(S.x, S.y, moving, S.head)) { S.have = 0; return; }
     S.have = 1;
@@ -680,7 +699,8 @@ static void make_dib(HANDLE dc) {
 
 static DWORD g_last_fix_tick, g_last_paint, g_last_log;
 static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    int x = (short)(lp & 0xFFFF), y = (short)((unsigned)lp >> 16);
+    int x, y;
+    ha_touch(lp, &x, &y);                               /* Home's touch calibration, if set */
     switch (msg) {
     case 0x000F: {                                      /* WM_PAINT: into a bitmap, then one copy */
         PAINTSTRUCT ps;

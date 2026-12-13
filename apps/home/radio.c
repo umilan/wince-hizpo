@@ -85,6 +85,7 @@ static DWORD g_scan_back;
    scanning open the radio screen (0xC11 from the navigation screen behind Home), send the keys there, and NAVI
    brings Home back at the end. g_tune_scr: 1 = we opened it. */
 static int g_tune_scr;
+static DWORD g_tune_lastk;                             /* the last tuning key sent (for the log) */
 static void tune_screen_open(void) {
     if (g_tune_scr) return;
     kq_add(0xC11); kq_add(KQ_DELAY | 900);
@@ -177,6 +178,13 @@ static void tune_tick(DWORD now) {
         }
         if (g_tune_keys >= 80 || now - g_tune_t0 > 60000) {
             LOG(LV_WARN, L"Radio: gave up tuning to %u (at %u)", g_tune, f);
+            {   /* for the next guess: where we read, the band, the record and the keys' last state */
+                BYTE band = 0, busy = 0;
+                car_read(CAR_RADIO + 0x4E, &band, 1); car_read(CAR_KEYS + 0x12, &busy, 1);
+                LOG(LV_INFO, L"Radio: record %u, band byte %u, source %u, radio screen opened %d, key busy %u, last key %x, step %u",
+                    g_rad[0xA0 / 4], band, g_csrc, g_tune_scr, busy, g_tune_lastk, g_tune_step);
+                g_rad_dumps = 1;                        /* and one more raw dump of the object */
+            }
             tune_stop(L"Radio: could not reach that station."); return;
         }
         if (g_tune_dir && (d > 0) != (g_tune_dir > 0)) g_tune_noseek = 1;   /* passed it: single steps from here */
@@ -194,7 +202,7 @@ static void tune_tick(DWORD now) {
         return;
     }
     if (car_key_put(k) <= 0) { g_tune_wait = 0; return; }   /* the car has not taken the last key: next tick */
-    g_tune_keys++; g_tune_kt = now; g_tune_from = f; g_tune_chg = now;
+    g_tune_keys++; g_tune_kt = now; g_tune_from = f; g_tune_chg = now; g_tune_lastk = k;
 }
 static void scan_start(void) {
     const DWORD *rec = g_radok ? radio_rec() : NULL;

@@ -15,12 +15,14 @@ preview first. Done items move to `roadmap.md` (Status).
 
 ## Step 2: quick fixes (small code changes, preview-checked)
 
+2a–2d done Dec 13 (in the v0.38 deploy with Nav.exe and Template.exe; still need the car run).
+
 | # | Item | Why | Effort |
 |---|---|---|---|
-| 2a | Navigation: arrival at ≤ 60 m (or when the remaining route is shorter than the GPS error) | never said "arrived" at 45–55 m | S |
-| 2b | Navigation: keep the last good road when the GPS jumps > 50 m off it for one fix | jumped to side streets on Slnečná | S |
-| 2c | Navigation and app kit (`homeapp.h`): read `calx` / `caly` from Home's settings.txt and correct taps | same touch fix in our apps | S |
-| 2d | Radio: if a tune still fails on the radio screen, log the raw radio object once (fields for the next guess) | cheap diagnostics | S |
+| 2a ✅ | Navigation: arrival at ≤ 60 m (or when the remaining route is shorter than the GPS error) | never said "arrived" at 45–55 m | S |
+| 2b ✅ | Navigation: keep the last good road when the GPS jumps > 50 m off it for one fix | jumped to side streets on Slnečná | S |
+| 2c ✅ | Navigation and app kit (`homeapp.h`): read `calx` / `caly` from Home's settings.txt and correct taps | same touch fix in our apps | S |
+| 2d ✅ | Radio: if a tune still fails on the radio screen, log the raw radio object once (fields for the next guess) | cheap diagnostics | S |
 | 2e | Whatever the Step 1 logs show broken | | S–M |
 
 ## Step 3: top bar (after calibration is confirmed in Step 1)
