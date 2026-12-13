@@ -27,7 +27,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   codes (device.md §12). Needs a device run.
 - Dec 13: **Home v0.38**: new bottom strip on every page outside the Media player (owner's design): Home icon, car
   volume (- ticks +), now playing (source over artist / song or station) between previous / next; tapping it opens
-  that source's player tab. The Tools page lost its Menu button (the strip's Home icon is the leftmost).
+  that source's player tab. The Tools page lost its Menu button (the strip's Home icon is the leftmost). A second
+  style, Compact (owner's second mock-up: house - + VOL 23% BT artist song prev next on one line), in Settings (strip=).
 - Dec 13: **Home v0.38**: radio tuning fixed: the car takes its radio keys only on its radio screen (v0.36 run: stuck at
   87.50). Tuning, scanning and the seek / step / preset buttons open the car's radio screen, send the keys, then NAVI
   back. The preview's simulated car now ignores radio keys off the radio screen too. Needs a device run.

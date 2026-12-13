@@ -220,8 +220,8 @@ static void radio_ftext(WCHAR *t, DWORD f, int two) {  /* 10350 -> 103.5 (103.55
     else wcpy(t, L"---", 8);
 }
 static int media_page(void);
-static int vs_l(void) { return media_page() ? 114 : 158; }   /* volume track: the Media page's tick bar, or the bottom strip's */
-static int vs_r(void) { return media_page() ? 686 : 350; }
+static int vs_l(void) { return media_page() ? 114 : g_strip ? -200 : 158; }   /* volume track: the Media page's, the strip's (none in compact) */
+static int vs_r(void) { return media_page() ? 686 : g_strip ? -100 : 350; }
 #define VS_L vs_l()
 static int vol_from_x(int x) { int w = vs_r() - VS_L; x -= VS_L; if (x < 0) x = 0; if (x > w) x = w; return (x * g_vmax + w / 2) / w; }
 static void m_volbar_at(HANDLE dc, int cy) {             /* the car volume: - ticks +, centred on cy */

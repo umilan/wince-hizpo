@@ -316,22 +316,26 @@ static void paint_settings(HANDLE dc) {
         const Theme *th = &g_themes[i];
         HANDLE b1 = __imp_CreateSolidBrush(th->tile), b2 = __imp_CreateSolidBrush(th->accent), b3 = __imp_CreateSolidBrush(th->bg);
         int l = 12 + i * (w + 12);
-        add_btn(l, y, l + w, y + 96, A_THEME, i);
-        box(dc, l, y, l + w, y + 96, i == g_theme ? b_accent : b_btn, 16);
-        box(dc, l + 5, y + 5, l + w - 5, y + 91, b3, 12);
-        box(dc, l + 14, y + 14, l + 50, y + 46, b1, 8);   /* tile swatch, accent dot and bar, name below */
-        disc(dc, l + 32, y + 30, 8, b2);
-        fill(dc, l + 60, y + 26, l + w - 14, y + 34, b2);
-        text(dc, th->name, l + 8, y + 52, l + w - 8, y + 86, f_small, th->text, DT_C);
+        add_btn(l, y, l + w, y + 80, A_THEME, i);
+        box(dc, l, y, l + w, y + 80, i == g_theme ? b_accent : b_btn, 16);
+        box(dc, l + 5, y + 5, l + w - 5, y + 75, b3, 12);
+        box(dc, l + 14, y + 12, l + 50, y + 40, b1, 8);   /* tile swatch, accent dot and bar, name below */
+        disc(dc, l + 32, y + 26, 7, b2);
+        fill(dc, l + 60, y + 22, l + w - 14, y + 30, b2);
+        text(dc, th->name, l + 8, y + 44, l + w - 8, y + 72, f_small, th->text, DT_C);
         __imp_DeleteObject(b1); __imp_DeleteObject(b2); __imp_DeleteObject(b3);
     }
-    y += 112;
-    text(dc, L"Clock", 24, y, 300, y + 54, f_bold, T->text, DT_ONE);
-    button(dc, 300, y, 470, y + 54, L"24 hours", A_CLOCK, 1, g_clock24);
-    button(dc, 482, y, 652, y + 54, L"12 hours", A_CLOCK, 0, !g_clock24);
-    y += 70;
+    y += 92;
+    text(dc, L"Clock", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);
+    button(dc, 300, y, 470, y + 46, L"24 hours", A_CLOCK, 1, g_clock24);
+    button(dc, 482, y, 652, y + 46, L"12 hours", A_CLOCK, 0, !g_clock24);
+    y += 56;
+    text(dc, L"Bottom strip", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);
+    button(dc, 300, y, 470, y + 46, L"Player", A_STRIP, 0, !g_strip);
+    button(dc, 482, y, 652, y + 46, L"Compact", A_STRIP, 1, g_strip);
+    y += 54;
     __imp_wsprintfW(t, L"Home %s  -  settings and log in %s", VERSION, g_dir);
-    text(dc, t, 24, y, g_sw - 24, y + 30, f_small, T->dim, DT_ONE);
+    text(dc, t, 24, y, g_sw - 24, y + 24, f_small, T->dim, DT_ONE);
     banner(dc, bar_y() - 56);
     bar(dc, 2, L2, I2, -1);
 }

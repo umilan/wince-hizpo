@@ -82,6 +82,7 @@ static int ini_list(const char *buf, const char *key, WORD *out, int max) {   /*
    Home maps every tap through them, piecewise linear. Kept in settings.txt as calx= / caly=. */
 static const short CAL_SX[3] = { 60, 400, 740 }, CAL_SY[3] = { 40, 240, 440 };
 static int g_cal, g_calx[3], g_caly[3];
+static int g_strip;                                    /* bottom strip style: 0 player, 1 compact */
 static int cal_ok(const int *raw, const short *scr) {  /* increasing, each step 0.6..1.6 of the screen step */
     for (int i = 0; i < 2; i++) {
         int d = raw[i + 1] - raw[i], s = scr[i + 1] - scr[i];
@@ -134,6 +135,7 @@ static void load_settings(void) {
     g_repeat = ini_int(buf, "repeat", 1); if (g_repeat < 0 || g_repeat > 2) g_repeat = 1;
     g_ta = ini_int(buf, "traffic", 1) != 0;
     g_nst = ini_list(buf, "stations", g_stf, MAXST);  /* -1 (none saved): the default list */
+    g_strip = ini_int(buf, "strip", 0) == 1;
     g_cal = ini_ints(buf, "calx", g_calx, 3) == 3 && ini_ints(buf, "caly", g_caly, 3) == 3
             && cal_ok(g_calx, CAL_SX) && cal_ok(g_caly, CAL_SY);
 }
@@ -145,7 +147,7 @@ static void save_settings(void) {
     if (h == INVALID_HANDLE) { LOGERR(L"Saving settings"); return; }
     __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\nvideo_in=%d\r\nvolume=%d\r\nshuffle=%d\r\nrepeat=%d\r\n", g_theme, g_clock24, g_vport, g_mvol, g_shuffle, g_repeat);
     fput(h, t);
-    __imp_wsprintfW(t, L"traffic=%d\r\n", g_ta);
+    __imp_wsprintfW(t, L"traffic=%d\r\nstrip=%d\r\n", g_ta, g_strip);
     fput(h, t);
     if (g_cal) {
         __imp_wsprintfW(t, L"calx=%d,%d,%d\r\ncaly=%d,%d,%d\r\n", g_calx[0], g_calx[1], g_calx[2], g_caly[0], g_caly[1], g_caly[2]);

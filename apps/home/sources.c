@@ -181,83 +181,115 @@ static void bt_action(int id, int arg) {
     }
 }
 
-/* ---------------- the bottom strip (owner's design, Dec 13) ----------------
-   Every page outside the Media player: Home | - volume ticks + | previous, now playing (source over artist / song), next.
+/* ---------------- the bottom strip (owner's designs, Dec 13) ----------------
+   Every page outside the Media player. Two styles (Settings > Bottom strip, settings.txt strip=):
+   0 Player:  Home | - volume ticks + | previous, now playing (source over artist / song), next.
+   1 Compact: Home  -  +  VOL 23%  BT  ARTIST  SONG ... previous next, all on one line.
    Tapping "now playing" opens that source's player tab. What plays: Home's own SD player if it is playing, else the
    car's source (0x31CDD68 +0: 1 radio, 2 disc, 5 BT, 8 AUX). */
-static int now_playing(WCHAR *lab, WCHAR *line, int *prev, int *parg, int *tab) {   /* 1 = prev / next work */
-    *prev = 0; *parg = 0; *tab = 0;
+static int now_playing(WCHAR *lab, WCHAR *sh, WCHAR *a, WCHAR *b, int *prev, int *parg, int *tab) {   /* 1 = prev / next work */
+    *prev = 0; *parg = 0; *tab = 0; a[0] = b[0] = 0;
     if (g_mplaying && g_cur >= 0) {
         WCHAR n[64];
-        wcpy(lab, L"SD CARD", 24); song_name(n, g_cur, 64); m_upper(line, n, 96);
+        wcpy(lab, L"SD CARD", 24); wcpy(sh, L"SD", 8); song_name(n, g_cur, 64); m_upper(a, n, 64);
         *prev = A_MPREV; *tab = 2; return 1;
     }
     if (g_carknown && g_csrc == 5) {
-        WCHAR a[60], t[60];
-        wcpy(lab, L"BLUETOOTH", 24); *tab = 1;
-        if (!bt_connected()) { wcpy(line, L"NO PHONE", 96); return 0; }
-        m_upper(a, ID3_STR(0x110), 60); m_upper(t, ID3_STR(0x10), 60);
-        if (a[0] && t[0]) __imp_wsprintfW(line, L"%s    %s", a, t);
-        else wcpy(line, t[0] ? t : a[0] ? a : L"PHONE MUSIC", 96);
+        wcpy(lab, L"BLUETOOTH", 24); wcpy(sh, L"BT", 8); *tab = 1;
+        if (!bt_connected()) { wcpy(a, L"NO PHONE", 64); return 0; }
+        m_upper(a, ID3_STR(0x110), 64); m_upper(b, ID3_STR(0x10), 64);
+        if (!a[0]) { wcpy(a, b, 64); b[0] = 0; }
+        if (!a[0]) wcpy(a, L"PHONE MUSIC", 64);
         *prev = A_BPREV; return 1;
     }
     if (g_carknown && g_csrc == 1) {
         const DWORD *rec = g_radok ? radio_rec() : NULL;
-        WCHAR n[48], f[16];
+        WCHAR n[48];
         *tab = 3;
-        if (rec && radio_am(rec[0])) { wcpy(lab, L"RADIO AM", 24); __imp_wsprintfW(line, L"%u KHZ", rec[0]); return 0; }
-        wcpy(lab, L"RADIO", 24);
-        if (!rec || !radio_fm(rec[0])) { wcpy(line, L"FM", 96); }
-        else {                                         /* "FUN RÁDIO    94.3", or "FM 95.1" for a station not in the list */
-            st_name(n, rec[0]); m_upper(line, n, 60);
-            if (!(n[0] == 'F' && n[1] == 'M' && n[2] == ' ')) { int k = 0; radio_ftext(f, rec[0], 0); while (line[k]) k++; __imp_wsprintfW(line + k, L"    %s", f); }
+        if (rec && radio_am(rec[0])) { wcpy(lab, L"RADIO AM", 24); wcpy(sh, L"AM", 8); __imp_wsprintfW(a, L"%u KHZ", rec[0]); return 0; }
+        wcpy(lab, L"RADIO", 24); wcpy(sh, L"FM", 8);
+        if (!rec || !radio_fm(rec[0])) wcpy(a, L"FM", 64);
+        else {                                         /* "FUN RÁDIO" + "94.3", or "FM 95.1" for a station not in the list */
+            st_name(n, rec[0]); m_upper(a, n, 64);
+            if (!(n[0] == 'F' && n[1] == 'M' && n[2] == ' ')) radio_ftext(b, rec[0], 0);
         }
         *prev = A_RST; *parg = 1; return 1;
     }
-    if (g_carknown && g_csrc == 2) { wcpy(lab, L"CD", 24); wcpy(line, L"CAR CD PLAYER", 96); *prev = A_CDKEY; *parg = 1; *tab = 4; return 1; }
-    if (g_carknown && g_csrc == 8) { wcpy(lab, L"AUX", 24); wcpy(line, L"AUX INPUT", 96); *tab = 6; return 0; }
-    wcpy(lab, L"MEDIA", 24); wcpy(line, L"NOTHING PLAYING", 96);
+    if (g_carknown && g_csrc == 2) { wcpy(lab, L"CD", 24); wcpy(sh, L"CD", 8); wcpy(a, L"CAR CD PLAYER", 64); *prev = A_CDKEY; *parg = 1; *tab = 4; return 1; }
+    if (g_carknown && g_csrc == 8) { wcpy(lab, L"AUX", 24); wcpy(sh, L"AUX", 8); wcpy(a, L"AUX INPUT", 64); *tab = 6; return 0; }
+    wcpy(lab, L"MEDIA", 24); wcpy(sh, L"", 8); wcpy(a, L"NOTHING PLAYING", 64);
     return 0;
 }
-static WCHAR g_strip_last[128];                        /* what the strip shows: the timer redraws when it changes */
-static void strip_sig(WCHAR *o) { WCHAR lab[24]; int p, a, t; now_playing(lab, o, &p, &a, &t); }
+static WCHAR g_strip_last[136];                        /* what the strip shows: the timer redraws when it changes */
+static void strip_sig(WCHAR *o) {
+    WCHAR lab[24], sh[8], a[64], b[64];
+    int p, g, t;
+    now_playing(lab, sh, a, b, &p, &g, &t);
+    __imp_wsprintfW(o, L"%s|%s|%d", a, b, g_strip ? (g_vlev >= 0 ? g_vlev : -1) : 0);
+}
+static void strip_prevnext(HANDLE dc, int pv, int pa, int x1, int x2, int top, int cy) {   /* small bar + triangle icons */
+    int k, nid = pv == A_MPREV ? A_MNEXT : pv == A_BPREV ? A_BNEXT : pv, pts[6];
+    for (k = 0; k < 2; k++) {
+        int cx = k ? x2 : x1, sgn = k ? -1 : 1, id = k ? nid : pv, arg = k ? pa : -pa;
+        int pr = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
+        add_btn(cx - 28, top, cx + 28, g_sh, id, arg);
+        m_seg(dc, cx - sgn * 7, cy - 9, cx - sgn * 7, cy + 9, pr);
+        pts[0] = cx + sgn * 8; pts[1] = cy - 9; pts[2] = cx - sgn * 3; pts[3] = cy; pts[4] = cx + sgn * 8; pts[5] = cy + 9;
+        m_strokes(dc, pts, 3, 1, pr);
+    }
+}
+static void strip_house(HANDLE dc, int cx, int cy, int col) {
+    int pts[10];
+    pts[0] = cx - 11; pts[1] = cy - 1; pts[2] = cx; pts[3] = cy - 11; pts[4] = cx + 11; pts[5] = cy - 1; pts[6] = cx + 11; pts[7] = cy + 11;
+    pts[8] = cx - 11; pts[9] = cy + 11;
+    m_strokes(dc, pts, 5, 1, col);
+    pts[0] = cx - 4; pts[1] = cy + 11; pts[2] = cx - 4; pts[3] = cy + 4; pts[4] = cx + 4; pts[5] = cy + 4; pts[6] = cx + 4; pts[7] = cy + 11;
+    m_strokes(dc, pts, 4, 0, col);
+}
 static void vol_strip(HANDLE dc) {
-    int top = cbot(), cy = top + VOL_H / 2, i, shown = g_vwant >= 0 ? g_vwant : g_vlev, pv, pa, tab, nav, pts[16];
+    int top = cbot(), cy = top + VOL_H / 2, i, shown = g_vwant >= 0 ? g_vwant : g_vlev, pv, pa, tab, nav;
     int ch = g_press >= 0 && g_btn[g_press].id == A_HOME && g_btn[g_press].r.top >= top;
     int cm = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg < 0, cp = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg > 0;
-    int cn = g_press >= 0 && g_btn[g_press].r.left == 486 && g_btn[g_press].r.top >= top;
-    WCHAR lab[24], line[128];
+    int np = g_press >= 0 && (g_btn[g_press].id == A_SRC || g_btn[g_press].id == A_MEDIA) && g_btn[g_press].r.top >= top;
+    WCHAR lab[24], sh[8], a[64], b[64], line[136];
     fill(dc, 0, top, g_sw, g_sh, b_bg);
-    add_btn(0, top, 84, g_sh, A_HOME, 0);               /* Home: the Menu */
-    pts[0] = 38; pts[1] = cy - 1; pts[2] = 49; pts[3] = cy - 11; pts[4] = 60; pts[5] = cy - 1; pts[6] = 60; pts[7] = cy + 11;   /* small house */
-    pts[8] = 38; pts[9] = cy + 11;
-    m_strokes(dc, pts, 5, 1, ch ? 3 : 1);
-    pts[0] = 45; pts[1] = cy + 11; pts[2] = 45; pts[3] = cy + 4; pts[4] = 53; pts[5] = cy + 4; pts[6] = 53; pts[7] = cy + 11;
-    m_strokes(dc, pts, 4, 0, ch ? 3 : 1);
-    add_btn(84, top, 138, g_sh, A_CVOL, -1);            /* volume: - ticks + */
+    nav = now_playing(lab, sh, a, b, &pv, &pa, &tab);
+    strip_sig(g_strip_last);
+    if (g_strip) {                                     /* compact: one line, positions from the owner's mock-up */
+        int x = 350, w;
+        add_btn(0, top, 74, g_sh, A_HOME, 0);
+        strip_house(dc, 46, cy, ch ? 3 : 0);
+        add_btn(74, top, 129, g_sh, A_CVOL, -1);
+        m_seg(dc, 93, cy, 109, cy, cm);
+        add_btn(129, top, 185, g_sh, A_CVOL, 1);
+        m_seg(dc, 149, cy, 165, cy, cp); m_seg(dc, 157, cy - 8, 157, cy + 8, cp);
+        text(dc, L"VOL", 190, cy - 16, 240, cy + 16, f_mtab, T->dim, DT_C);
+        if (shown >= 0 && g_vmax) __imp_wsprintfW(line, L"%d%%", shown * 100 / g_vmax); else wcpy(line, L"--", 8);
+        text(dc, line, 240, cy - 16, 292, cy + 16, f_mtab, g_vmute ? T->dim : T->text, DT_C);
+        add_btn(296, top, 662, g_sh, tab ? A_SRC : A_MEDIA, tab);   /* now playing: its player tab */
+        text(dc, sh, 296, cy - 16, 340, cy + 16, f_mtab, T->dim, DT_C);
+        w = m_width(dc, a, f_mtab);
+        if (w > (b[0] ? 160 : 310)) w = b[0] ? 160 : 310;
+        text(dc, a, x, cy - 16, x + w + 4, cy + 16, f_mtab, np ? T->accent : T->text, DT_ONE);
+        if (b[0]) text(dc, b, x + w + 22, cy - 16, 662, cy + 16, f_mtab, np ? T->accent : T->text, DT_ONE);
+        if (nav) strip_prevnext(dc, pv, pa, 694, 750, top, cy);
+        return;
+    }
+    add_btn(0, top, 84, g_sh, A_HOME, 0);               /* player: Home | - ticks + | prev, now playing, next */
+    strip_house(dc, 49, cy, ch ? 3 : 1);
+    add_btn(84, top, 138, g_sh, A_CVOL, -1);
     m_seg(dc, 102, cy, 118, cy, cm);
     rrect(dc, vs_l(), cy - 6, vs_r(), cy + 7, b_track, 12);
     for (i = 0; i < 32; i++) {
-        int x = vs_l() + 6 + (vs_r() - vs_l() - 12) * i / 31, lit = g_vlev >= 0 && g_vmax && shown > 0 && i * g_vmax <= shown * 31;
-        fill(dc, x, cy - 4, x + 2, cy + 5, lit ? (g_vmute ? b_icon : b_accent) : b_line);
+        int xx = vs_l() + 6 + (vs_r() - vs_l() - 12) * i / 31, lit = g_vlev >= 0 && g_vmax && shown > 0 && i * g_vmax <= shown * 31;
+        fill(dc, xx, cy - 4, xx + 2, cy + 5, lit ? (g_vmute ? b_icon : b_accent) : b_line);
     }
     add_btn(368, top, 424, g_sh, A_CVOL, 1);
     m_seg(dc, 388, cy, 404, cy, cp); m_seg(dc, 396, cy - 8, 396, cy + 8, cp);
-    nav = now_playing(lab, line, &pv, &pa, &tab);
-    wcpy(g_strip_last, line, 128);
-    if (g_vdrag || g_vwant >= 0) { wcpy(lab, L"VOLUME", 24); __imp_wsprintfW(line, L"%d", g_vwant >= 0 ? g_vwant : g_vlev); }
-    add_btn(486, top, 720, g_sh, tab ? A_SRC : A_MEDIA, tab);   /* now playing: its player tab */
+    if (b[0]) __imp_wsprintfW(line, L"%s    %s", a, b); else wcpy(line, a, 136);
+    if (g_vdrag || g_vwant >= 0) { wcpy(lab, L"VOLUME", 24); __imp_wsprintfW(line, L"%d", shown); }
+    add_btn(486, top, 720, g_sh, tab ? A_SRC : A_MEDIA, tab);
     text(dc, lab, 486, cy - 28, 720, cy - 6, f_mtime, T->dim, DT_C);
-    text(dc, line, 486, cy - 8, 720, cy + 22, f_mtab, cn ? T->accent : T->text, DT_C);
-    if (nav) {                                         /* small previous / next: bar + triangle (the player's, at 2/3 size) */
-        int k, nid = pv == A_MPREV ? A_MNEXT : pv == A_BPREV ? A_BNEXT : pv;
-        for (k = 0; k < 2; k++) {
-            int cx = k ? 750 : 456, sgn = k ? -1 : 1, id = k ? nid : pv, arg = k ? pa : -pa;
-            int pr = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
-            add_btn(cx - 28, top, cx + 28, g_sh, id, arg);
-            m_seg(dc, cx - sgn * 7, cy - 9, cx - sgn * 7, cy + 9, pr);
-            pts[0] = cx + sgn * 8; pts[1] = cy - 9; pts[2] = cx - sgn * 3; pts[3] = cy; pts[4] = cx + sgn * 8; pts[5] = cy + 9;
-            m_strokes(dc, pts, 3, 1, pr);
-        }
-    }
+    text(dc, line, 486, cy - 8, 720, cy + 22, f_mtab, np ? T->accent : T->text, DT_C);
+    if (nav) strip_prevnext(dc, pv, pa, 456, 750, top, cy);
 }
