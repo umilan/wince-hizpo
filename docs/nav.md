@@ -26,7 +26,7 @@ built from OpenStreetMap and guides turn by turn to **one fixed destination**. I
   app follows the next-pointers: the blue route on the map, the distance and time left, and the next manoeuvre (turn
   left/right, bear, sharp, keep left/right at exits, roundabout with exit number, destination).
 - **Off the route** is just a different start node: the guidance changes at the next GPS fix (no "recalculating").
-- **Screen** (owner's layout, Dec 13): no top line. A 232 px panel on the left: speed (or the GPS state) on top, the
+- **Screen** (owner's layout, Dec 13): no top line. A 232 px panel on the left: the clock, then the speed (or the GPS state) on top, the
   manoeuvre arrow, the distance to it, what to do and the road after it, then the km / minutes left and the arrival
   time; zoom **−** / **+** (8, 4, 2, 1, 0.5 m per pixel) and a wide **Home** at the bottom. The map fills the rest,
   full height: course-up, car at the bottom third, the route blue, the destination a red dot, "© OpenStreetMap" in

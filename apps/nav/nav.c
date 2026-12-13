@@ -605,31 +605,37 @@ static void paint(HANDLE dc) {
                 MAP_X + 40, 18, MAP_X + MW - 40, 70, HA_F_LABEL, HA.text, HA_DT_C);
     }
     ha_text(dc, L"© OpenStreetMap", MAP_X, g_h - 26, g_w - 8, g_h - 4, HA_F_SMALL, HA.mute, 0x8826);
-    /* the panel: speed (or the GPS state) on top, no taps there */
+    /* the panel: clock and speed (or the GPS state) on top, no taps there */
     if (!g_port) wcpy(t, L"NO GPS PORT", 96);
     else if (!g_rx_at || now - g_rx_at > 3000) __imp_wsprintfW(t, L"COM%d: NO DATA", g_port);
     else if (!g_fix.ok) __imp_wsprintfW(t, L"NO GPS FIX (%d)", g_fix.sats);
     else __imp_wsprintfW(t, L"%d KM/H", g_fix.kmh10 / 10);
-    ha_text(dc, t, 0, 8, PANEL_W, 52, HA_F_HDR, HA.light, HA_DT_C);
+    ha_text(dc, t, 0, 36, PANEL_W, 66, HA_F_HDR, HA.light, HA_DT_C);
+    {                                                   /* the clock above it */
+        SYSTEMTIME st;
+        __imp_GetLocalTime(&st);
+        __imp_wsprintfW(u, L"%d:%02d", st.hour, st.minute);
+        ha_text(dc, u, 0, 2, PANEL_W, 38, HA_F_CLK, HA.text, HA_DT_C);
+    }
     if (S.have) {
         if (S.arrived) {
-            man_icon(dc, cx, 112, M_ARRIVE, 0);
-            ha_text(dc, L"ARRIVED", 0, 176, PANEL_W, 222, HA_F_BIG2, HA.text, HA_DT_C);
-            ha_text(dc, L"Trnavská 47", 6, 227, PANEL_W - 6, 253, HA_F_LABEL, HA.light, HA_DT_C);
+            man_icon(dc, cx, 118, M_ARRIVE, 0);
+            ha_text(dc, L"ARRIVED", 0, 182, PANEL_W, 228, HA_F_BIG2, HA.text, HA_DT_C);
+            ha_text(dc, L"Trnavská 47", 6, 233, PANEL_W - 6, 259, HA_F_LABEL, HA.light, HA_DT_C);
         } else {
-            man_icon(dc, cx, 112, S.man, S.man_exit);
+            man_icon(dc, cx, 118, S.man, S.man_exit);
             fmt_dist(t, S.man_d);
-            ha_text(dc, t, 0, 176, PANEL_W, 222, HA_F_BIG2, HA.text, HA_DT_C);
+            ha_text(dc, t, 0, 182, PANEL_W, 228, HA_F_BIG2, HA.text, HA_DT_C);
             if (S.man == M_ROUND) __imp_wsprintfW(u, L"Exit %d", S.man_exit);
             else wcpy(u, man_text(S.man), 96);
-            ha_text(dc, u, 6, 227, PANEL_W - 6, 253, HA_F_LABEL, HA.light, HA_DT_C);
+            ha_text(dc, u, 6, 233, PANEL_W - 6, 259, HA_F_LABEL, HA.light, HA_DT_C);
             seg_name(S.man == M_ARRIVE ? -1 : S.man_seg, t, 96);
             if (S.man == M_ARRIVE) wcpy(t, L"Trnavská 47", 96);
-            ha_text(dc, t, 6, 254, PANEL_W - 6, 280, HA_F_LABEL, HA.text, HA_DT_C);
+            ha_text(dc, t, 6, 260, PANEL_W - 6, 286, HA_F_LABEL, HA.text, HA_DT_C);
         }
         if (S.off > 60) {
             __imp_wsprintfW(u, L"%d m from the road", S.off);
-            ha_text(dc, u, 0, 280, PANEL_W, 302, HA_F_SMALL, HA.dim, HA_DT_C);
+            ha_text(dc, u, 0, 286, PANEL_W, 306, HA_F_SMALL, HA.dim, HA_DT_C);
         }
         {                                               /* to go: distance, minutes, arrival time */
             SYSTEMTIME st;
@@ -638,12 +644,12 @@ static void paint(HANDLE dc) {
             at = st.hour * 60 + st.minute + mins;
             fmt_dist(t, (int)S.rem);
             __imp_wsprintfW(u, L"%s  %d min", t, mins);
-            ha_text(dc, u, 0, 304, PANEL_W, 332, HA_F_LABEL, HA.light, HA_DT_C);
+            ha_text(dc, u, 0, 308, PANEL_W, 336, HA_F_LABEL, HA.light, HA_DT_C);
             __imp_wsprintfW(u, L"arrive %d:%02d", (at / 60) % 24, at % 60);
-            ha_text(dc, u, 0, 333, PANEL_W, 357, HA_F_SMALL, HA.dim, HA_DT_C);
+            ha_text(dc, u, 0, 337, PANEL_W, 361, HA_F_SMALL, HA.dim, HA_DT_C);
         }
     } else {
-        man_icon(dc, cx, 112, M_NONE, 0);
+        man_icon(dc, cx, 118, M_NONE, 0);
         ha_text(dc, L"TRNAVSKÁ 47", 0, 190, PANEL_W, 222, HA_F_LABEL, HA.text, HA_DT_C);
         ha_text(dc, L"Pezinok", 0, 222, PANEL_W, 248, HA_F_SMALL, HA.dim, HA_DT_C);
     }
