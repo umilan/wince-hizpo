@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.40**: Tools has a **Test guide** (what to try after a build, one screen a step, Open / Works /
+  Problem, results and automatic checks in `Home\tests.txt`) and a **Log** page; Tools is 5 x 2 tiles. CE Probe's
+  Guide keeps only the car-app copy step and points to Home's Test guide.
 - Dec 13: **Home v0.39**: every icon in Home, Navigation and the template comes from one set, Material Symbols
   Rounded (outlined, weight 400): tiles, player controls, the bottom strip, the turn arrows, the app icons. Rendered at
   build time (`make icons`), drawn anti-aliased in the theme's colours. Preview-checked; needs a look on the unit.

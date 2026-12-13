@@ -149,7 +149,7 @@ static void scan_apps(void) {
 }
 
 /* ---------------- pages, buttons ---------------- */
-enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE, PG_TOUCH, PG_RADIO, PG_CD, PG_AUX, PG_TOOLS, PG_CAL };   /* PG_BT: the Media page (start page) */
+enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE, PG_TOUCH, PG_RADIO, PG_CD, PG_AUX, PG_TOOLS, PG_CAL, PG_GUIDE, PG_LOG };   /* PG_BT: the Media page (start page) */
 enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
        A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP, A_VSIZE, A_VBOX,
@@ -158,7 +158,8 @@ enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR,
        A_RSEEK, A_RTUNE, A_RPRE, A_RBAND, A_RSCAN, A_CDKEY, A_CARSCR, A_MLIST, A_SHEET,
        A_RST, A_RROW, A_RLIST, A_RSHEET, A_WIN, A_WSHEET, A_RAPP, A_APPVIEW,
-       A_TOOLS, A_CAL, A_CALSAVE, A_CALOFF, A_WDESK, A_WFILES, A_STRIP, A_TINT, A_ACCENT, A_TTEXT };
+       A_TOOLS, A_CAL, A_CALSAVE, A_CALOFF, A_WDESK, A_WFILES, A_STRIP, A_TINT, A_ACCENT, A_TTEXT,
+       A_GUIDE, A_GBACK, A_GNEXT, A_GOK, A_GBAD, A_GOPEN, A_LOG, A_LOGUP, A_LOGDN, A_LOGTOP };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
@@ -297,6 +298,8 @@ static int ico_of(int id) {
     case A_CAL: return ICO_CAL;
     case A_TOOLS: return ICO_TOOLS;
     case A_CAR: return ICO_CAR;
+    case A_GUIDE: return ICO_GUIDE;
+    case A_LOG: return ICO_LOG;
     }
     return -1;
 }

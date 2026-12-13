@@ -79,7 +79,9 @@ without flashing firmware. Read `docs/device.md` before changing anything device
   (themes, settings.txt), `draw.c` (SD programs, buttons, drawing), `music.c`, `pages.c` (Home/Apps/Clocks/Settings),
   `touch.c` (touch test, show/hide), `video.c`, `car.c` (volume, keys, key queue, radio data), `bt.c`, `media.c`
   (icons, tabs, sheet, BT source), `radio.c`, `sources.c` (CD, AUX, SD, AV), `guard.c` (start guard, log size),
-  `actions.c` (actions, window procedure). New pages go in a new part, included before `guard.c`.
+  `guide.c` (Tools > Test guide and Log), `actions.c` (actions, window procedure). New pages go in a new part, included before
+  `guard.c`. **Test guide**: when a build changes something to try in the car, update `GSTEPS` in guide.c (one step per
+  change, with an Open action and an automatic check); results come back in `Home\tests.txt`.
 - Start guard: `Home\starts.txt` counts starts that died within 15 s; after two, `Home\GOCE_prev.exe` (the previous
   build, copied there before GOCE.exe is replaced) starts instead. Deploys: copy the old GOCE.exe there first.
 - Separate apps (`docs/apps.md`): `\SDMMC\Apps\<folder>\` with the exe, `app.txt`, `icon.bmp`; Home's Apps tile starts them.

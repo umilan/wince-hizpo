@@ -179,6 +179,8 @@ static void paint_av(HANDLE dc);
 static void paint_radio(HANDLE dc);
 static void paint_cd(HANDLE dc);
 static void paint_aux(HANDLE dc);
+static void paint_guide(HANDLE dc);
+static void paint_log(HANDLE dc);
 static void paint(HANDLE dc) {
     g_nbtn = 0;
     __imp_SelectObject(dc, __imp_GetStockObject(8));    /* NULL_PEN: shapes without outlines */
@@ -194,6 +196,8 @@ static void paint(HANDLE dc) {
     case PG_TOUCH: paint_touch(dc); break;
     case PG_CAL: paint_cal(dc); break;
     case PG_TOOLS: paint_tools(dc); break;
+    case PG_GUIDE: paint_guide(dc); break;
+    case PG_LOG: paint_log(dc); break;
     case PG_MUSIC: paint_sd(dc); break;
     case PG_BT: case PG_PHONE: paint_bt(dc); break;
     default: paint_home(dc); break;

@@ -171,15 +171,14 @@ static void build_re(void) {
     if (g_re_view == 2) { HEAD(L"Running processes"); gen_procs(0, K_PROC); }
 }
 /* ---------------- Guide: what to do next, step by step ---------------- */
-/* next run (Dec 8 2026 results): after the switch the music buttons work, but the restarted car app missed the
-   "phone connected" message (pill red, title only "BT", pill taps say "Not connected"). Test: does a reconnect fix it? */
-enum { G_CHECK, G_PLAN, G_MOD, G_SEND, G_COUNT };
+/* Test runs are in Home now (Tools > Test guide, apps/home/guide.c: one list for every build, results in
+   Home\tests.txt). This Guide keeps what only CE Probe can do: the modified car app (BT page) copy and switch. */
+enum { G_CHECK, G_MOD, G_SEND, G_COUNT };
 static int g_gstep;
 static void build_guide(void) {
     WCHAR t[160];
     int i, sdfree = -1, done = 0;
-    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Read the test list (photo it)",
-        L"Start the new BT page", L"Finish: bring the results back" };
+    static const WCHAR *const title[G_COUNT] = { L"Before you start", L"Modified car app (BT page)", L"Finish: bring the results back" };
     __imp_wsprintfW(t, L"Step %d of %d:  %s", g_gstep + 1, G_COUNT, title[g_gstep]);
     add_line(K_HEAD, t, NULL, 0);
     switch (g_gstep) {
@@ -187,26 +186,17 @@ static void build_guide(void) {
         for (i = 0; i < g_nvol; i++) if (g_outroot[0] && wieq(g_vol[i].name, g_outroot)) sdfree = (int)g_vol[i].freeMB;
         add_line(g_logf != INVALID_HANDLE ? K_OK : K_ERR, g_logf != INVALID_HANDLE ? L"SD card is writable: results go to \\SDMMC\\CEProbe" : L"SD card is NOT writable: check the card", NULL, 0);
         if (sdfree >= 0) { __imp_wsprintfW(t, L"Free space on the SD card: %d MB (need about 50 MB)", sdfree); add_line(sdfree >= 50 ? K_OK : K_WARN, t, NULL, 0); }
-        add_line(K_TEXT, L"1. Phone connected to the car, music playing (BT).", NULL, 0);
-        add_line(K_TEXT, L"2. Phone camera ready: a video of the tests is best.", NULL, 0);
-        add_line(K_TEXT, L"3. Press the car's CALL key (BAND/CALL): does BT open?", NULL, 0);
-        add_line(K_TEXT, L"4. Back here: NAVI (Home stays?), CE Probe tile, Next.", NULL, 0);
+        add_line(K_TEXT, L"Testing a new build: Home > Tools > Test guide (the list", NULL, 0);
+        add_line(K_TEXT, L"of what to try, with Works / Problem for each).", NULL, 0);
+        add_line(K_TEXT, L"Here: the modified car app with the new BT page (Next).", NULL, 0);
         done = g_logf != INVALID_HANDLE;
         break;
-    case G_PLAN:
-        add_line(K_TEXT, L"After the switch, in the car's BT (film this):", NULL, 0);
-        add_line(K_TEXT, L"A. Pill green at once? Name | PIN under BLUETOOTH?", NULL, 0);
-        add_line(K_TEXT, L"B. Music playing: middle button shows PAUSE (II)?", NULL, 0);
-        add_line(K_TEXT, L"C. Tap it: music stops, button turns to PLAY? Again.", NULL, 0);
-        add_line(K_TEXT, L"D. Pill LEFT half (disconnect), then RIGHT (connect).", NULL, 0);
-        add_line(K_TEXT, L"E. NAVI: Home stays (count 10 s)? MENU, BT again.", NULL, 0);
-        return;
     case G_MOD:
         if (!g_mod_ready && mod_files_ok()) g_mod_ready = 1;
         add_line(K_TEXT, L"1. Make copy if asked (1-2 minutes).", NULL, 0);
         add_line(K_TEXT, L"2. Switch, then Tap again: the car screen restarts and", NULL, 0);
         add_line(K_TEXT, L"   CE Probe hides by itself. Wait 10 s.", NULL, 0);
-        add_line(K_TEXT, L"3. MENU, BT. Do the test list A-E (previous step).", NULL, 0);
+        add_line(K_TEXT, L"3. MENU, BT: pill green? play / pause, prev / next work?", NULL, 0);
         add_line(K_TEXT, L"4. NAVI, CE Probe tile, Next. Way back: ignition off/on.", NULL, 0);
         add_line(g_mod_running ? K_OK : g_mod_ready ? K_TEXT : K_DIM, g_mod_running ? L"The modified copy is running"
                  : g_mod_ready ? L"Copy ready: Switch, then Tap again" : L"No copy yet: Make copy", NULL, 0);

@@ -144,22 +144,27 @@ static void paint_home(HANDLE dc) {
     banner(dc, fy - 54);
 }
 /* Tools page (Menu > Tools): the unit's helpers, 4 x 2 tiles. */
-static void paint_tools(HANDLE dc) {
-    static const int ids[8] = { A_BT, A_CLOCKS, A_CAL, A_TOUCH, A_CEPROBE, A_CAR, A_WDESK, A_WFILES };
-    int g = 12, top = 60, bot = cbot() - 10, h = (bot - top - g) / 2, w = (g_sw - 5 * g) / 4, k;   /* Home: the strip's */
-    WCHAR s3[40], t[20];
+static int guide_tried(void);                          /* guide.c: steps marked Works / Problem, steps to try */
+static int guide_steps(void);
+static void paint_tools(HANDLE dc) {                    /* 5 x 2 tiles (owner: Test guide and Log added Dec 13) */
+    static const int ids[10] = { A_GUIDE, A_BT, A_CLOCKS, A_CAL, A_TOUCH, A_LOG, A_CEPROBE, A_CAR, A_WDESK, A_WFILES };
+    static const WCHAR *const LB[10] = { L"Test guide", L"Phone", L"Clock", L"Calibrate", L"Touch test", L"Log", L"CE Probe", L"Car UI", L"Desktop", L"Explorer" };
+    int g = 12, top = 60, bot = cbot() - 10, h = (bot - top - g) / 2, w = (g_sw - 6 * g) / 5, k;   /* Home: the strip's */
+    WCHAR s3[40], t[20], gs[40];
+    int tried = 0;
     if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
     else if (g_tm_run) { fmt_ms(t, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", t); }
     else if (g_sw_run || g_sw_acc) { fmt_ms(t, sw_ms(), 0); __imp_wsprintfW(s3, L"stopwatch %s", t); }
-    else wcpy(s3, L"timer, stopwatch", 40);
+    else wcpy(s3, L"timers", 40);
+    tried = guide_tried();
+    if (tried) __imp_wsprintfW(gs, L"%d / %d tried", tried, guide_steps()); else __imp_wsprintfW(gs, L"what to try");
     header(dc, L"Tools");
-    for (k = 0; k < 8; k++) {
-        int l = g + (k % 4) * (w + g), tp = top + (k / 4) * (h + g), r = k % 4 == 3 ? g_sw - g : l + w;
-        static const WCHAR *const LB[8] = { L"Phone", L"Clock", L"Calibrate", L"Touch test", L"CE Probe", L"Car UI", L"Desktop", L"Explorer" };
-        const WCHAR *lab = LB[k];
-        const WCHAR *sub = k == 0 ? L"calls, contacts" : k == 1 ? s3 : k == 2 ? (g_cal ? L"touch: on" : L"touch: off") : k == 3 ? L"where taps land"
-                         : k == 4 ? L"explore the unit" : k == 5 ? L"radio, setup" : k == 6 ? L"Windows CE" : L"the unit's files";
-        tile(dc, l, tp, r, tp + h, ids[k], lab, sub);
+    for (k = 0; k < 10; k++) {
+        int l = g + (k % 5) * (w + g), tp = top + (k / 5) * (h + g), r = k % 5 == 4 ? g_sw - g : l + w;
+        const WCHAR *sub = k == 0 ? gs : k == 1 ? L"calls, contacts" : k == 2 ? s3 : k == 3 ? (g_cal ? L"touch: on" : L"touch: off")
+                         : k == 4 ? L"tap dots" : k == 5 ? L"Home's log" : k == 6 ? L"the unit" : k == 7 ? L"radio, setup"
+                         : k == 8 ? L"Windows CE" : L"the unit's files";
+        tile(dc, l, tp, r, tp + h, ids[k], LB[k], sub);
     }
     banner(dc, cbot() - 56);
 }

@@ -193,6 +193,11 @@ static void action(int id, int arg) {
         break;
     case A_TCLEAR: touch_clear(); break;
     case A_TOOLS: g_page = PG_TOOLS; break;
+    case A_GOPEN:                                       /* Test guide: Open runs the step's action (a page, an app) */
+        if (GSTEPS[g_gstep].open) { action(GSTEPS[g_gstep].open, GSTEPS[g_gstep].oarg); return; }
+        break;
+    case A_GUIDE: case A_GBACK: case A_GNEXT: case A_GOK: case A_GBAD: case A_LOG: case A_LOGUP: case A_LOGDN: case A_LOGTOP:
+        guide_action(id); break;
     case A_WDESK: wince_desktop(); break;               /* Tools: Desktop / Explorer (experimental, wince.c) */
     case A_WFILES: wince_files(); break;
     case A_CAL: cal_start(); break;
