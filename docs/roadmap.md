@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.33**: the Radio page is always the station-list screen (owner's design), also while the car is on another
+  source or its radio data is missing (before: a bare "Radio is off" page without the list or the list icon).
+- Dec 13: **Navigation app** (docs/nav.md): own OSM map, guidance to Trnavská 47, preview-tested.
 - Dec 12: **Home v0.32**: separate apps: `\SDMMC\Apps\<folder>\` (exe, app.txt, icon.bmp) as a tile grid on Apps (All .exe:
   every exe), WM_HOMESHOW (0x8002) brings Home back, `Home\theme.txt` for the apps; `apps/sdk/homeapp.h` + `apps/template/`.
 - Dec 12: **Home v0.31**: Menu tile **Windows** (sheet: Windows desktop, File explorer, Touch test). Experimental: brings
