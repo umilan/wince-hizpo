@@ -9,7 +9,7 @@ For a new project that builds such an app, hand it [app-project-brief.md](app-pr
 \SDMMC\Apps\<Folder>\
     <Name>.exe      the app (any name)
     app.txt         optional, UTF-8, key=value lines
-    icon.bmp        optional, 96 x 96, 24-bit BMP; ours: a Material Symbols Rounded icon, C4C4C4 on 202020 (`make icons`)
+    icon.bmp        optional, 96 x 96, 24-bit BMP; ours: a Phosphor (regular) icon, C4C4C4 on 202020 (`make icons`)
     ...             anything else the app needs (its settings, log.txt, data)
 ```
 
@@ -48,10 +48,10 @@ All of this is in `apps/sdk/homeapp.h`; `apps/template/` is a complete app using
 
 ## Icons: one set for every app
 
-All our apps (Home, Navigation, the template, new ones) use **Material Symbols Rounded** (Google, Apache-2.0),
-outlined, weight 400, and nothing else: no hand-drawn icons, no second set.
-- `tools/icons.txt` lists, per app, each icon (C name, Material name, box sizes). `make icons` (`tools/icons.js`,
-  Node + Playwright's Chromium) renders the SVGs from `third_party/material-symbols/rounded/` into the app's
+All our apps (Home, Navigation, the template, new ones) use **Phosphor, regular weight** (phosphoricons.com, MIT;
+the owner's choice, Dec 13) and nothing else: no hand-drawn icons, no second set, no other weight.
+- `tools/icons.txt` lists, per app, each icon (C name, Phosphor name, box sizes). `make icons` (`tools/icons.js`,
+  Node + Playwright's Chromium) renders the SVGs from `third_party/phosphor/regular/` into the app's
   `icons.gen.h` as 4-bit alpha masks cut to their ink, and writes the `icon.bmp` files (`bmp:` lines). The output is
   committed, so a normal `make` needs no Node.
 - `apps/sdk/icons.h` draws them: `ico(dc, ICO_NAME, box, cx, cy, fg, bg)`, mixed from `bg` to `fg` into a 24-bit DIB

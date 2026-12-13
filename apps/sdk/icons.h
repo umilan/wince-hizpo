@@ -1,14 +1,14 @@
 /*
- * icons.h - draws our one icon set (Material Symbols Rounded, outlined, weight 400; Google, Apache-2.0) in every app.
+ * icons.h - draws our one icon set (Phosphor, regular weight; phosphoricons.com, MIT) in every app.
  *
  * Include after "base.h", then the app's generated "icons.gen.h" (tools/icons.js renders tools/icons.txt into it):
  *     #include "../sdk/icons.h"
  *     #include "icons.gen.h"
  *     ico(dc, ICO_HOME, 24, cx, cy, fg, bg);     box size in px (one listed in icons.txt), centre, COLORREFs
  * The icon is a 4-bit alpha mask, mixed from bg to fg and copied as one block: draw it on a plain background of
- * colour bg (a tile, the page). Sizes on the 24-unit grid (24, 48, 72, 96, 120) are the sharpest; the glyph takes
- * about 5/6 of the box. New icon: pick it at https://fonts.google.com/icons (Rounded, fill off, weight 400), put
- * its SVG in third_party/material-symbols/rounded/, add a line to tools/icons.txt, run `make icons`.
+ * colour bg (a tile, the page). The glyph takes about 13/16 of the box. New icon: pick it at https://phosphoricons.com
+ * (weight Regular), put its SVG (from the npm package @phosphor-icons/core, assets/regular/) in
+ * third_party/phosphor/regular/, add a line to tools/icons.txt, run `make icons`.
  */
 #ifndef ICONS_H
 #define ICONS_H

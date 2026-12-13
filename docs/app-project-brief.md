@@ -19,7 +19,7 @@ and the rules every app must follow. The source of truth is the public repo **gi
 \SDMMC\Apps\<Folder>\
     <Name>.exe   the app
     app.txt      optional, UTF-8:  name=Trip computer / desc=fuel, distance / exe=Trip.exe / icon=icon.bmp
-    icon.bmp     optional, 96 x 96, 24-bit BMP: a Material Symbols Rounded icon, light grey C4C4C4 on 202020 (`make icons` makes it)
+    icon.bmp     optional, 96 x 96, 24-bit BMP: a Phosphor (regular) icon, light grey C4C4C4 on 202020 (`make icons` makes it)
 ```
 
 1. Home starts the exe with no command line and hides.
@@ -64,8 +64,8 @@ and the rules every app must follow. The source of truth is the public repo **gi
   - `apps/ceprobe/imports.h`
   - `apps/sdk/homeapp.h`, `apps/sdk/icons.h`
   - `apps/template/`: `template.c`, `app.txt`, `icon.bmp`, `icons.gen.h`, `imports.h` (a symlink to `../ceprobe/imports.h`)
-  - for icons: `tools/icons.js`, `tools/icons.txt` (trim it to your app) and `third_party/material-symbols/` (the SVGs
-    and their Apache-2.0 LICENSE); add more SVGs from the same set when you need them
+  - for icons: `tools/icons.js`, `tools/icons.txt` (trim it to your app) and `third_party/phosphor/` (the SVGs
+    and their MIT LICENSE); add more SVGs from the same set when you need them
 - The program defines `int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show)` in section `.text.entry`.
 - **Imports:**
   - Static COREDLL imports are only those listed in `imports.h`. If one is missing on the unit, the app doesn't start at
@@ -148,14 +148,14 @@ Home's look is the owner's design. New apps copy it exactly. `homeapp.h` has the
   - Icon centred in the upper part (72-96 px), title 19 px upper case `light`, second line 17 px `dim`.
   - Pressed: `line` fill.
   - Grids use 12 px gaps: 4 or 5 columns, 2 rows.
-- **Icons: one set, Material Symbols Rounded** (Google, Apache-2.0), outlined (fill off), weight 400, no other set and
-  no hand-drawn icons, so every app looks the same. Browse it at https://fonts.google.com/icons (style Rounded).
-  - How: put the icon's SVG in `third_party/material-symbols/rounded/`, add a line to `tools/icons.txt`
-    (`app  NAME  material_name  box sizes`), run `make icons` (Node + Playwright render them into the app's
+- **Icons: one set, Phosphor, regular weight** (phosphoricons.com, MIT): no other set, no other weight (no fill,
+  duotone, bold...) and no hand-drawn icons, so every app looks the same. Browse it at https://phosphoricons.com.
+  - How: copy the icon's SVG from the npm package `@phosphor-icons/core` (`assets/regular/<name>.svg`) to
+    `third_party/phosphor/regular/`, add a line to `tools/icons.txt` (`app  NAME  phosphor-name  box sizes`), run `make icons` (Node + Playwright render them into the app's
     `icons.gen.h` as 4-bit alpha), then `ico(dc, ICO_NAME, box, cx, cy, fg, bg)` from `apps/sdk/icons.h`.
-  - Box sizes (the glyph is about 5/6 of the box): **96** tiles, **72** Apps-grid icons and big player tiles,
+  - Box sizes (the glyph is about 13/16 of the box): **96** tiles, **72** Apps-grid icons and big player tiles,
     **48** icon rows on a page (player controls, - / +), **36** the bottom strip, **24** small marks in the top line,
-    **120** one big hero icon (Navigation's next turn). Sizes on the 24 px grid (24, 48, 72, 96, 120) are the sharpest.
+    **120** one big hero icon (Navigation's next turn).
   - `bg` must be the colour under the icon (it is drawn as one block mixed from `bg` to `fg`): the page (`bg`), a tile
     (`tile`, `line` while pressed) or a button (`btn`).
   - Grey (`icon`) at rest; **pure white (`text`) while pressed or while the thing it stands for is on** (mute active,

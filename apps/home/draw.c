@@ -279,7 +279,7 @@ static void button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, in
     text(dc, u, l + 4, t, r - 4, b, m_width(dc, u, f_mtab) > r - l - 12 ? f_mtime : f_mtab, pressed ? T->text : primary ? T->accent : T->light, DT_C);
 }
 
-/* icons: Material Symbols Rounded (apps/sdk/icons.h, list in tools/icons.txt), 96 px box; ic = icon colour, bg = tile colour */
+/* icons: Phosphor, regular (apps/sdk/icons.h, list in tools/icons.txt), 96 px box; ic = icon colour, bg = tile colour */
 static int ico_of(int id) {
     switch (id) {
     case A_NAV: return ICO_NAV;

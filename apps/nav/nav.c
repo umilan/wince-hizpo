@@ -11,7 +11,7 @@
  */
 #include "../ceprobe/base.h"
 #include "../sdk/homeapp.h"
-#include "../sdk/icons.h"                              /* the icon set (Material Symbols Rounded) */
+#include "../sdk/icons.h"                              /* the icon set (Phosphor, regular) */
 #include "icons.gen.h"
 
 #define CLS L"NavAppWnd"

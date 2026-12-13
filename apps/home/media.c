@@ -6,7 +6,7 @@
 static int g_icon_hw = 62;
 static int g_icon_on;                                  /* the next m_icon sits on a grey square (T->btn), not the page */                              /* half the width an icon takes taps in (narrower in rows of small icons) */
 static DWORD m_col(int c) { return c == 1 ? T->text : c == 2 ? T->line : c == 3 ? T->accent : T->icon; }   /* m_strokes' colour codes */
-static void m_icon(HANDLE dc, int id, int arg, int cx, int cy) {   /* 36 px Material icons on the page background */
+static void m_icon(HANDLE dc, int id, int arg, int cx, int cy) {   /* 48 px icons from the set on the page background */
     int c = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg ? 1 : 0, k = -1;
     add_btn(cx - g_icon_hw, cy - 40, cx + g_icon_hw, cy + 40, id, arg);
     if (id == A_BPREV || id == A_MPREV) k = ICO_PREV;
@@ -22,7 +22,7 @@ static void m_icon(HANDLE dc, int id, int arg, int cx, int cy) {   /* 36 px Mate
     else if (id == A_MREP) { if (!c) c = g_repeat ? 1 : 2; k = g_repeat == 2 ? ICO_REPEAT1 : ICO_REPEAT; }
     else if (id == A_BPLAY || id == A_MPLAY) k = ICO_PLAYPAUSE;       /* one play-pause icon (owner, Dec 10) */
     else if (id == A_BSET) k = ICO_BTSET;
-    if (k >= 0) ico(dc, k, k == ICO_PLAYPAUSE ? 72 : 48, cx, cy, m_col(c), g_icon_on ? T->btn : T->bg);
+    if (k >= 0) ico(dc, k, 48, cx, cy, m_col(c), g_icon_on ? T->btn : T->bg);
     g_icon_on = 0;   /* the set draws play-pause small */
 }
 /* The frame every source page shares (BT, Radio, CD, AUX, SD, AV): black, a top line (nothing to tap up there), the

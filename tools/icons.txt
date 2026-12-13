@@ -1,74 +1,74 @@
-# Icons for our apps: ONE set, Material Symbols Rounded (outlined, weight 400), from Google, Apache-2.0.
-# The SVGs are kept in third_party/material-symbols/rounded/ (only the ones used here); `make icons` renders this
-# list into each app's icons.gen.h (4-bit alpha bitmaps) with tools/icons.mjs. Browse the set at
-# https://fonts.google.com/icons (style Rounded, fill off, weight 400) and add a line here for a new icon.
+# Icons for our apps: ONE set, Phosphor (regular weight; phosphoricons.com, MIT).
+# The SVGs are kept in third_party/phosphor/regular/ (only the ones used here); `make icons` renders this list into
+# each app's icons.gen.h (4-bit alpha bitmaps) with tools/icons.js. Browse the set at https://phosphoricons.com
+# (weight Regular) and add a line here for a new icon.
 #
-# app   C name (ICO_...)  Material name        box sizes in px (the 24-unit design grid; the glyph is ~5/6 of it)
+# app   C name (ICO_...)  Phosphor name        box sizes in px (the glyph is ~13/16 of the box)
 #
-# Home tiles (Menu, Tools, Clock, Apps grid): 96
-home    NAV          navigation          96 72
-home    MAP          map                 96 72
-home    MEDIA        music_note          96
-home    VIDEO        smart_display       96
-home    APPS         apps                96
-home    TOOLS        build               96
-home    SETTINGS     settings            96
-home    PHONE        mobile              96
-home    CLOCK        schedule            96
+# Home tiles (Menu, Tools, Clock): 96; the Apps grid: 72
+home    NAV          navigation-arrow    96 72
+home    MAP          map-trifold         96 72
+home    MEDIA        music-notes         96
+home    VIDEO        monitor-play        96
+home    APPS         dots-nine           96
+home    TOOLS        wrench              96
+home    SETTINGS     gear-six            96
+home    PHONE        device-mobile       96
+home    CLOCK        clock               96
 home    STOPWATCH    timer               96
-home    TIMER        hourglass_empty     96
-home    PROBE        search              96 72
-home    CAR          directions_car      96
-home    DESKTOP      desktop_windows     96
+home    TIMER        hourglass           96
+home    PROBE        magnifying-glass    96 72 48
+home    CAR          car                 96
+home    DESKTOP      desktop             96
 home    FOLDER       folder              96
-home    TOUCH        touch_app           96
-home    CAL          center_focus_strong 96
-home    GUIDE        fact_check          96
-home    LOG          receipt_long        96
-# player controls on the source pages: 48; big BT tiles: 72
-home    PREV         skip_previous       48 72
-home    NEXT         skip_next           48 72
-home    PLAYPAUSE    play_pause          72
-home    PLAY         play_arrow          72
+home    TOUCH        hand-tap            96
+home    CAL          crosshair           96
+home    GUIDE        list-checks         96
+home    LOG          scroll              96
+# player controls on the source pages: 48 (play-pause 48 too); big BT tiles: 72
+home    PREV         skip-back           48 72
+home    NEXT         skip-forward        48 72
+home    PLAYPAUSE    play-pause          48
+home    PLAY         play                72
 home    PAUSE        pause               72
-home    MUTE         volume_off          48
-home    REW          fast_rewind         48
-home    FFW          fast_forward        48
-home    LEFT         chevron_left        48 36
-home    RIGHT        chevron_right       48
-home    TV           tv                  48
+home    MUTE         speaker-x           48
+home    REW          rewind              48
+home    FFW          fast-forward        48
+home    LEFT         caret-left          48 36
+home    RIGHT        caret-right         48
+home    TV           television          48
 home    LIST         list                48
 home    SHUFFLE      shuffle             48
 home    REPEAT       repeat              48
-home    REPEAT1      repeat_one          48
-home    BTSET        settings_bluetooth  48
-home    MINUS        remove              48 36
-home    PLUS         add                 48 36
+home    REPEAT1      repeat-once         48
+home    BTSET        bluetooth           48
+home    MINUS        minus               48 36
+home    PLUS         plus                48 36
 # bottom strip: 36; the page tops: 24
-home    HOME         home                36
-home    SPREV        skip_previous       36
-home    SNEXT        skip_next           36
+home    HOME         house               36
+home    SPREV        skip-back           36
+home    SNEXT        skip-forward        36
 home    CHECK        check               24
-home    CLOSE        close               24
+home    CLOSE        x                   24
 home    INFO         info                24
-# Navigation: manoeuvres 120, zoom buttons 48
-nav     STRAIGHT     straight            120
-nav     SLIGHT_L     turn_slight_left    120
-nav     SLIGHT_R     turn_slight_right   120
-nav     LEFT         turn_left           120
-nav     RIGHT        turn_right          120
-nav     SHARP_L      turn_sharp_left     120
-nav     SHARP_R      turn_sharp_right    120
-nav     UTURN        u_turn_left         120
-nav     ROUND        roundabout_right    120
-nav     EXIT_L       fork_left           120
-nav     EXIT_R       fork_right          120
-nav     ARRIVE       sports_score        120
-nav     NONE         my_location         120
-nav     MINUS        remove              48
-nav     PLUS         add                 48
+# Navigation: manoeuvres 120 (seen from the driver: the arrow starts at the bottom), zoom buttons 48
+nav     STRAIGHT     arrow-up            120
+nav     SLIGHT_L     arrow-up-left       120
+nav     SLIGHT_R     arrow-up-right      120
+nav     LEFT         arrow-elbow-up-left 120
+nav     RIGHT        arrow-elbow-up-right 120
+nav     SHARP_L      arrow-down-left     120
+nav     SHARP_R      arrow-down-right    120
+nav     UTURN        arrow-u-left-down   120
+nav     ROUND        arrow-counter-clockwise 120
+nav     EXIT_L       arrow-bend-left-up  120
+nav     EXIT_R       arrow-bend-right-up 120
+nav     ARRIVE       flag-checkered      120
+nav     NONE         map-pin             120
+nav     MINUS        minus               48
+nav     PLUS         plus                48
 # Template: one icon to show how
-template PLUS        add                 48
-# app icons (icon.bmp, 96 x 96, Home's grey on Home's tile colour) for the Apps grid
-bmp:nav       navigation   96
-bmp:template  widgets      96
+template PLUS        plus                48
+# app icons (icon.bmp, 96 x 96, Home's light grey on Home's tile colour) for the Apps grid
+bmp:nav       navigation-arrow   96
+bmp:template  squares-four       96

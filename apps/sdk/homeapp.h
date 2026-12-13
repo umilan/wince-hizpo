@@ -11,7 +11,7 @@
  *   ha_touch(lp, &x, &y) mouse messages: the tap position, corrected with Home's touch calibration (Tools > Calibrate,
  *                        calx= / caly= in \SDMMC\Home\settings.txt; loaded by ha_theme_load)
  * Icons: apps/sdk/icons.h (include it and the app's icons.gen.h after this file): ico(dc, ICO_x, box, cx, cy, fg, bg),
- * the one icon set every app uses (Material Symbols Rounded; tools/icons.txt, make icons). ha_stroke is for lines
+ * the one icon set every app uses (Phosphor, regular weight; tools/icons.txt, make icons). ha_stroke is for lines
  * that are not icons (check boxes).
  * Rules that keep the car usable: nothing interactive above y = 72, the Home button is the leftmost one on the bottom
  * row, the window hides whenever it is not in front (a hidden-but-topmost window under the car's OSD layer would take

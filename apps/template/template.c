@@ -7,7 +7,7 @@
  */
 #include "../ceprobe/base.h"
 #include "../sdk/homeapp.h"
-#include "../sdk/icons.h"                              /* the icon set: Material Symbols Rounded (tools/icons.txt) */
+#include "../sdk/icons.h"                              /* the icon set: Phosphor, regular (tools/icons.txt) */
 #include "icons.gen.h"
 
 #define CLS L"TemplateAppWnd"                           /* unique per app: ha_start finds a running copy by it */
