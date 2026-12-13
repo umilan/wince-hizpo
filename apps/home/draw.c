@@ -148,7 +148,7 @@ enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR,
        A_RSEEK, A_RTUNE, A_RPRE, A_RBAND, A_RSCAN, A_CDKEY, A_CARSCR, A_MLIST, A_SHEET,
        A_RST, A_RROW, A_RLIST, A_RSHEET, A_WIN, A_WSHEET, A_RAPP, A_APPVIEW,
-       A_TOOLS, A_CAL, A_CALSAVE, A_CALOFF };
+       A_TOOLS, A_CAL, A_CALSAVE, A_CALOFF, A_WDESK, A_WFILES };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
@@ -339,7 +339,12 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         rrect(dc, cx - 16, cy - 28, cx + 16, cy + 22, bg, 4);
         disc(dc, cx, cy + 30, 4, bg);
         break;
-    case A_WIN:                                            /* a window: title bar and four panes */
+    case A_WFILES:                                         /* a folder */
+        rrect(dc, cx - 38, cy - 30, cx - 4, cy - 14, ic, 6);
+        rrect(dc, cx - 38, cy - 22, cx + 38, cy + 30, ic, 8);
+        fill(dc, cx - 32, cy - 14, cx + 33, cy - 10, bg);
+        break;
+    case A_WIN: case A_WDESK:                              /* a window: title bar and four panes */
         rrect(dc, cx - 36, cy - 32, cx + 36, cy + 32, ic, 8);
         fill(dc, cx - 30, cy - 16, cx - 3, cy + 6, bg); fill(dc, cx + 3, cy - 16, cx + 30, cy + 6, bg);
         fill(dc, cx - 30, cy + 10, cx - 3, cy + 26, bg); fill(dc, cx + 3, cy + 10, cx + 30, cy + 26, bg);

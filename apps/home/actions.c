@@ -181,7 +181,7 @@ static void action(int id, int arg) {
         else say(L"CEProbe.exe is not on the SD card: copy it next to GOCE.exe.");
         break;
     case A_TOUCH: touch_clear(); g_page = PG_TOUCH; break;
-    case A_WIN: g_sheet = 1; break;                     /* Menu: Windows tile, the sheet */
+    case A_WIN: g_page = PG_TOOLS; break;               /* (old Windows tile: now on the Tools page) */
     case A_WSHEET:
         g_sheet = 0;
         if (arg == 1) wince_desktop();
@@ -189,6 +189,8 @@ static void action(int id, int arg) {
         break;
     case A_TCLEAR: touch_clear(); break;
     case A_TOOLS: g_page = PG_TOOLS; break;
+    case A_WDESK: wince_desktop(); break;               /* Tools: Desktop / Explorer (experimental, wince.c) */
+    case A_WFILES: wince_files(); break;
     case A_CAL: cal_start(); break;
     case A_CALSAVE: if (g_cvalid) cal_save(); break;
     case A_CALOFF:

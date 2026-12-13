@@ -128,35 +128,33 @@ static void paint_home(HANDLE dc) {
     i = top + h + g;
     {
         int k, clk = g_tm_alarm || g_tm_run || g_sw_run || g_sw_acc;   /* a running timer shows on the Tools tile */
-        static const int ids[4] = { A_APPS, A_TOOLS, A_SETTINGS, A_WIN };
-        for (k = 0; k < 4; k++) {
-            int l = g + k * (w4 + g), r = k == 3 ? g_sw - g : l + w4;
-            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Tools" : k == 2 ? L"Settings" : L"Windows";
-            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? (clk ? s3 : L"touch, probe, clock") : k == 2 ? T->name : L"desktop, files";
+        static const int ids[3] = { A_APPS, A_TOOLS, A_SETTINGS };   /* Windows: on the Tools page (owner, Dec 13) */
+        int w3 = (g_sw - 4 * g) / 3;
+        for (k = 0; k < 3; k++) {
+            int l = g + k * (w3 + g), r = k == 2 ? g_sw - g : l + w3;
+            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Tools" : L"Settings";
+            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? (clk ? s3 : L"clock, probe, Windows") : T->name;
             tile(dc, l, i, r, fy - 10, ids[k], lab, sub);
         }
     }
     banner(dc, fy - 54);
-    if (g_sheet) {                                     /* the Windows tile's sheet */
-        static const WCHAR *const opt[2] = { L"Windows desktop", L"File explorer" };   /* Touch test: on the Tools page */
-        m_sheet(dc, opt, 2, -1, A_WSHEET);
-    }
 }
-/* Tools page (Menu > Tools): the unit's helpers, 3 x 2 tiles. */
+/* Tools page (Menu > Tools): the unit's helpers, 4 x 2 tiles. */
 static void paint_tools(HANDLE dc) {
-    static const int ids[5] = { A_CAL, A_TOUCH, A_CEPROBE, A_CLOCKS, A_CAR };
-    int g = 12, top = HDR_H + 12, bot = bar_y() - 10, h = (bot - top - g) / 2, w = (g_sw - 4 * g) / 3, k;
+    static const int ids[7] = { A_CAL, A_TOUCH, A_CEPROBE, A_CLOCKS, A_CAR, A_WDESK, A_WFILES };
+    int g = 12, top = HDR_H + 12, bot = bar_y() - 10, h = (bot - top - g) / 2, w = (g_sw - 5 * g) / 4, k;
     WCHAR s3[40], t[20];
     if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
     else if (g_tm_run) { fmt_ms(t, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", t); }
     else if (g_sw_run || g_sw_acc) { fmt_ms(t, sw_ms(), 0); __imp_wsprintfW(s3, L"stopwatch %s", t); }
     else wcpy(s3, L"timer, stopwatch", 40);
     header(dc, L"Tools");
-    for (k = 0; k < 5; k++) {
-        int l = g + (k % 3) * (w + g), tp = top + (k / 3) * (h + g), r = k % 3 == 2 ? g_sw - g : l + w;
-        const WCHAR *lab = k == 0 ? L"Calibrate touch" : k == 1 ? L"Touch test" : k == 2 ? L"CE Probe" : k == 3 ? L"Clock" : L"Car UI";
-        const WCHAR *sub = k == 0 ? (g_cal ? L"calibrated" : L"not calibrated") : k == 1 ? L"see where taps land"
-                         : k == 2 ? L"explore the unit" : k == 3 ? s3 : L"radio, setup";
+    for (k = 0; k < 7; k++) {
+        int l = g + (k % 4) * (w + g), tp = top + (k / 4) * (h + g), r = k % 4 == 3 ? g_sw - g : l + w;
+        const WCHAR *lab = k == 0 ? L"Calibrate" : k == 1 ? L"Touch test" : k == 2 ? L"CE Probe" : k == 3 ? L"Clock" : k == 4 ? L"Car UI"
+                         : k == 5 ? L"Desktop" : L"Explorer";
+        const WCHAR *sub = k == 0 ? (g_cal ? L"touch: on" : L"touch: off") : k == 1 ? L"where taps land"
+                         : k == 2 ? L"explore the unit" : k == 3 ? s3 : k == 4 ? L"radio, setup" : k == 5 ? L"Windows CE" : L"the unit's files";
         tile(dc, l, tp, r, tp + h, ids[k], lab, sub);
     }
     banner(dc, bar_y() - 56);
