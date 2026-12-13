@@ -86,13 +86,12 @@ static void banner(HANDLE dc, int y) {
 
 static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *label, const WCHAR *sub) {
     int pressed = g_press >= 0 && g_btn[g_press].id == id;
-    HANDLE bg = b_tile, ic = pressed ? b_text : b_icon;
     WCHAR u[40];
     add_btn(l, t, r, b, id, 0);
-    rrect(dc, l + 2, t + 2, r - 2, b - 2, pressed ? b_line : bg, 12);   /* dark grey, no border */
+    rrect(dc, l + 2, t + 2, r - 2, b - 2, pressed ? b_line : b_tile, 12);   /* dark grey, no border */
     {   /* icon (80 px) + 8 + name (30) [+ second line (26)], centred both ways in the tile (owner, Dec 13) */
         int has = sub && sub[0], gh = 80 + 8 + 30 + (has ? 26 : 0), y0 = t + (b - t - gh) / 2;
-        icon(dc, id, (l + r) / 2, y0 + 40, ic, bg);
+        icon(dc, id, (l + r) / 2, y0 + 40, pressed ? T->text : T->icon, pressed ? T->line : T->tile);
         m_upper(u, label, 40);
         text(dc, u, l + 2, y0 + 88, r - 2, y0 + 118, f_mtab, pressed ? T->text : T->light, DT_C);
         if (has) text(dc, sub, l + 2, y0 + 116, r - 2, y0 + 142, f_mtime, T->dim, DT_C);
@@ -200,7 +199,7 @@ static void paint_grid(HANDLE dc) {
                 __imp_DeleteDC(mdc);
             }
         } else if (a->bicon) {                         /* one of Home's own icons (CE Probe: the magnifier) */
-            icon(dc, a->bicon == 2 ? A_NAV : A_CEPROBE, cx, y0 + s / 2 - 4, pressed ? b_text : b_icon, pressed ? b_line : b_tile);
+            ico(dc, a->bicon == 2 ? ICO_MAP : ICO_PROBE, 72, cx, y0 + s / 2, pressed ? T->text : T->icon, pressed ? T->line : T->tile);
         } else {                                       /* no icon: a rounded square with the first letter */
             rrect(dc, cx - s / 2, y0, cx + s / 2, y0 + s, pressed ? b_text : b_icon, 16);
             t[0] = a->name[0] >= 'a' && a->name[0] <= 'z' ? (WCHAR)(a->name[0] - 32) : a->name[0]; t[1] = 0;
@@ -377,23 +376,6 @@ static void src_bar(HANDLE dc, int active) {
 #define MROW 46                                         /* SD page song list: 6 rows from y 124 */
 static int music_top(void) { return 124; }
 static int music_rows(void) { return (404 - music_top()) / MROW; }
-static void tri_right(HANDLE dc, int x, int cy, int w, int hh, HANDLE br) {   /* triangle pointing right */
-    for (int i = 0; i < w; i++) { int k = hh - hh * i / w; fill(dc, x + i, cy - k, x + i + 1, cy + k + 1, br); }
-}
-static void tri_left(HANDLE dc, int x, int cy, int w, int hh, HANDLE br) {    /* x = right edge */
-    for (int i = 0; i < w; i++) { int k = hh - hh * i / w; fill(dc, x - i - 1, cy - k, x - i, cy + k + 1, br); }
-}
-static void round_btn(HANDLE dc, int cx, int cy, int r, int id, int primary) {
-    int pressed = g_press >= 0 && g_btn[g_press].id == id;
-    HANDLE bg = (pressed || primary) ? b_accent : b_btn, ic = (pressed || primary) ? b_on : b_text;
-    add_btn(cx - r, cy - r, cx + r, cy + r, id, 0);
-    disc(dc, cx, cy, r, bg);
-    if (id == A_MPLAY) {
-        if (g_mplaying) { fill(dc, cx - 11, cy - 14, cx - 3, cy + 15, ic); fill(dc, cx + 4, cy - 14, cx + 12, cy + 15, ic); }
-        else tri_right(dc, cx - 8, cy, 22, 15, ic);
-    } else if (id == A_MNEXT) { tri_right(dc, cx - 11, cy, 14, 11, ic); fill(dc, cx + 4, cy - 11, cx + 9, cy + 12, ic); }
-    else { tri_left(dc, cx + 11, cy, 14, 11, ic); fill(dc, cx - 9, cy - 11, cx - 4, cy + 12, ic); }
-}
 static int g_mlist;                                     /* SD page shows the song list */
 static int g_rlist = 1;                                 /* radio page shows the station list */
 /* Box sizes to try (Dec 2026: the 368 x 272 box showed no picture although PAL was found on input 2; maybe the overlay

@@ -11,6 +11,8 @@
  */
 #include "../ceprobe/base.h"
 #include "../sdk/homeapp.h"
+#include "../sdk/icons.h"                              /* the icon set (Material Symbols Rounded) */
+#include "icons.gen.h"
 
 #define CLS L"NavAppWnd"
 #define MAPMAX (12u * 1024 * 1024)
@@ -502,69 +504,21 @@ static void draw_map(void) {
     }
 }
 
-/* big manoeuvre icons in Home's pen style, ~110 px box centred at (cx, cy) */
-static void pen(HANDLE dc, const int *p, int n, int w, DWORD col) {
-    HANDLE br = __imp_CreateSolidBrush(col);
-    int i, h = w / 2;
-    for (i = 0; i + 1 < n; i++) {
-        int x0 = p[2 * i], y0 = p[2 * i + 1], dx = p[2 * i + 2] - x0, dy = p[2 * i + 3] - y0, k, s = iabs(dx) > iabs(dy) ? iabs(dx) : iabs(dy);
-        RECT rc;
-        if (!s) s = 1;
-        for (k = 0; k <= s; k += 2) {
-            rc.left = x0 + dx * k / s - h; rc.top = y0 + dy * k / s - h; rc.right = rc.left + w; rc.bottom = rc.top + w;
-            __imp_FillRect(dc, &rc, br);
-        }
-    }
-    __imp_DeleteObject(br);
-}
-static void arrow_head(HANDLE dc, int x, int y, int dir, DWORD col) {   /* chevron at (x, y) pointing along dir (deg) */
-    int p[6], a1 = dir + 145, a2 = dir - 145;
-    p[0] = x + 30 * isin(a1) / 4096; p[1] = y - 30 * icos(a1) / 4096;
-    p[2] = x; p[3] = y;
-    p[4] = x + 30 * isin(a2) / 4096; p[5] = y - 30 * icos(a2) / 4096;
-    pen(dc, p, 3, 12, col);
-}
+/* big manoeuvre icons from the icon set, 120 px box centred at (cx, cy), on the panel (HA.bg) */
 static void man_icon(HANDLE dc, int cx, int cy, int man, int ex) {
-    DWORD col = HA.text;
-    int a = 0, p[8];
-    if (man == M_ARRIVE || man == M_NONE) {             /* a target: ring + dot */
-        int k, q[2 * 37];
-        for (k = 0; k <= 36; k++) { q[2 * k] = cx + 38 * isin(k * 10) / 4096; q[2 * k + 1] = cy - 38 * icos(k * 10) / 4096; }
-        pen(dc, q, 37, 10, man == M_NONE ? HA.dim : col);
-        p[0] = cx; p[1] = cy; p[2] = cx; p[3] = cy;
-        pen(dc, p, 2, 22, man == M_NONE ? HA.dim : col);
-        return;
-    }
-    if (man == M_ROUND) {                               /* a ring, the stem coming in from below, the exit arrow */
-        int k, q[2 * 37];
+    static const signed char K[][2] = {
+        { M_STRAIGHT, ICO_STRAIGHT }, { M_SLIGHT_L, ICO_SLIGHT_L }, { M_SLIGHT_R, ICO_SLIGHT_R }, { M_LEFT, ICO_LEFT },
+        { M_RIGHT, ICO_RIGHT }, { M_SHARP_L, ICO_SHARP_L }, { M_SHARP_R, ICO_SHARP_R }, { M_UTURN, ICO_UTURN },
+        { M_ROUND, ICO_ROUND }, { M_EXIT_L, ICO_EXIT_L }, { M_EXIT_R, ICO_EXIT_R }, { M_ARRIVE, ICO_ARRIVE },
+    };
+    int i, k = ICO_NONE;
+    for (i = 0; i < (int)(sizeof K / sizeof K[0]); i++) if (K[i][0] == man) k = K[i][1];
+    ico(dc, k, 120, cx, cy, man == M_NONE ? HA.dim : HA.text, HA.bg);
+    if (man == M_ROUND && ex > 0) {                     /* the exit number, bottom right of the roundabout */
         WCHAR t[8];
-        for (k = 0; k <= 36; k++) { q[2 * k] = cx + 26 * isin(k * 10) / 4096; q[2 * k + 1] = cy - 26 * icos(k * 10) / 4096; }
-        pen(dc, q, 37, 9, col);
-        p[0] = cx; p[1] = cy + 62; p[2] = cx; p[3] = cy + 27;
-        pen(dc, p, 2, 12, col);
         __imp_wsprintfW(t, L"%d", ex);
-        ha_text(dc, t, cx - 30, cy - 24, cx + 30, cy + 26, HA_F_SUB, col, HA_DT_C);
-        return;
+        ha_text(dc, t, cx + 34, cy + 20, cx + 90, cy + 60, HA_F_SUB, HA.text, HA_DT_C);
     }
-    switch (man) {
-    case M_STRAIGHT: a = 0; break;
-    case M_SLIGHT_L: case M_EXIT_L: a = -45; break;
-    case M_SLIGHT_R: case M_EXIT_R: a = 45; break;
-    case M_LEFT: a = -90; break;
-    case M_RIGHT: a = 90; break;
-    case M_SHARP_L: a = -135; break;
-    case M_SHARP_R: a = 135; break;
-    }
-    if (man == M_UTURN) {                               /* up, over, down */
-        int q[12] = { cx + 24, cy + 55, cx + 24, cy - 20, cx + 12, cy - 40, cx - 12, cy - 40, cx - 24, cy - 20, cx - 24, cy + 20 };
-        pen(dc, q, 6, 12, col);
-        arrow_head(dc, cx - 24, cy + 24, 180, col);
-        return;
-    }
-    p[0] = cx; p[1] = cy + 60; p[2] = cx; p[3] = cy;   /* stem from below to the turn point, then the new direction */
-    p[4] = cx + 52 * isin(a) / 4096; p[5] = cy - 52 * icos(a) / 4096;
-    pen(dc, p, 3, 12, col);
-    arrow_head(dc, p[4], p[5], a, col);
 }
 static void fmt_dist(WCHAR *o, int m) {
     if (m < 0) m = 0;
@@ -678,10 +632,8 @@ static void paint(HANDLE dc) {
     ha_button(dc, 4, 430, PANEL_W - 4, 476, L"Home", g_press == 0, 0);
     {
         int ym = (BTN_T + 424) / 2, mx = (6 + cx) / 2, px2 = (cx + PANEL_W - 6) / 2;
-        int m[4] = { mx - 14, ym, mx + 14, ym }, pv[4] = { px2 - 14, ym, px2 + 14, ym }, ph[4] = { px2, ym - 14, px2, ym + 14 };
-        ha_stroke(dc, m, 2, 0, g_press == 1);
-        ha_stroke(dc, pv, 2, 0, g_press == 2);
-        ha_stroke(dc, ph, 2, 0, g_press == 2);
+        ico(dc, ICO_MINUS, 48, mx, ym, g_press == 1 ? HA.text : HA.light, g_press == 1 ? HA.line : HA.btn);
+        ico(dc, ICO_PLUS, 48, px2, ym, g_press == 2 ? HA.text : HA.light, g_press == 2 ? HA.line : HA.btn);
     }
 }
 

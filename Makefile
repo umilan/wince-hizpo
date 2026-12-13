@@ -12,12 +12,12 @@ BUILD := CLANG="$(CLANG)" LLD="$(LLD)" $(PY) tools/build.py
 
 CEPROBE_SRC := $(wildcard apps/ceprobe/*.c apps/ceprobe/*.h)
 HELLO_SRC   := $(wildcard apps/hello/*.c apps/hello/*.h)
-HOME_SRC    := $(wildcard apps/home/*.c) apps/ceprobe/base.h apps/ceprobe/imports.h
-TEMPLATE_SRC := apps/template/template.c apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
-NAV_SRC     := apps/nav/nav.c apps/nav/imports.h apps/sdk/homeapp.h apps/ceprobe/base.h
+HOME_SRC    := $(wildcard apps/home/*.c) apps/home/icons.gen.h apps/sdk/icons.h apps/ceprobe/base.h apps/ceprobe/imports.h
+TEMPLATE_SRC := apps/template/template.c apps/template/icons.gen.h apps/sdk/icons.h apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
+NAV_SRC     := apps/nav/nav.c apps/nav/icons.gen.h apps/sdk/icons.h apps/nav/imports.h apps/sdk/homeapp.h apps/ceprobe/base.h
 NAV_MAP     := release/Apps/Navigation/home.map
 
-.PHONY: all test package preview release clean navmap
+.PHONY: all test package preview release clean navmap icons
 
 all: dist/GOCE.exe dist/CEProbe.exe dist/Hello.exe dist/Template.exe dist/Nav.exe
 
@@ -44,6 +44,10 @@ dist/Template.exe: $(TEMPLATE_SRC) tools/build.py
 dist/Nav.exe: $(NAV_SRC) tools/build.py
 	@mkdir -p dist
 	$(BUILD) apps/nav/nav.c $@
+
+# the icons: tools/icons.txt -> apps/*/icons.gen.h + app icon.bmp files (Material Symbols Rounded; needs Node + Playwright)
+icons:
+	node tools/icons.js
 
 # the map: roads of the Bratislava + Trnava regions from OpenStreetMap, the route to Trnavska 47 precomputed
 # (needs: pip3 install osmium; downloads ~80 MB into build/osm)
@@ -92,7 +96,7 @@ release: dist/GOCE.exe dist/CEProbe.exe dist/Template.exe dist/Nav.exe package d
 	cp dist/home-preview.html release/home-preview.html
 	cp dist/GOCE.exe release/GOCE.exe
 	cp dist/CEProbe.exe release/CEProbe.exe
-	mkdir -p release/Apps/Template && cp dist/Template.exe apps/template/app.txt release/Apps/Template/
+	mkdir -p release/Apps/Template && cp dist/Template.exe apps/template/app.txt apps/template/icon.bmp release/Apps/Template/
 	mkdir -p release/Apps/Navigation && cp dist/Nav.exe apps/nav/app.txt apps/nav/icon.bmp release/Apps/Navigation/
 	cp dist/CEProbe-sdcard.zip release/CEProbe-sdcard.zip
 	$(PY) tools/make_pdf.py docs/sd-card-guide.md release/CEProbe-instructions.pdf

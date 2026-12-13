@@ -128,25 +128,13 @@ static int bt_cmd(DWORD cmd, const WCHAR *param) {
 static int bt_top(void) { return g_btab == BT_CALLS ? HDR_H + 64 : HDR_H + 8; }
 static int bt_rows(void) { return (bar_y() - 8 - bt_top()) / BT_ROW; }
 static int bt_count(void) { return g_btab == BT_CALLS ? g_ncall[g_clist] : g_btab == BT_CONTACTS ? g_npb : 0; }
-static void link_icon(HANDLE dc, int cx, int cy, int on) {   /* two chain links; red and struck through when off */
-    HANDLE c = __imp_CreateSolidBrush(on ? RGBc(40, 220, 80) : RGBc(140, 30, 30));
-    rrect(dc, cx - 30, cy - 11, cx - 2, cy + 11, c, 22); rrect(dc, cx - 25, cy - 6, cx - 7, cy + 6, b_panel, 12);
-    rrect(dc, cx + 2, cy - 11, cx + 30, cy + 11, c, 22); rrect(dc, cx + 7, cy - 6, cx + 25, cy + 6, b_panel, 12);
-    if (on) fill(dc, cx - 14, cy - 3, cx + 15, cy + 3, c);
-    else for (int i = 0; i < 40; i++) fill(dc, cx - 20 + i, cy - 20 + i, cx - 16 + i, cy - 16 + i, c);
-    __imp_DeleteObject(c);
-}
 static void media_tile(HANDLE dc, int l, int t, int r, int b, int id) {
     int pressed = g_press >= 0 && g_btn[g_press].id == id, cx = (l + r) / 2, cy = (t + b) / 2;
-    HANDLE ic = pressed ? b_on : b_text;
+    DWORD ic = pressed ? T->on_accent : T->text, bg = pressed ? T->accent : LINES ? T->bg : T->tile;
     add_btn(l, t, r, b, id, 0);
     if (LINES) grid_cell(dc, l, t, r, b);
     if (!LINES || pressed) box(dc, l, t, r, b, pressed ? b_accent : b_tile, 18);
-    if (id == A_BPLAY) {
-        if (g_bplay == 1) { fill(dc, cx - 14, cy - 20, cx - 4, cy + 21, ic); fill(dc, cx + 5, cy - 20, cx + 15, cy + 21, ic); }
-        else tri_right(dc, cx - 12, cy, 32, 21, ic);
-    } else if (id == A_BNEXT) { tri_right(dc, cx - 16, cy, 24, 17, ic); fill(dc, cx + 9, cy - 17, cx + 16, cy + 18, ic); }
-    else { tri_left(dc, cx + 16, cy, 24, 17, ic); fill(dc, cx - 16, cy - 17, cx - 9, cy + 18, ic); }
+    ico(dc, id == A_BPLAY ? (g_bplay == 1 ? ICO_PAUSE : ICO_PLAY) : id == A_BNEXT ? ICO_NEXT : ICO_PREV, 72, cx, cy, ic, bg);
 }
 static void bt_header(HANDLE dc) {
     WCHAR t[40], u[90];

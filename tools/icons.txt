@@ -1,0 +1,71 @@
+# Icons for our apps: ONE set, Material Symbols Rounded (outlined, weight 400), from Google, Apache-2.0.
+# The SVGs are kept in third_party/material-symbols/rounded/ (only the ones used here); `make icons` renders this
+# list into each app's icons.gen.h (4-bit alpha bitmaps) with tools/icons.mjs. Browse the set at
+# https://fonts.google.com/icons (style Rounded, fill off, weight 400) and add a line here for a new icon.
+#
+# app   C name (ICO_...)  Material name        box sizes in px (the 24-unit design grid; the glyph is ~5/6 of it)
+#
+# Home tiles (Menu, Tools, Clock, Apps grid): 96
+home    NAV          navigation          96 72
+home    MAP          map                 96 72
+home    MEDIA        music_note          96
+home    VIDEO        smart_display       96
+home    APPS         apps                96
+home    TOOLS        build               96
+home    SETTINGS     settings            96
+home    PHONE        mobile              96
+home    CLOCK        schedule            96
+home    STOPWATCH    timer               96
+home    TIMER        hourglass_empty     96
+home    PROBE        search              96 72
+home    CAR          directions_car      96
+home    DESKTOP      desktop_windows     96
+home    FOLDER       folder              96
+home    TOUCH        touch_app           96
+home    CAL          center_focus_strong 96
+# player controls on the source pages: 48; big BT tiles: 72
+home    PREV         skip_previous       48 72
+home    NEXT         skip_next           48 72
+home    PLAYPAUSE    play_pause          72
+home    PLAY         play_arrow          72
+home    PAUSE        pause               72
+home    MUTE         volume_off          48
+home    REW          fast_rewind         48
+home    FFW          fast_forward        48
+home    LEFT         chevron_left        48 36
+home    RIGHT        chevron_right       48
+home    TV           tv                  48
+home    LIST         list                48
+home    SHUFFLE      shuffle             48
+home    REPEAT       repeat              48
+home    REPEAT1      repeat_one          48
+home    BTSET        settings_bluetooth  48
+home    MINUS        remove              48 36
+home    PLUS         add                 48 36
+# bottom strip: 36; the page tops: 24
+home    HOME         home                36
+home    SPREV        skip_previous       36
+home    SNEXT        skip_next           36
+home    CHECK        check               24
+home    CLOSE        close               24
+# Navigation: manoeuvres 120, zoom buttons 48
+nav     STRAIGHT     straight            120
+nav     SLIGHT_L     turn_slight_left    120
+nav     SLIGHT_R     turn_slight_right   120
+nav     LEFT         turn_left           120
+nav     RIGHT        turn_right          120
+nav     SHARP_L      turn_sharp_left     120
+nav     SHARP_R      turn_sharp_right    120
+nav     UTURN        u_turn_left         120
+nav     ROUND        roundabout_right    120
+nav     EXIT_L       fork_left           120
+nav     EXIT_R       fork_right          120
+nav     ARRIVE       sports_score        120
+nav     NONE         my_location         120
+nav     MINUS        remove              48
+nav     PLUS         add                 48
+# Template: one icon to show how
+template PLUS        add                 48
+# app icons (icon.bmp, 96 x 96, Home's grey on Home's tile colour) for the Apps grid
+bmp:nav       navigation   96
+bmp:template  widgets      96

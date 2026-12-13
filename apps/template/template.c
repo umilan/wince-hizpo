@@ -7,6 +7,8 @@
  */
 #include "../ceprobe/base.h"
 #include "../sdk/homeapp.h"
+#include "../sdk/icons.h"                              /* the icon set: Material Symbols Rounded (tools/icons.txt) */
+#include "icons.gen.h"
 
 #define CLS L"TemplateAppWnd"                           /* unique per app: ha_start finds a running copy by it */
 static HANDLE f_big;
@@ -27,11 +29,8 @@ static void paint(HANDLE dc) {
     ha_text(dc, t, 0, 100, g_w, g_h - 100, f_big, HA.text, HA_DT_C);
     ha_button(dc, 12, g_h - 80, 212, g_h - 12, L"Home", g_press == 0, 0);
     ha_button(dc, 224, g_h - 80, 524, g_h - 12, L"Count", g_press == 1, 0);
-    {                                                   /* an outline icon in Home's pen: a plus, white while pressed */
-        int v[4] = { 640, g_h - 46, 680, g_h - 46 }, h[4] = { 660, g_h - 61, 660, g_h - 31 };
-        ha_stroke(dc, v, 2, 0, g_press == 1);
-        ha_stroke(dc, h, 2, 0, g_press == 1);
-    }
+    /* an icon from the set (tools/icons.txt, box 48) on the page background: grey, white while pressed */
+    ico(dc, ICO_PLUS, 48, 660, g_h - 46, g_press == 1 ? HA.text : HA.icon, HA.bg);
 }
 static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int x, y;

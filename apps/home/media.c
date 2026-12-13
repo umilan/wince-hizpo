@@ -3,66 +3,27 @@
    Black, no tiles: phone + clock + unit name / PIN on top, the source names as a text row, big song / artist, time,
    outline icons (previous, mute, play-pause, Bluetooth settings, next) and the car volume as a tick bar with - / +.
    The tab row sits at y 72..116 instead of the mock-up's ~71: the unit ignores taps above y = 72. */
-static int g_icon_hw = 62;                              /* half the width an icon takes taps in (narrower in rows of small icons) */
-static void m_icon(HANDLE dc, int id, int arg, int cx, int cy) {   /* all in a 30 px tall box around (cx, cy), one pen */
-    int c = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg ? 1 : 0, i, p[12];
+static int g_icon_hw = 62;
+static int g_icon_on;                                  /* the next m_icon sits on a grey square (T->btn), not the page */                              /* half the width an icon takes taps in (narrower in rows of small icons) */
+static DWORD m_col(int c) { return c == 1 ? T->text : c == 2 ? T->line : c == 3 ? T->accent : T->icon; }   /* m_strokes' colour codes */
+static void m_icon(HANDLE dc, int id, int arg, int cx, int cy) {   /* 36 px Material icons on the page background */
+    int c = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg ? 1 : 0, k = -1;
     add_btn(cx - g_icon_hw, cy - 40, cx + g_icon_hw, cy + 40, id, arg);
-    if (id == A_BPREV || id == A_BNEXT || id == A_MPREV || id == A_MNEXT || id == A_CDKEY || id == A_RST) {   /* bar + triangle, mirrored for next */
-        int s = id == A_BPREV || id == A_MPREV || ((id == A_CDKEY || id == A_RST) && arg < 0) ? 1 : -1;
-        m_seg(dc, cx - s * 11, cy - 14, cx - s * 11, cy + 14, c);
-        p[0] = cx + s * 12; p[1] = cy - 14; p[2] = cx - s * 5; p[3] = cy; p[4] = cx + s * 12; p[5] = cy + 14;
-        m_strokes(dc, p, 3, 1, c);
-    } else if (id == A_CMUTE) {                         /* speaker + x; white while the car is muted */
-        if (g_vmute) c = 1;
-        p[0] = cx - 19; p[1] = cy - 6; p[2] = cx - 12; p[3] = cy - 6; p[4] = cx - 2; p[5] = cy - 14;
-        p[6] = cx - 2; p[7] = cy + 14; p[8] = cx - 12; p[9] = cy + 6; p[10] = cx - 19; p[11] = cy + 6;
-        m_strokes(dc, p, 6, 1, c);
-        m_seg(dc, cx + 7, cy - 6, cx + 19, cy + 6, c);
-        m_seg(dc, cx + 19, cy - 6, cx + 7, cy + 6, c);
-    } else if (id == A_RSEEK) {                         /* two triangles + bar: seek to the next station */
-        int d = arg > 0 ? 1 : -1;
-        p[0] = cx - d * 24; p[1] = cy - 13; p[2] = cx - d * 8; p[3] = cy; p[4] = cx - d * 24; p[5] = cy + 13;
-        m_strokes(dc, p, 3, 1, c);
-        p[0] = cx - d * 6; p[1] = cy - 13; p[2] = cx + d * 10; p[3] = cy; p[4] = cx - d * 6; p[5] = cy + 13;
-        m_strokes(dc, p, 3, 1, c);
-        m_seg(dc, cx + d * 16, cy - 14, cx + d * 16, cy + 14, c);
-    } else if (id == A_RTUNE) {                         /* one chevron: a small step */
-        int d = arg > 0 ? 1 : -1;
-        p[0] = cx - d * 6; p[1] = cy - 14; p[2] = cx + d * 7; p[3] = cy; p[4] = cx - d * 6; p[5] = cy + 14;
-        m_strokes(dc, p, 3, 0, c);
-    } else if (id == A_RSCAN) {                         /* magnifier: scan and store */
-        m_circle(dc, cx - 4, cy - 4, 10, c);
-        m_seg(dc, cx + 4, cy + 4, cx + 14, cy + 14, c);
-    } else if (id == A_CARSCR) {                        /* a screen: the car's own page */
-        m_box(dc, cx - 19, cy - 14, cx + 19, cy + 8, c);
-        m_seg(dc, cx - 8, cy + 15, cx + 8, cy + 15, c);
-    } else if (id == A_MLIST || id == A_RLIST) {        /* three lines: the song / station list; white while it is open */
-        if ((id == A_MLIST && g_mlist) || (id == A_RLIST && g_rlist)) c = 1;
-        for (i = -1; i <= 1; i++) m_seg(dc, cx - 14, cy + i * 9, cx + 14, cy + i * 9, c);
-    } else if (id == A_MSHUF) {                         /* crossing arrows; white when on */
-        if (!c) c = g_shuffle ? 1 : 2;
-        m_seg(dc, cx - 18, cy - 10, cx + 14, cy + 10, c);
-        m_seg(dc, cx - 18, cy + 10, cx + 14, cy - 10, c);
-        m_seg(dc, cx + 8, cy + 10, cx + 16, cy + 10, c); m_seg(dc, cx + 14, cy + 4, cx + 16, cy + 10, c);
-        m_seg(dc, cx + 8, cy - 10, cx + 16, cy - 10, c); m_seg(dc, cx + 14, cy - 4, cx + 16, cy - 10, c);
-    } else if (id == A_MREP) {                          /* a loop; "1" inside for repeat one; white when on */
-        if (!c) c = g_repeat ? 1 : 2;
-        p[0] = cx + 16; p[1] = cy - 2; p[2] = cx + 16; p[3] = cy - 11; p[4] = cx - 16; p[5] = cy - 11;
-        p[6] = cx - 16; p[7] = cy + 11; p[8] = cx + 8; p[9] = cy + 11;
-        m_strokes(dc, p, 5, 0, c);
-        m_seg(dc, cx + 3, cy + 6, cx + 8, cy + 11, c); m_seg(dc, cx + 8, cy + 11, cx + 3, cy + 16, c);
-        if (g_repeat == 2) m_seg(dc, cx, cy - 5, cx, cy + 5, c);
-    } else if (id == A_BPLAY || id == A_MPLAY) {        /* one play-pause icon, one colour (owner, Dec 10) */
-        p[0] = cx - 27; p[1] = cy - 14; p[2] = cx - 5; p[3] = cy; p[4] = cx - 27; p[5] = cy + 14;
-        m_strokes(dc, p, 3, 1, c);
-        m_box(dc, cx + 4, cy - 14, cx + 12, cy + 14, c);
-        m_box(dc, cx + 19, cy - 14, cx + 27, cy + 14, c);
-    } else if (id == A_BSET) {                          /* hexagon + circle: Bluetooth settings */
-        static const int hx[6] = { 0, 13, 13, 0, -13, -13 }, hy[6] = { -15, -7, 7, 15, 7, -7 };
-        for (i = 0; i < 6; i++) { p[2 * i] = cx + hx[i]; p[2 * i + 1] = cy + hy[i]; }
-        m_strokes(dc, p, 6, 1, c);
-        m_circle(dc, cx, cy, 6, c);
-    }
+    if (id == A_BPREV || id == A_MPREV) k = ICO_PREV;
+    else if (id == A_BNEXT || id == A_MNEXT) k = ICO_NEXT;
+    else if (id == A_CDKEY || id == A_RST) k = arg < 0 ? ICO_PREV : ICO_NEXT;
+    else if (id == A_CMUTE) { if (g_vmute) c = 1; k = ICO_MUTE; }        /* white while the car is muted */
+    else if (id == A_RSEEK) k = arg > 0 ? ICO_FFW : ICO_REW;          /* seek to the next station */
+    else if (id == A_RTUNE) k = arg > 0 ? ICO_RIGHT : ICO_LEFT;       /* a small step */
+    else if (id == A_RSCAN) k = ICO_PROBE;                            /* scan and store */
+    else if (id == A_CARSCR) k = ICO_TV;                              /* the car's own page */
+    else if (id == A_MLIST || id == A_RLIST) { if ((id == A_MLIST && g_mlist) || (id == A_RLIST && g_rlist)) c = 1; k = ICO_LIST; }
+    else if (id == A_MSHUF) { if (!c) c = g_shuffle ? 1 : 2; k = ICO_SHUFFLE; }
+    else if (id == A_MREP) { if (!c) c = g_repeat ? 1 : 2; k = g_repeat == 2 ? ICO_REPEAT1 : ICO_REPEAT; }
+    else if (id == A_BPLAY || id == A_MPLAY) k = ICO_PLAYPAUSE;       /* one play-pause icon (owner, Dec 10) */
+    else if (id == A_BSET) k = ICO_BTSET;
+    if (k >= 0) ico(dc, k, k == ICO_PLAYPAUSE ? 72 : 48, cx, cy, m_col(c), g_icon_on ? T->btn : T->bg);
+    g_icon_on = 0;   /* the set draws play-pause small */
 }
 /* The frame every source page shares (BT, Radio, CD, AUX, SD, AV): black, a top line (nothing to tap up there), the
    source names as a text row (act = the SRC_A value lit), the car volume as a tick bar with - / +. */
@@ -71,8 +32,7 @@ static void m_top(HANDLE dc, const WCHAR *left, int mark, const WCHAR *right) { 
     const DWORD grey = T->dim, dimt = T->dim;
     m_brushes();
     fill(dc, 0, 0, g_sw, g_sh, mb_black);
-    if (mark == 1) { int ck[6] = { 27, 28, 33, 34, 45, 21 }; m_strokes(dc, ck, 3, 0, 0); }
-    else if (mark == 2) { m_seg(dc, 29, 22, 41, 34, 2); m_seg(dc, 41, 22, 29, 34, 2); }
+    if (mark) ico(dc, mark == 1 ? ICO_CHECK : ICO_CLOSE, 24, 35, 28, mark == 1 ? T->icon : T->line, T->bg);
     text(dc, left, mark ? 58 : 22, 6, 320, 50, f_mhdr, mark == 2 ? dimt : grey, DT_ONE);
     clock_text(t);
     text(dc, t, 300, 4, 500, 52, f_mclk, T->text, DT_C);

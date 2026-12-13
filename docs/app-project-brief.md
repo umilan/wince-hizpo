@@ -19,7 +19,7 @@ and the rules every app must follow. The source of truth is the public repo **gi
 \SDMMC\Apps\<Folder>\
     <Name>.exe   the app
     app.txt      optional, UTF-8:  name=Trip computer / desc=fuel, distance / exe=Trip.exe / icon=icon.bmp
-    icon.bmp     optional, 96 x 96, 24-bit BMP, black background
+    icon.bmp     optional, 96 x 96, 24-bit BMP: a Material Symbols Rounded icon, light grey C4C4C4 on 202020 (`make icons` makes it)
 ```
 
 1. Home starts the exe with no command line and hides.
@@ -44,7 +44,8 @@ and the rules every app must follow. The source of truth is the public repo **gi
 | `ha_show` | handle `0x8003`: show the app again |
 | `ha_theme_load` | fills `HA.bg`, `HA.text`, ... from theme.txt |
 | `ha_font`, `ha_fill`, `ha_tile`, `ha_text` | basic drawing |
-| `ha_fonts`, `ha_top`, `ha_button`, `ha_stroke`, `ha_upper` | Home's fonts, top line, buttons, outline icons, upper case |
+| `ha_fonts`, `ha_top`, `ha_button`, `ha_stroke`, `ha_upper` | Home's fonts, top line, buttons, plain lines (check boxes), upper case |
+| `ico(dc, ICO_x, box, cx, cy, fg, bg)` | an icon from the icon set (`apps/sdk/icons.h` + the app's generated `icons.gen.h`) |
 
 `apps/template/template.c` is a complete app built this way. Start new apps from a copy of it.
 
@@ -61,8 +62,10 @@ and the rules every app must follow. The source of truth is the public repo **gi
   - `tools/build.py`
   - `apps/ceprobe/base.h`: types, runtime, dynamic APIs, strings, files, log
   - `apps/ceprobe/imports.h`
-  - `apps/sdk/homeapp.h`
-  - `apps/template/`: `template.c`, `app.txt`, `imports.h` (a symlink to `../ceprobe/imports.h`)
+  - `apps/sdk/homeapp.h`, `apps/sdk/icons.h`
+  - `apps/template/`: `template.c`, `app.txt`, `icon.bmp`, `icons.gen.h`, `imports.h` (a symlink to `../ceprobe/imports.h`)
+  - for icons: `tools/icons.js`, `tools/icons.txt` (trim it to your app) and `third_party/material-symbols/` (the SVGs
+    and their Apache-2.0 LICENSE); add more SVGs from the same set when you need them
 - The program defines `int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show)` in section `.text.entry`.
 - **Imports:**
   - Static COREDLL imports are only those listed in `imports.h`. If one is missing on the unit, the app doesn't start at
@@ -86,7 +89,7 @@ and the rules every app must follow. The source of truth is the public repo **gi
 ## UI style (look like Home)
 
 Home's look is the owner's design. New apps copy it exactly. `homeapp.h` has the pieces: `ha_fonts`, `ha_top`,
-`ha_button`, `ha_tile`, `ha_text`, `ha_stroke`, `ha_upper`, and `HA.*` colours from Home's theme.
+`ha_button`, `ha_tile`, `ha_text`, `ha_upper`, `ico` (icons), and `HA.*` colours from Home's theme.
 
 **Colours** (Home's default "Black" theme; always read them with `ha_theme_load`, the owner can pick another theme):
 
@@ -100,7 +103,7 @@ Home's look is the owner's design. New apps copy it exactly. `homeapp.h` has the
 | `light` | C4C4C4 | button labels, second lines |
 | `dim` | 8A8A8A | title line, quiet info, inactive tabs |
 | `mute` | 6E6E6E | disabled / very quiet |
-| `icon` | 808080 | outline icons at rest |
+| `icon` | 808080 | icons at rest |
 | `accent` | FFFFFF | selected tab, lit volume ticks (red / blue in other themes) |
 
 **Screen layout** (800 x 480):
@@ -145,11 +148,21 @@ Home's look is the owner's design. New apps copy it exactly. `homeapp.h` has the
   - Icon centred in the upper part (72-96 px), title 19 px upper case `light`, second line 17 px `dim`.
   - Pressed: `line` fill.
   - Grids use 12 px gaps: 4 or 5 columns, 2 rows.
-- **Outline icons:**
-  - Simple line drawings in a 30 px tall box, one pen: 3 px core with a 1 px soft edge (`ha_stroke`).
-  - Grey (`icon`) at rest; **pure white while pressed or while the thing it stands for is on** (mute active, list open).
+- **Icons: one set, Material Symbols Rounded** (Google, Apache-2.0), outlined (fill off), weight 400, no other set and
+  no hand-drawn icons, so every app looks the same. Browse it at https://fonts.google.com/icons (style Rounded).
+  - How: put the icon's SVG in `third_party/material-symbols/rounded/`, add a line to `tools/icons.txt`
+    (`app  NAME  material_name  box sizes`), run `make icons` (Node + Playwright render them into the app's
+    `icons.gen.h` as 4-bit alpha), then `ico(dc, ICO_NAME, box, cx, cy, fg, bg)` from `apps/sdk/icons.h`.
+  - Box sizes (the glyph is about 5/6 of the box): **96** tiles, **72** Apps-grid icons and big player tiles,
+    **48** icon rows on a page (player controls, - / +), **36** the bottom strip, **24** small marks in the top line,
+    **120** one big hero icon (Navigation's next turn). Sizes on the 24 px grid (24, 48, 72, 96, 120) are the sharpest.
+  - `bg` must be the colour under the icon (it is drawn as one block mixed from `bg` to `fg`): the page (`bg`), a tile
+    (`tile`, `line` while pressed) or a button (`btn`).
+  - Grey (`icon`) at rest; **pure white (`text`) while pressed or while the thing it stands for is on** (mute active,
+    list open). Tile icons: `icon`, white while pressed.
   - Icon rows: 5 icons evenly spread (x 58, 220, 400, 580, 742), each taking taps ±62 px wide and ±40 px high.
-  - The font has no symbol glyphs, so draw icons with lines.
+  - The font has no symbol glyphs, so never use characters as icons.
+  - Check boxes are controls, not icons: a 22 px box drawn with `ha_stroke`, filled with `accent` when on.
 - **Lists:**
   - Rows 46 px (dense) or 64 px (with a second column), text 20 px bold `light`, a right-aligned `dim` column.
   - The current or playing row: `tile` fill and white text.
@@ -166,7 +179,7 @@ Home's look is the owner's design. New apps copy it exactly. `homeapp.h` has the
   - Errors also go to `log.txt`.
 - **Images:**
   - 24-bit BMP only (`SHLoadDIBitmap`), on a black background, rounded corners drawn into the picture.
-  - Icons 96 x 96, drawn 1:1 or scaled with `StretchBlt`.
+  - The app's `icon.bmp` (96 x 96) for Home's Apps grid comes from the same icon set (`bmp:` lines in `tools/icons.txt`).
 - **Drawing:** paint the whole page into a memory bitmap, then one `BitBlt`. Taps show a pressed state at once.
 
 ## Safety rules (never break these)

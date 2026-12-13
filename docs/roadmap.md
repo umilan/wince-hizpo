@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.39**: every icon in Home, Navigation and the template comes from one set, Material Symbols
+  Rounded (outlined, weight 400): tiles, player controls, the bottom strip, the turn arrows, the app icons. Rendered at
+  build time (`make icons`), drawn anti-aliased in the theme's colours. Preview-checked; needs a look on the unit.
 - Dec 13: **Home v0.38 Menu**: Media first (Media, Navigation, Video in / Apps, Tools, Settings), no second lines on
   the tiles; on the Menu the strip's house is a ‹ back to the Media page (owner's mock-up).
 - Dec 13: **Home v0.38 colours**: the five fixed themes are replaced by a background tint (7), an accent (9) and a

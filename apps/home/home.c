@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.38"
+#define VERSION L"v0.39"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -25,6 +25,8 @@ static int g_sw = 800, g_sh = 480;
 
 
 /* The parts, in this order (each uses what the earlier ones define): */
+#include "../sdk/icons.h"                              /* the icon set (Material Symbols Rounded) */
+#include "icons.gen.h"
 #include "theme.c"
 #include "draw.c"
 #include "music.c"

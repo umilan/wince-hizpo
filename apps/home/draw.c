@@ -206,9 +206,6 @@ static void rrect(HANDLE dc, int l, int t, int r, int b, HANDLE br, int rad) {
 }
 static void disc(HANDLE dc, int cx, int cy, int rad, HANDLE br) { rrect(dc, cx - rad, cy - rad, cx + rad, cy + rad, br, rad * 2); }
 static void ring(HANDLE dc, int cx, int cy, int rad, int w, HANDLE br, HANDLE inner) { disc(dc, cx, cy, rad, br); disc(dc, cx, cy, rad - w, inner); }
-static void trap(HANDLE dc, int cx, int y0, int h, int w0, int w1, HANDLE br) {  /* rows from half-width w0 to w1 */
-    for (int k = 0; k < h; k++) { int w = w0 + (w1 - w0) * k / (h > 1 ? h - 1 : 1); fill(dc, cx - w, y0 + k, cx + w + 1, y0 + k + 1, br); }
-}
 static void grid_cell(HANDLE dc, int l, int t, int r, int b) {   /* line above the cell and right of it, in the gaps */
     fill(dc, l - 6, t - 7, r + 7, t - 5, b_grid);
     if (r < g_sw - 20) fill(dc, r + 5, t - 6, r + 7, b + 6, b_grid);
@@ -233,9 +230,8 @@ static void m_line(HANDLE dc, int x0, int y0, int x1, int y1, int w, HANDLE br) 
     if (!n) n = 1;
     for (k = 0; k <= n; k++) { int x = x0 + dx * k / n, y = y0 + dy * k / n; fill(dc, x - h, y - h, x - h + w, y - h + w, br); }
 }
-/* Every outline icon on the Media page is drawn with one pen: 3 px strokes with a 1 px soft edge (a darker grey
-   around the stroke, drawn first), in a 30 px tall box, so previous / mute / play-pause / settings / next, the
-   volume - / + and the link mark all match. Shapes are lists of points; a stroke is open or closed. */
+/* Outlines that are controls, not icons (check boxes): 3 px strokes with a 1 px soft edge (a darker grey around the
+   stroke, drawn first). Icons come from the icon set (apps/sdk/icons.h). */
 #define M_PEN 3
 static void m_strokes(HANDLE dc, const int *p, int n, int closed, int col) {   /* col 0 icon, 1 text, 2 line, 3 accent */
     HANDLE core = col == 1 ? b_text : col == 2 ? b_line : col == 3 ? b_accent : b_icon, halo = col == 1 ? b_htext : col == 2 ? b_hline : col == 3 ? b_haccent : b_hicon;
@@ -245,13 +241,6 @@ static void m_strokes(HANDLE dc, const int *p, int n, int closed, int col) {   /
             int j = (i + 1) % n;
             m_line(dc, p[2 * i], p[2 * i + 1], p[2 * j], p[2 * j + 1], pass ? M_PEN : M_PEN + 2, pass ? core : halo);
         }
-}
-static void m_seg(HANDLE dc, int x0, int y0, int x1, int y1, int col) { int p[4]; p[0] = x0; p[1] = y0; p[2] = x1; p[3] = y1; m_strokes(dc, p, 2, 0, col); }
-static void m_circle(HANDLE dc, int cx, int cy, int r, int col) {   /* 16-gon, same pen */
-    static const int c16[16][2] = { {100,0},{92,38},{71,71},{38,92},{0,100},{-38,92},{-71,71},{-92,38},{-100,0},{-92,-38},{-71,-71},{-38,-92},{0,-100},{38,-92},{71,-71},{92,-38} };
-    int p[32], i;
-    for (i = 0; i < 16; i++) { p[2 * i] = cx + c16[i][0] * r / 100; p[2 * i + 1] = cy + c16[i][1] * r / 100; }
-    m_strokes(dc, p, 16, 1, col);
 }
 static void m_box(HANDLE dc, int l, int t, int r, int b, int col) {   /* rectangle with cut corners: reads as rounded */
     int p[16];
@@ -289,102 +278,29 @@ static void button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, in
     text(dc, u, l + 4, t, r - 4, b, m_width(dc, u, f_mtab) > r - l - 12 ? f_mtime : f_mtab, pressed ? T->text : primary ? T->accent : T->light, DT_C);
 }
 
-/* icons: simple shapes (Tahoma has no symbol glyphs on the unit); ic = icon colour, bg = tile colour */
-static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
-    int i;
+/* icons: Material Symbols Rounded (apps/sdk/icons.h, list in tools/icons.txt), 96 px box; ic = icon colour, bg = tile colour */
+static int ico_of(int id) {
     switch (id) {
-    case A_NAV:                                            /* map pin */
-        disc(dc, cx, cy - 10, 24, ic);
-        trap(dc, cx, cy + 4, 26, 17, 0, ic);
-        disc(dc, cx, cy - 10, 9, bg);
-        break;
-    case A_APPS:                                           /* 3x3 squares */
-        for (i = 0; i < 9; i++) rrect(dc, cx - 32 + (i % 3) * 23, cy - 32 + (i / 3) * 23, cx - 15 + (i % 3) * 23, cy - 15 + (i / 3) * 23, ic, 6);
-        break;
-    case A_CLOCKS:                                         /* clock face */
-        ring(dc, cx, cy, 36, 7, ic, bg);
-        fill(dc, cx - 3, cy - 24, cx + 3, cy + 2, ic);
-        fill(dc, cx - 2, cy - 3, cx + 18, cy + 3, ic);
-        disc(dc, cx, cy, 5, ic);
-        break;
-    case A_STOPWATCH:
-        fill(dc, cx - 6, cy - 38, cx + 7, cy - 30, ic);
-        ring(dc, cx, cy + 4, 31, 6, ic, bg);
-        fill(dc, cx - 2, cy - 16, cx + 3, cy + 6, ic);
-        disc(dc, cx, cy + 4, 5, ic);
-        break;
-    case A_TIMER:                                          /* hourglass */
-        fill(dc, cx - 26, cy - 36, cx + 27, cy - 30, ic);
-        fill(dc, cx - 26, cy + 31, cx + 27, cy + 37, ic);
-        trap(dc, cx, cy - 30, 30, 21, 2, ic);
-        trap(dc, cx, cy + 1, 30, 2, 21, ic);
-        trap(dc, cx, cy - 25, 12, 14, 7, bg);
-        break;
-    case A_CEPROBE:                                        /* magnifier */
-        ring(dc, cx - 8, cy - 8, 24, 6, ic, bg);
-        for (i = 0; i < 18; i++) fill(dc, cx + 8 + i, cy + 8 + i, cx + 18 + i, cy + 18 + i, ic);
-        break;
-    case A_SETTINGS:                                       /* gear */
-        fill(dc, cx - 7, cy - 34, cx + 8, cy + 35, ic);
-        fill(dc, cx - 34, cy - 7, cx + 35, cy + 8, ic);
-        for (i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) disc(dc, cx + i * 20, cy + j * 20, 8, ic);
-        ring(dc, cx, cy, 26, 26, ic, ic);
-        disc(dc, cx, cy, 10, bg);
-        break;
-    case A_MUSIC: case A_MEDIA:                            /* two notes with a beam */
-        disc(dc, cx - 18, cy + 22, 12, ic);
-        disc(dc, cx + 22, cy + 14, 12, ic);
-        fill(dc, cx - 9, cy - 30, cx - 3, cy + 22, ic);
-        fill(dc, cx + 31, cy - 38, cx + 37, cy + 14, ic);
-        for (i = 0; i < 46; i++) fill(dc, cx - 9 + i, cy - 30 - i * 8 / 46, cx - 8 + i, cy - 20 - i * 8 / 46, ic);   /* slanted beam */
-        break;
-    case A_VIDEO:                                          /* screen with a play triangle */
-        rrect(dc, cx - 40, cy - 28, cx + 40, cy + 26, ic, 10);
-        rrect(dc, cx - 33, cy - 21, cx + 33, cy + 19, bg, 6);
-        for (i = 0; i < 22; i++) fill(dc, cx - 9 + i, cy - 12 + i / 2, cx - 8 + i, cy + 10 - i / 2, ic);
-        fill(dc, cx - 14, cy + 30, cx + 15, cy + 36, ic);
-        break;
-    case A_BT:                                             /* phone with a screen */
-        rrect(dc, cx - 22, cy - 38, cx + 22, cy + 38, ic, 12);
-        rrect(dc, cx - 16, cy - 28, cx + 16, cy + 22, bg, 4);
-        disc(dc, cx, cy + 30, 4, bg);
-        break;
-    case A_WFILES:                                         /* a folder */
-        rrect(dc, cx - 38, cy - 30, cx - 4, cy - 14, ic, 6);
-        rrect(dc, cx - 38, cy - 22, cx + 38, cy + 30, ic, 8);
-        fill(dc, cx - 32, cy - 14, cx + 33, cy - 10, bg);
-        break;
-    case A_WIN: case A_WDESK:                              /* a window: title bar and four panes */
-        rrect(dc, cx - 36, cy - 32, cx + 36, cy + 32, ic, 8);
-        fill(dc, cx - 30, cy - 16, cx - 3, cy + 6, bg); fill(dc, cx + 3, cy - 16, cx + 30, cy + 6, bg);
-        fill(dc, cx - 30, cy + 10, cx - 3, cy + 26, bg); fill(dc, cx + 3, cy + 10, cx + 30, cy + 26, bg);
-        break;
-    case A_TOUCH:                                          /* target: ring with a cross */
-        ring(dc, cx, cy, 30, 6, ic, bg);
-        fill(dc, cx - 3, cy - 40, cx + 3, cy + 41, ic);
-        fill(dc, cx - 40, cy - 3, cx + 41, cy + 3, ic);
-        disc(dc, cx, cy, 8, ic);
-        break;
-    case A_CAL:                                            /* four corner brackets around a dot */
-        for (i = 0; i < 4; i++) {
-            int sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, x0 = cx + sx * 36, y0 = cy + sy * 32;
-            fill(dc, sx < 0 ? x0 : x0 - 20, sy < 0 ? y0 : y0 - 6, sx < 0 ? x0 + 20 : x0, sy < 0 ? y0 + 6 : y0, ic);
-            fill(dc, sx < 0 ? x0 : x0 - 6, sy < 0 ? y0 : y0 - 20, sx < 0 ? x0 + 6 : x0, sy < 0 ? y0 + 20 : y0, ic);
-        }
-        disc(dc, cx, cy, 9, ic);
-        break;
-    case A_TOOLS:                                          /* wrench: a slanted handle, an open ring at the top right */
-        for (i = 0; i < 40; i++) fill(dc, cx - 30 + i, cy + 26 - i, cx - 18 + i, cy + 38 - i, ic);
-        ring(dc, cx + 14, cy - 14, 22, 10, ic, bg);
-        for (i = 0; i < 16; i++) fill(dc, cx + 14 + i, cy - 38 + i, cx + 26 + i, cy - 26 + i, bg);   /* the opening */
-        break;
-    case A_CAR:
-        rrect(dc, cx - 40, cy - 6, cx + 40, cy + 18, ic, 12);
-        trap(dc, cx, cy - 26, 21, 16, 28, ic);
-        fill(dc, cx - 13, cy - 21, cx - 2, cy - 7, bg);
-        fill(dc, cx + 3, cy - 21, cx + 14, cy - 7, bg);
-        disc(dc, cx - 22, cy + 19, 10, bg); disc(dc, cx - 22, cy + 19, 7, ic);
-        disc(dc, cx + 22, cy + 19, 10, bg); disc(dc, cx + 22, cy + 19, 7, ic);
-        break;
+    case A_NAV: return ICO_NAV;
+    case A_APPS: return ICO_APPS;
+    case A_CLOCKS: return ICO_CLOCK;
+    case A_STOPWATCH: return ICO_STOPWATCH;
+    case A_TIMER: return ICO_TIMER;
+    case A_CEPROBE: return ICO_PROBE;
+    case A_SETTINGS: return ICO_SETTINGS;
+    case A_MUSIC: case A_MEDIA: return ICO_MEDIA;
+    case A_VIDEO: return ICO_VIDEO;
+    case A_BT: return ICO_PHONE;
+    case A_WFILES: return ICO_FOLDER;
+    case A_WIN: case A_WDESK: return ICO_DESKTOP;
+    case A_TOUCH: return ICO_TOUCH;
+    case A_CAL: return ICO_CAL;
+    case A_TOOLS: return ICO_TOOLS;
+    case A_CAR: return ICO_CAR;
     }
+    return -1;
+}
+static void icon(HANDLE dc, int id, int cx, int cy, DWORD ic, DWORD bg) {
+    int k = ico_of(id);
+    if (k >= 0) ico(dc, k, 96, cx, cy, ic, bg);
 }

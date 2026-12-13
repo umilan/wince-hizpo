@@ -229,8 +229,8 @@ static void m_volbar_at(HANDLE dc, int cy) {             /* the car volume: - ti
     int cm = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg < 0, cp = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg > 0;
     add_btn(20, cy - 27, 100, cy + 29, A_CVOL, -1);
     add_btn(700, cy - 27, 780, cy + 29, A_CVOL, 1);
-    m_seg(dc, 49, cy, 73, cy, cm);
-    m_seg(dc, 727, cy, 751, cy, cp); m_seg(dc, 739, cy - 12, 739, cy + 12, cp);
+    ico(dc, ICO_MINUS, 48, 61, cy, cm ? T->text : T->icon, T->bg);
+    ico(dc, ICO_PLUS, 48, 739, cy, cp ? T->text : T->icon, T->bg);
     rrect(dc, vs_l(), cy - 6, vs_r(), cy + 7, b_track, 12);
     for (i = 0; i < 64; i++) {
         int x = vs_l() + 6 + (vs_r() - vs_l() - 12) * i / 63, lit = g_vlev >= 0 && g_vmax && shown > 0 && i * g_vmax <= shown * 63;

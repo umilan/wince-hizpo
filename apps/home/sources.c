@@ -77,7 +77,7 @@ static void paint_sd(HANDLE dc) {
         g_icon_hw = 33;
         rrect(dc, X[3] - 24, y - 24, X[3] + 24, y + 24, b_btn, 10);
         m_icon(dc, A_MPREV, 0, X[0], y); m_icon(dc, A_CMUTE, 0, X[1], y); m_icon(dc, A_MPLAY, 0, X[2], y);
-        m_icon(dc, A_MLIST, 0, X[3], y); m_icon(dc, A_MNEXT, 0, X[4], y);
+        g_icon_on = 1; m_icon(dc, A_MLIST, 0, X[3], y); m_icon(dc, A_MNEXT, 0, X[4], y);
         g_icon_hw = 62;
     } else {
         m_icon(dc, A_MPREV, 0, 58, 345);
@@ -227,30 +227,18 @@ static void strip_sig(WCHAR *o) {
     now_playing(lab, sh, a, b, &p, &g, &t);
     __imp_wsprintfW(o, L"%s|%s|%d", a, b, g_strip ? (g_vlev >= 0 ? g_vlev : -1) : 0);
 }
-static void strip_prevnext(HANDLE dc, int pv, int pa, int x1, int x2, int top, int cy) {   /* small bar + triangle icons */
-    int k, nid = pv == A_MPREV ? A_MNEXT : pv == A_BPREV ? A_BNEXT : pv, pts[6];
+static void strip_prevnext(HANDLE dc, int pv, int pa, int x1, int x2, int top, int cy) {   /* small previous / next icons */
+    int k, nid = pv == A_MPREV ? A_MNEXT : pv == A_BPREV ? A_BNEXT : pv;
     for (k = 0; k < 2; k++) {
-        int cx = k ? x2 : x1, sgn = k ? -1 : 1, id = k ? nid : pv, arg = k ? pa : -pa;
+        int cx = k ? x2 : x1, id = k ? nid : pv, arg = k ? pa : -pa;
         int pr = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
         add_btn(cx - 28, top, cx + 28, g_sh, id, arg);
-        m_seg(dc, cx - sgn * 7, cy - 9, cx - sgn * 7, cy + 9, pr);
-        pts[0] = cx + sgn * 8; pts[1] = cy - 9; pts[2] = cx - sgn * 3; pts[3] = cy; pts[4] = cx + sgn * 8; pts[5] = cy + 9;
-        m_strokes(dc, pts, 3, 1, pr);
+        ico(dc, k ? ICO_SNEXT : ICO_SPREV, 36, cx, cy, pr ? T->text : T->icon, T->bg);
     }
 }
-static void strip_house(HANDLE dc, int cx, int cy, int col) {
-    int pts[10];
-    pts[0] = cx - 11; pts[1] = cy - 1; pts[2] = cx; pts[3] = cy - 11; pts[4] = cx + 11; pts[5] = cy - 1; pts[6] = cx + 11; pts[7] = cy + 11;
-    pts[8] = cx - 11; pts[9] = cy + 11;
-    m_strokes(dc, pts, 5, 1, col);
-    pts[0] = cx - 4; pts[1] = cy + 11; pts[2] = cx - 4; pts[3] = cy + 4; pts[4] = cx + 4; pts[5] = cy + 4; pts[6] = cx + 4; pts[7] = cy + 11;
-    m_strokes(dc, pts, 4, 0, col);
-}
-static void strip_back(HANDLE dc, int cx, int cy, int col) {   /* < */
-    int pts[6];
-    pts[0] = cx + 5; pts[1] = cy - 11; pts[2] = cx - 6; pts[3] = cy; pts[4] = cx + 5; pts[5] = cy + 11;
-    m_strokes(dc, pts, 3, 0, col);
-}
+static void strip_house(HANDLE dc, int cx, int cy, int col) { ico(dc, ICO_HOME, 36, cx, cy, m_col(col), T->bg); }
+static void strip_back(HANDLE dc, int cx, int cy, int col) { ico(dc, ICO_LEFT, 36, cx, cy, m_col(col), T->bg); }   /* < */
+static void strip_pm(HANDLE dc, int cx, int cy, int plus, int pr) { ico(dc, plus ? ICO_PLUS : ICO_MINUS, 36, cx, cy, pr ? T->text : T->icon, T->bg); }
 static void vol_strip(HANDLE dc) {
     int top = cbot(), cy = top + VOL_H / 2, i, shown = g_vwant >= 0 ? g_vwant : g_vlev, pv, pa, tab, nav;
     int ch = g_press >= 0 && g_btn[g_press].id == A_HOME && g_btn[g_press].r.top >= top;
@@ -268,9 +256,9 @@ static void vol_strip(HANDLE dc) {
             strip_back(dc, 42, cy, ch ? 3 : 0);
         } else { add_btn(0, top, 74, g_sh, A_HOME, 0); strip_house(dc, 46, cy, ch ? 3 : 0); }
         add_btn(74, top, 129, g_sh, A_CVOL, -1);
-        m_seg(dc, 93, cy, 109, cy, cm);
+        strip_pm(dc, 101, cy, 0, cm);
         add_btn(129, top, 185, g_sh, A_CVOL, 1);
-        m_seg(dc, 149, cy, 165, cy, cp); m_seg(dc, 157, cy - 8, 157, cy + 8, cp);
+        strip_pm(dc, 157, cy, 1, cp);
         text(dc, L"VOL", 190, cy - 16, 240, cy + 16, f_mtab, T->dim, DT_C);
         if (shown >= 0 && g_vmax) __imp_wsprintfW(line, L"%d%%", shown * 100 / g_vmax); else wcpy(line, L"--", 8);
         text(dc, line, 240, cy - 16, 292, cy + 16, f_mtab, g_vmute ? T->dim : T->text, DT_C);
@@ -292,14 +280,14 @@ static void vol_strip(HANDLE dc) {
         strip_house(dc, 49, cy, ch ? 3 : 1);
     }
     add_btn(84, top, 138, g_sh, A_CVOL, -1);
-    m_seg(dc, 102, cy, 118, cy, cm);
+    strip_pm(dc, 110, cy, 0, cm);
     rrect(dc, vs_l(), cy - 6, vs_r(), cy + 7, b_track, 12);
     for (i = 0; i < 32; i++) {
         int xx = vs_l() + 6 + (vs_r() - vs_l() - 12) * i / 31, lit = g_vlev >= 0 && g_vmax && shown > 0 && i * g_vmax <= shown * 31;
         fill(dc, xx, cy - 4, xx + 2, cy + 5, lit ? (g_vmute ? b_icon : b_accent) : b_line);
     }
     add_btn(368, top, 424, g_sh, A_CVOL, 1);
-    m_seg(dc, 388, cy, 404, cy, cp); m_seg(dc, 396, cy - 8, 396, cy + 8, cp);
+    strip_pm(dc, 396, cy, 1, cp);
     if (b[0]) __imp_wsprintfW(line, L"%s    %s", a, b); else wcpy(line, a, 136);
     if (g_vdrag || g_vwant >= 0) { wcpy(lab, L"VOLUME", 24); __imp_wsprintfW(line, L"%d", shown); }
     add_btn(486, top, 720, g_sh, tab ? A_SRC : A_MEDIA, tab);

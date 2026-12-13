@@ -287,7 +287,7 @@ static void paint_radio(HANDLE dc) {
             g_icon_hw = 33;
             rrect(dc, X[3] - 23, y - 23, X[3] + 23, y + 23, b_btn, 10);
             m_icon(dc, A_RST, -1, X[0], y); m_icon(dc, A_BSET, 0, X[1], y); m_icon(dc, A_CMUTE, 0, X[2], y);
-            m_icon(dc, A_RLIST, 0, X[3], y); m_icon(dc, A_RST, 1, X[4], y);
+            g_icon_on = 1; m_icon(dc, A_RLIST, 0, X[3], y); m_icon(dc, A_RST, 1, X[4], y);
             g_icon_hw = 62;
         }
     } else {                                            /* list closed: the station big, full width */

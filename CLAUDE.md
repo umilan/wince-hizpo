@@ -85,6 +85,10 @@ without flashing firmware. Read `docs/device.md` before changing anything device
 - Separate apps (`docs/apps.md`): `\SDMMC\Apps\<folder>\` with the exe, `app.txt`, `icon.bmp`; Home's Apps tile starts them.
   `apps/sdk/homeapp.h` is their kit (topmost window, hide for car/Home, Home button = post 0x8002, theme.txt), `apps/template/`
   the starting point; `docs/app-project-brief.md` is the brief for a separate project that builds one.
+- Icons: **one set for every app, Material Symbols Rounded** (outlined, weight 400, Apache-2.0); no hand-drawn icons.
+  `tools/icons.txt` lists them per app, `make icons` (`tools/icons.js`, Node + Playwright) renders the SVGs in
+  `third_party/material-symbols/rounded/` into each app's `icons.gen.h`; `apps/sdk/icons.h` draws them with
+  `ico(dc, ICO_x, box, cx, cy, fg, bg)` (bg = the colour under it). Sizes: docs/app-project-brief.md, Icons.
 - `apps/nav/`: our Navigation app (docs/nav.md), a separate app; its map `home.map` comes from `tools/navmap.py` (OSM roads +
   the route to one destination precomputed for every road node), `make navmap` rebuilds it.
 - `apps/hello/`: minimal single-file app (the first one that ran on the unit).

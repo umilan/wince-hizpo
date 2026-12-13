@@ -10,6 +10,9 @@
  *   ha_show()            show the app again (e.g. when started a second time)
  *   ha_touch(lp, &x, &y) mouse messages: the tap position, corrected with Home's touch calibration (Tools > Calibrate,
  *                        calx= / caly= in \SDMMC\Home\settings.txt; loaded by ha_theme_load)
+ * Icons: apps/sdk/icons.h (include it and the app's icons.gen.h after this file): ico(dc, ICO_x, box, cx, cy, fg, bg),
+ * the one icon set every app uses (Material Symbols Rounded; tools/icons.txt, make icons). ha_stroke is for lines
+ * that are not icons (check boxes).
  * Rules that keep the car usable: nothing interactive above y = 72, the Home button is the leftmost one on the bottom
  * row, the window hides whenever it is not in front (a hidden-but-topmost window under the car's OSD layer would take
  * every tap meant for the car).
@@ -236,7 +239,7 @@ static void ha_button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label,
     ha_upper(u, label, 48);
     ha_text(dc, u, l + 4, t, r - 4, b, HA_F_LABEL, pressed || on ? HA.text : HA.light, HA_DT_C);
 }
-static void ha_stroke(HANDLE dc, const int *p, int n, int closed, int lit) {      /* outline icons: Home's pen */
+static void ha_stroke(HANDLE dc, const int *p, int n, int closed, int lit) {      /* lines (check boxes); icons: icons.h */
     /* points p[0..2n-1]; 3 px core over a 5 px edge in the colour 40 % of the way to the background;
        grey (HA.icon) at rest, white (HA.text) when pressed or active. Keep icons inside a 30 px tall box. */
     DWORD core = lit ? HA.text : HA.icon, edge, bg = HA.bg;
