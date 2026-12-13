@@ -144,7 +144,10 @@ static void tune_tick(DWORD now) {
             if (g_scan_n >= MAXST || now - g_tune_t0 > 180000) { scan_end(); return; }
         }
     }
-    if (!radio_fm(f)) { tune_stop(L"Radio: switch to FM first (settings)."); return; }
+    if (!radio_fm(f)) {                                 /* AM: a band switch to FM may still be on its way */
+        if (g_tune && now - g_tune_t0 < 9000) return;
+        tune_stop(L"Radio: switch to FM first (settings)."); return;
+    }
     if (g_scan) { k = 0x443; g_tune_wait = 2; }
     else if (g_tune) {
         d = (int)g_tune - (int)f;
@@ -196,7 +199,7 @@ static void paint_radio(HANDLE dc) {
         m_volbar(dc);
         return;
     }
-    if (g_carknown && g_csrc == 1 && rec && radio_am(fq)) {   /* AM: the frequency, seek down / settings / mute / seek up */
+    if (!lst && g_carknown && g_csrc == 1 && rec && radio_am(fq)) {   /* list closed, AM: the frequency, seeks */
         radio_ftext(f, fq, 0);
         __imp_wsprintfW(t, L"%s kHz", f);
         m_big(dc, t, 140, 218);
@@ -207,8 +210,9 @@ static void paint_radio(HANDLE dc) {
         m_icon(dc, A_RSEEK, 1, 742, 352);
     } else if (lst) {                                   /* the default radio screen (the owner's design, Dec 13): always this,
                                                            also while the car is on another source: a row switches + tunes */
+        int am = g_carknown && g_csrc == 1 && rec && radio_am(fq);   /* the car on AM (seen on the unit, Dec 13) */
         const WCHAR *state = !g_carknown ? L"Car app not found" : g_csrc != 1 ? (busy ? L"Switching to the radio..." : L"Radio is off: tap a station")
-                           : !g_radok ? L"No radio data" : NULL;
+                           : !g_radok ? L"No radio data" : am ? L"AM: tap a station for FM" : NULL;
         DWORD show = fm ? fq : 0;
         int cx = 202, k = known_at(show), rows = music_rows();
         cur = show ? st_index(show) : -1;
@@ -231,7 +235,9 @@ static void paint_radio(HANDLE dc) {
         /* left: the logo box, the big line, the line under it */
         if (show) draw_logo(dc, show, cx - 52, 131, cx + 52, 235);
         else { rrect(dc, cx - 52, 131, cx + 52, 235, b_line, 14); rrect(dc, cx - 50, 133, cx + 50, 233, b_bg, 12); }
-        if (show) st_name(t, show); else wcpy(t, L"Radio", 60);
+        if (show) st_name(t, show);
+        else if (am) { radio_ftext(f, fq, 0); __imp_wsprintfW(t, L"AM %s kHz", f); }
+        else wcpy(t, L"Radio", 60);
         m_upper(u, t, 60);
         text(dc, u, 8, 250, RL_L - 4, 302, m_width(dc, u, f_song2) <= RL_L - 12 ? f_song2 : m_width(dc, u, f_artist) <= RL_L - 12 ? f_artist : f_mtab, T->text, DT_C);
         if (g_scan) { WCHAR g[16]; radio_ftext(g, g_tune_seen, 1); __imp_wsprintfW(t, L"SCANNING... %s  (%d FOUND)", g, g_scan_n); }

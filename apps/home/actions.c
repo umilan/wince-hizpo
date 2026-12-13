@@ -79,6 +79,12 @@ static void action(int id, int arg) {
         if (!g_vok) { say(L"The car app is not the known one (or not running)."); break; }
         tune_to(want);
         if (g_csrc != 1 && !g_kqn && car_go(3)) return;  /* radio first: the car's screen, then NAVI back */
+        if (g_csrc == 1 && rec && radio_am(fq) && !g_kqn) {   /* on AM: the car's band key to FM first (its radio screen) */
+            kq_add(0xC11); kq_add(KQ_DELAY | 900); kq_add(KQ_BAND | 0); kq_add(KQ_DELAY | 700); kq_add(KQ_NAVI);
+            LOG(LV_INFO, L"Radio: AM -> FM for %u", want);
+            hide(0, 0);
+            return;
+        }
         break;
     }
     case A_RLIST: g_rlist = !g_rlist; break;

@@ -25,6 +25,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.34**: also on AM (the unit was on AM 522 kHz in the Dec 13 log, the reason the list was missing):
+  the list screen shows "AM 522 kHz", and a tapped station switches the car to FM (band key) and tunes it.
 - Dec 13: **Home v0.33**: the Radio page is always the station-list screen (owner's design), also while the car is on another
   source or its radio data is missing (before: a bare "Radio is off" page without the list or the list icon).
 - Dec 13: **Navigation app** (docs/nav.md): own OSM map, guidance to Trnavská 47, preview-tested.
