@@ -120,7 +120,7 @@ static void paint_av(HANDLE dc) {
     m_volbar(dc);
 }
 static void paint_bt(HANDLE dc) {                    /* PG_BT: Media page (BT music + sources), PG_PHONE: calls etc. */
-    static const WCHAR *const L5[] = { L"Menu", L"Calls", L"Contacts", L"Keypad", L"Device" };
+    static const WCHAR *const L5[] = { L"Back", L"Calls", L"Contacts", L"Keypad", L"Device" };
     int gap = 10, w = (g_sw - 24 - gap * 4) / 5, y = bar_y(), i;
     if (g_page == PG_BT && g_bst >= 8 && g_bst <= 10) { g_page = PG_PHONE; g_btab = BT_CALLS; }   /* calls live on the Phone page */
     if (g_page == PG_BT) { bt_media(dc); return; }
@@ -132,7 +132,7 @@ static void paint_bt(HANDLE dc) {                    /* PG_BT: Media page (BT mu
     else if (g_btab == BT_PHONE) bt_phone(dc);
     else bt_list(dc);
     if (g_page == PG_BT) { src_bar(dc, 1); return; }
-    button(dc, 12, y, 12 + w, cbot() - 8, L5[0], A_HOME, 0, 0);
+    button(dc, 12, y, 12 + w, cbot() - 8, L5[0], A_TOOLS, 0, 0);   /* Phone is on the Tools page */
     for (i = 1; i < 5; i++) button(dc, 12 + i * (w + gap), y, i == 4 ? g_sw - 12 : 12 + i * (w + gap) + w, cbot() - 8, L5[i], A_BTAB, i, g_btab == i);
 }
 static void bt_action(int id, int arg) {
