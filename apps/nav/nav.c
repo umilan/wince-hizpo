@@ -6,7 +6,7 @@
  * destination and the distance / time left (a shortest-path tree). This app reads GPS NMEA from COM1 (else COM2),
  * snaps the position to the nearest road (heading-aware), follows the next-pointers to draw the route and find the next
  * turn. Off the route = simply a different start node, so it "re-routes" at once.
- * Screen: top line (no taps), turn panel on the left, map on the right (course-up), buttons along the bottom.
+ * Screen (owner's layout): panel on the left (speed, turn, distance, to go, zoom, Home), the map course-up on the right.
  * GPS: read only (no writes to the port); the port is polled from the 100 ms timer, nothing blocks.
  */
 #include "../ceprobe/base.h"
@@ -337,10 +337,12 @@ static void on_fix(void) {
 
 /* ---------------- drawing: the map into a 24-bit DIB, the rest with GDI ---------------- */
 static int g_w = 800, g_h = 480;
-#define PANEL_W 264
+/* the owner's layout (Dec 13): a 232 px panel on the left (speed, turn, distance, to go, zoom, Home), the map
+   on the whole height of the rest; no top line */
+#define PANEL_W 232
 #define MAP_X PANEL_W
-#define MAP_Y 72
-#define BTN_T (g_h - 80)
+#define MAP_Y 0
+#define BTN_T 382                                       /* zoom row 382..424, Home 432..474 */
 static int MW, MH;                                      /* map size */
 static BYTE *g_px;                                      /* DIB bits, top-down, stride MW * 3 */
 static HANDLE g_dib;
@@ -569,23 +571,18 @@ static const WCHAR *man_text(int m) {
     }
     return L"";
 }
-static int btn_at(int x, int y) {                       /* bottom row: [Home] [-] [+] */
-    if (y < BTN_T || y >= g_h - 12) return -1;
-    if (x >= 12 && x < 172) return 0;
-    if (x >= 184 && x < 294) return 1;
-    if (x >= 306 && x < 416) return 2;
+static int btn_at(int x, int y) {                       /* [-] [+] over a wide [Home] (owner's layout) */
+    if (x < 6 || x >= PANEL_W - 6) return -1;
+    if (y >= 432 && y < 474) return 0;
+    if (y >= BTN_T && y < 424) return x < PANEL_W / 2 ? 1 : 2;
     return -1;
 }
 static void paint(HANDLE dc) {
-    WCHAR t[96], u[96], gps[40];
+    WCHAR t[96], u[96];
     DWORD now = __imp_GetTickCount();
+    int cx = PANEL_W / 2;
     ha_fill(dc, 0, 0, g_w, g_h, HA.bg);
-    if (!g_port) wcpy(gps, L"NO GPS PORT", 40);
-    else if (!g_rx_at || now - g_rx_at > 3000) __imp_wsprintfW(gps, L"COM%d: NO DATA", g_port);
-    else if (!g_fix.ok) __imp_wsprintfW(gps, L"GPS: NO FIX (%d)", g_fix.sats);
-    else __imp_wsprintfW(gps, L"GPS %d  %d KM/H", g_fix.sats, g_fix.kmh10 / 10);
-    ha_top(dc, g_w, L"Navigation", gps);
-    /* the map, right of the panel */
+    /* the map, right of the panel, full height */
     if (S.have) {
         g_cx = S.px; g_cy = S.py; g_rot = S.head;
         g_ox = MW / 2; g_oy = MH * 3 / 4;
@@ -603,26 +600,36 @@ static void paint(HANDLE dc) {
         __imp_DeleteDC(mdc);
     }
     if (!S.have) {
-        ha_tile(dc, MAP_X + 40, MAP_Y + 18, MAP_X + MW - 40, MAP_Y + 70, HA.tile);
+        ha_tile(dc, MAP_X + 30, 18, MAP_X + MW - 30, 70, HA.tile);
         ha_text(dc, H ? (g_fix.ok ? L"No road near the position" : L"Waiting for the GPS position...") : g_err,
-                MAP_X + 50, MAP_Y + 18, MAP_X + MW - 50, MAP_Y + 70, HA_F_LABEL, HA.text, HA_DT_C);
+                MAP_X + 40, 18, MAP_X + MW - 40, 70, HA_F_LABEL, HA.text, HA_DT_C);
     }
-    /* the turn panel */
-    ha_fill(dc, 0, MAP_Y, PANEL_W, BTN_T - 4, HA.bg);
+    ha_text(dc, L"© OpenStreetMap", MAP_X, g_h - 26, g_w - 8, g_h - 4, HA_F_SMALL, HA.mute, 0x8826);
+    /* the panel: speed (or the GPS state) on top, no taps there */
+    if (!g_port) wcpy(t, L"NO GPS PORT", 96);
+    else if (!g_rx_at || now - g_rx_at > 3000) __imp_wsprintfW(t, L"COM%d: NO DATA", g_port);
+    else if (!g_fix.ok) __imp_wsprintfW(t, L"NO GPS FIX (%d)", g_fix.sats);
+    else __imp_wsprintfW(t, L"%d KM/H", g_fix.kmh10 / 10);
+    ha_text(dc, t, 0, 8, PANEL_W, 52, HA_F_HDR, HA.light, HA_DT_C);
     if (S.have) {
         if (S.arrived) {
-            man_icon(dc, PANEL_W / 2, MAP_Y + 70, M_ARRIVE, 0);
-            ha_text(dc, L"ARRIVED", 0, MAP_Y + 136, PANEL_W, MAP_Y + 186, HA_F_BIG2, HA.text, HA_DT_C);
+            man_icon(dc, cx, 112, M_ARRIVE, 0);
+            ha_text(dc, L"ARRIVED", 0, 176, PANEL_W, 222, HA_F_BIG2, HA.text, HA_DT_C);
+            ha_text(dc, L"Trnavská 47", 6, 227, PANEL_W - 6, 253, HA_F_LABEL, HA.light, HA_DT_C);
         } else {
-            man_icon(dc, PANEL_W / 2, MAP_Y + 70, S.man, S.man_exit);
+            man_icon(dc, cx, 112, S.man, S.man_exit);
             fmt_dist(t, S.man_d);
-            ha_text(dc, t, 0, MAP_Y + 136, PANEL_W, MAP_Y + 186, HA_F_BIG2, HA.text, HA_DT_C);
+            ha_text(dc, t, 0, 176, PANEL_W, 222, HA_F_BIG2, HA.text, HA_DT_C);
             if (S.man == M_ROUND) __imp_wsprintfW(u, L"Exit %d", S.man_exit);
             else wcpy(u, man_text(S.man), 96);
-            ha_text(dc, u, 8, MAP_Y + 186, PANEL_W - 8, MAP_Y + 212, HA_F_LABEL, HA.light, HA_DT_C);
+            ha_text(dc, u, 6, 227, PANEL_W - 6, 253, HA_F_LABEL, HA.light, HA_DT_C);
             seg_name(S.man == M_ARRIVE ? -1 : S.man_seg, t, 96);
             if (S.man == M_ARRIVE) wcpy(t, L"Trnavská 47", 96);
-            ha_text(dc, t, 8, MAP_Y + 212, PANEL_W - 8, MAP_Y + 240, HA_F_LABEL, HA.text, HA_DT_C);
+            ha_text(dc, t, 6, 254, PANEL_W - 6, 280, HA_F_LABEL, HA.text, HA_DT_C);
+        }
+        if (S.off > 60) {
+            __imp_wsprintfW(u, L"%d m from the road", S.off);
+            ha_text(dc, u, 0, 280, PANEL_W, 302, HA_F_SMALL, HA.dim, HA_DT_C);
         }
         {                                               /* to go: distance, minutes, arrival time */
             SYSTEMTIME st;
@@ -631,33 +638,26 @@ static void paint(HANDLE dc) {
             at = st.hour * 60 + st.minute + mins;
             fmt_dist(t, (int)S.rem);
             __imp_wsprintfW(u, L"%s  %d min", t, mins);
-            ha_text(dc, u, 0, BTN_T - 66, PANEL_W, BTN_T - 38, HA_F_LABEL, HA.light, HA_DT_C);
+            ha_text(dc, u, 0, 304, PANEL_W, 332, HA_F_LABEL, HA.light, HA_DT_C);
             __imp_wsprintfW(u, L"arrive %d:%02d", (at / 60) % 24, at % 60);
-            ha_text(dc, u, 0, BTN_T - 38, PANEL_W, BTN_T - 12, HA_F_SMALL, HA.dim, HA_DT_C);
-        }
-        if (S.off > 60) {
-            __imp_wsprintfW(u, L"%d m from the road", S.off);
-            ha_text(dc, u, 0, MAP_Y + 240, PANEL_W, MAP_Y + 262, HA_F_SMALL, HA.dim, HA_DT_C);
+            ha_text(dc, u, 0, 333, PANEL_W, 357, HA_F_SMALL, HA.dim, HA_DT_C);
         }
     } else {
-        man_icon(dc, PANEL_W / 2, MAP_Y + 70, M_NONE, 0);
-        ha_text(dc, L"TRNAVSKÁ 47", 0, MAP_Y + 150, PANEL_W, MAP_Y + 186, HA_F_LABEL, HA.text, HA_DT_C);
-        ha_text(dc, L"Pezinok", 0, MAP_Y + 186, PANEL_W, MAP_Y + 212, HA_F_SMALL, HA.dim, HA_DT_C);
+        man_icon(dc, cx, 112, M_NONE, 0);
+        ha_text(dc, L"TRNAVSKÁ 47", 0, 190, PANEL_W, 222, HA_F_LABEL, HA.text, HA_DT_C);
+        ha_text(dc, L"Pezinok", 0, 222, PANEL_W, 248, HA_F_SMALL, HA.dim, HA_DT_C);
     }
-    /* bottom row: Home leftmost, zoom */
-    ha_fill(dc, 0, BTN_T - 4, g_w, g_h, HA.bg);
-    ha_button(dc, 12, BTN_T, 172, g_h - 12, L"Home", g_press == 0, 0);
-    ha_button(dc, 184, BTN_T, 294, g_h - 12, L"", g_press == 1, 0);
-    ha_button(dc, 306, BTN_T, 416, g_h - 12, L"", g_press == 2, 0);
+    /* zoom - / +, then Home along the bottom (the only button on the bottom row) */
+    ha_button(dc, 4, BTN_T - 2, cx - 2, 426, L"", g_press == 1, 0);
+    ha_button(dc, cx + 2, BTN_T - 2, PANEL_W - 4, 426, L"", g_press == 2, 0);
+    ha_button(dc, 4, 430, PANEL_W - 4, 476, L"Home", g_press == 0, 0);
     {
-        int ym = (BTN_T + g_h - 12) / 2, mx = 239, px2 = 361;
-        int m[4] = { mx - 16, ym, mx + 16, ym }, pv[4] = { px2 - 16, ym, px2 + 16, ym }, ph[4] = { px2, ym - 16, px2, ym + 16 };
+        int ym = (BTN_T + 424) / 2, mx = (6 + cx) / 2, px2 = (cx + PANEL_W - 6) / 2;
+        int m[4] = { mx - 14, ym, mx + 14, ym }, pv[4] = { px2 - 14, ym, px2 + 14, ym }, ph[4] = { px2, ym - 14, px2, ym + 14 };
         ha_stroke(dc, m, 2, 0, g_press == 1);
         ha_stroke(dc, pv, 2, 0, g_press == 2);
         ha_stroke(dc, ph, 2, 0, g_press == 2);
     }
-    ha_text(dc, L"TO TRNAVSKÁ 47, PEZINOK", 430, BTN_T, g_w - 16, BTN_T + 36, HA_F_SMALL, HA.light, 0x8826);
-    ha_text(dc, L"Map: © OpenStreetMap contributors", 430, BTN_T + 34, g_w - 16, g_h - 12, HA_F_SMALL, HA.mute, 0x8826);
 }
 
 static void make_dib(HANDLE dc) {
@@ -752,7 +752,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     g_w = __imp_GetSystemMetrics(0); g_h = __imp_GetSystemMetrics(1);
     if (g_w < 320) g_w = 800;
     if (g_h < 240) g_h = 480;
-    MW = (g_w - PANEL_W) & ~3; MH = BTN_T - 4 - MAP_Y;
+    MW = (g_w - PANEL_W) & ~3; MH = g_h - MAP_Y;
     ha_fonts();
     if (!map_load()) LOG(LV_ERR, L"%s", g_err);
     if (!ha_window(CLS, L"Navigation", wndproc, inst)) return 1;
