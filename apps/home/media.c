@@ -80,9 +80,9 @@ static void m_top(HANDLE dc, const WCHAR *left, int mark, const WCHAR *right) { 
 }
 static void m_tabs(HANDLE dc, int act) {
     WCHAR t[12];
-    int i, tw = g_sw / 7;
-    for (i = 0; i < 7; i++) {
-        int l = i * tw, r = i == 6 ? g_sw : l + tw, pr = g_press >= 0 && g_btn[g_press].id == (i ? A_SRC : A_HOME) && g_btn[g_press].arg == SRC_A[i];
+    int i, tw = g_sw / NSRC;
+    for (i = 0; i < NSRC; i++) {
+        int l = i * tw, r = i == NSRC - 1 ? g_sw : l + tw, pr = g_press >= 0 && g_btn[g_press].id == (i ? A_SRC : A_HOME) && g_btn[g_press].arg == SRC_A[i];
         add_btn(l, 72, r, 118, i ? A_SRC : A_HOME, SRC_A[i]);
         m_upper(t, SRC_L[i], 12);
         text(dc, t, l, 72, r, 116, f_mtab, SRC_A[i] == act || pr ? T->accent : T->dim, DT_C);

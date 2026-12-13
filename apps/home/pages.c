@@ -320,12 +320,13 @@ static void paint_settings(HANDLE dc) {
 }
 /* The Media pages' bottom row: Home, then the sources. BT and SD are Home's own pages, Video is the Video page;
    Radio / CD / USB / AUX open the car's own screens (car_source below). */
-static const WCHAR *const SRC_L[7] = { L"Menu", L"BT", L"Radio", L"CD", L"AUX", L"SD", L"AV" };   /* the owner's design order */
-static const int SRC_A[7] = { 0, 1, 3, 4, 6, 2, 7 };   /* A_SRC args: 1 BT, 2 SD, 3 Radio, 4 CD, 5 USB, 6 AUX, 7 Video */
+#define NSRC 6                                          /* the video input is not a player tab (owner, Dec 13): Menu tile */
+static const WCHAR *const SRC_L[NSRC] = { L"Menu", L"BT", L"Radio", L"CD", L"AUX", L"SD" };   /* the owner's design order */
+static const int SRC_A[NSRC] = { 0, 1, 3, 4, 6, 2 };   /* A_SRC args: 1 BT, 2 SD, 3 Radio, 4 CD, 5 USB, 6 AUX, 7 Video */
 static void src_bar(HANDLE dc, int active) {
-    int gap = 8, w = (g_sw - 24 - 6 * gap) / 7, y = bar_y(), i;
-    for (i = 0; i < 7; i++)
-        button(dc, 12 + i * (w + gap), y, i == 6 ? g_sw - 12 : 12 + i * (w + gap) + w, cbot() - 8, SRC_L[i], i ? A_SRC : A_HOME, SRC_A[i], SRC_A[i] == active);
+    int gap = 8, w = (g_sw - 24 - (NSRC - 1) * gap) / NSRC, y = bar_y(), i;
+    for (i = 0; i < NSRC; i++)
+        button(dc, 12 + i * (w + gap), y, i == NSRC - 1 ? g_sw - 12 : 12 + i * (w + gap) + w, cbot() - 8, SRC_L[i], i ? A_SRC : A_HOME, SRC_A[i], SRC_A[i] == active);
 }
 #define MROW 46                                         /* SD page song list: 6 rows from y 124 */
 static int music_top(void) { return 124; }
