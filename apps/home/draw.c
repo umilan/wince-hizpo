@@ -158,7 +158,7 @@ enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR,
        A_RSEEK, A_RTUNE, A_RPRE, A_RBAND, A_RSCAN, A_CDKEY, A_CARSCR, A_MLIST, A_SHEET,
        A_RST, A_RROW, A_RLIST, A_RSHEET, A_WIN, A_WSHEET, A_RAPP, A_APPVIEW,
-       A_TOOLS, A_CAL, A_CALSAVE, A_CALOFF, A_WDESK, A_WFILES, A_STRIP };
+       A_TOOLS, A_CAL, A_CALSAVE, A_CALOFF, A_WDESK, A_WFILES, A_STRIP, A_TINT, A_ACCENT, A_TTEXT };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */

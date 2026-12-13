@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.38 colours**: the five fixed themes are replaced by a background tint (7), an accent (9) and a
+  "Tint text" check box in Settings (owner's request); the theme is built from them (settings.txt tint= / accent= /
+  tinttext=, old theme= converted).
 - Dec 13: **Navigation**: arrival within 60 m (road or straight line), GPS jumps the speed can't explain ignored (up
   to 3 fixes), taps through Home's touch calibration (also in the app kit / Template). Home: when radio tuning gives
   up, the log has the record, band, source and key state plus one more raw dump. Needs a device run.

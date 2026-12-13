@@ -308,24 +308,40 @@ static void paint_settings(HANDLE dc) {
     static const WCHAR *const L2[] = { L"Menu", L"Close Home" };
     static const int I2[] = { A_HOME, A_CLOSE };
     WCHAR t[300];
-    int i, y = HDR_H + 16, w = (g_sw - 24 - (NTHEME - 1) * 12) / NTHEME;
+    int i, y = HDR_H + 14;
     header(dc, L"Settings");
-    text(dc, L"Theme", 24, y, 300, y + 34, f_bold, T->text, DT_ONE);
-    y += 40;
-    for (i = 0; i < NTHEME; i++) {
-        const Theme *th = &g_themes[i];
-        HANDLE b1 = __imp_CreateSolidBrush(th->tile), b2 = __imp_CreateSolidBrush(th->accent), b3 = __imp_CreateSolidBrush(th->bg);
-        int l = 12 + i * (w + 12);
-        add_btn(l, y, l + w, y + 80, A_THEME, i);
-        box(dc, l, y, l + w, y + 80, i == g_theme ? b_accent : b_btn, 16);
-        box(dc, l + 5, y + 5, l + w - 5, y + 75, b3, 12);
-        box(dc, l + 14, y + 12, l + 50, y + 40, b1, 8);   /* tile swatch, accent dot and bar, name below */
-        disc(dc, l + 32, y + 26, 7, b2);
-        fill(dc, l + 60, y + 22, l + w - 14, y + 30, b2);
-        text(dc, th->name, l + 8, y + 44, l + w - 8, y + 72, f_small, th->text, DT_C);
-        __imp_DeleteObject(b1); __imp_DeleteObject(b2); __imp_DeleteObject(b3);
+    text(dc, L"Background", 24, y, 200, y + 46, f_bold, T->text, DT_ONE);   /* tint swatches: the tile colour on its background */
+    for (i = 0; i < NTINT; i++) {
+        int l = 206 + i * 62, sel = i == g_tint;
+        HANDLE bt, bb;
+        DWORD c = TINTS[i].c;
+        bt = __imp_CreateSolidBrush(i ? mixc(32, c, 30) : RGBc(40, 40, 40));
+        bb = __imp_CreateSolidBrush(i ? mixc(0, c, 12) : 0);
+        add_btn(l, y, l + 54, y + 46, A_TINT, i);
+        box(dc, l, y, l + 54, y + 46, sel ? b_accent : b_line, 12);
+        box(dc, l + 3, y + 3, l + 51, y + 43, bb, 10);
+        box(dc, l + 12, y + 12, l + 42, y + 34, bt, 6);
+        __imp_DeleteObject(bt); __imp_DeleteObject(bb);
     }
-    y += 92;
+    {   /* check box: tint the text too */
+        int l = 652, pr = g_press >= 0 && g_btn[g_press].id == A_TTEXT;
+        add_btn(l - 6, y, g_sw - 8, y + 46, A_TTEXT, 0);
+        box(dc, l, y + 11, l + 24, y + 35, g_ttext ? b_accent : b_line, 5);
+        if (!g_ttext) box(dc, l + 3, y + 14, l + 21, y + 32, b_bg, 3);
+        else { int k; for (k = 0; k < 4; k++) { fill(dc, l + 5 + k, y + 22 + k, l + 7 + k, y + 25 + k, b_on); } for (k = 0; k < 9; k++) fill(dc, l + 9 + k, y + 25 - k, l + 11 + k, y + 28 - k, b_on); }
+        text(dc, L"Tint text", l + 32, y, g_sw - 8, y + 46, f_mtab, pr ? T->accent : T->text, DT_ONE);
+    }
+    y += 56;
+    text(dc, L"Accent", 24, y, 200, y + 46, f_bold, T->text, DT_ONE);
+    for (i = 0; i < NACCENT; i++) {
+        int cx = 233 + i * 62, sel = i == g_accent;
+        HANDLE ba = __imp_CreateSolidBrush(ACCENTS[i].c);
+        add_btn(cx - 29, y, cx + 29, y + 46, A_ACCENT, i);
+        if (sel) ring(dc, cx, y + 23, 22, 3, b_text, b_bg);
+        disc(dc, cx, y + 23, 15, ba);
+        __imp_DeleteObject(ba);
+    }
+    y += 56;
     text(dc, L"Clock", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);
     button(dc, 300, y, 470, y + 46, L"24 hours", A_CLOCK, 1, g_clock24);
     button(dc, 482, y, 652, y + 46, L"12 hours", A_CLOCK, 0, !g_clock24);

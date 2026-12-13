@@ -10,33 +10,60 @@
      track   slider tracks, separators
    Outline icons get a soft edge: the same colour blended 40 % into bg (b_h*). */
 typedef struct { const WCHAR *name; DWORD bg, panel, tile, btn, accent, on_accent, text, light, dim, mute, icon, line, track; } Theme;
-static const Theme g_themes[] = {
-    { L"Black",     RGBc(0, 0, 0),    RGBc(0, 0, 0),    RGBc(32, 32, 32), RGBc(32, 32, 32), RGBc(255, 255, 255), RGBc(0, 0, 0),
-      RGBc(255, 255, 255), RGBc(196, 196, 196), RGBc(138, 138, 138), RGBc(110, 110, 110), RGBc(128, 128, 128), RGBc(70, 70, 70), RGBc(28, 28, 28) },
-    { L"Black red", RGBc(0, 0, 0),    RGBc(0, 0, 0),    RGBc(32, 32, 32), RGBc(32, 32, 32), RGBc(235, 40, 50),   RGBc(255, 255, 255),
-      RGBc(255, 255, 255), RGBc(196, 196, 196), RGBc(138, 138, 138), RGBc(110, 110, 110), RGBc(128, 128, 128), RGBc(70, 70, 70), RGBc(28, 28, 28) },
-    { L"Black blue", RGBc(0, 0, 0),   RGBc(0, 0, 0),    RGBc(32, 32, 32), RGBc(32, 32, 32), RGBc(40, 150, 255),  RGBc(255, 255, 255),
-      RGBc(255, 255, 255), RGBc(196, 196, 196), RGBc(138, 138, 138), RGBc(110, 110, 110), RGBc(128, 128, 128), RGBc(70, 70, 70), RGBc(28, 28, 28) },
-    { L"Graphite",  RGBc(18, 20, 24), RGBc(18, 20, 24), RGBc(44, 48, 58), RGBc(44, 48, 58), RGBc(255, 145, 30),  RGBc(20, 20, 20),
-      RGBc(238, 240, 245), RGBc(200, 204, 212), RGBc(145, 150, 162), RGBc(112, 116, 126), RGBc(140, 144, 152), RGBc(84, 88, 98), RGBc(40, 44, 52) },
-    { L"Midnight",  RGBc(8, 13, 26),  RGBc(8, 13, 26),  RGBc(24, 38, 66), RGBc(24, 38, 66), RGBc(40, 150, 255),  RGBc(255, 255, 255),
-      RGBc(235, 242, 255), RGBc(190, 204, 228), RGBc(130, 150, 185), RGBc(100, 116, 146), RGBc(130, 150, 185), RGBc(60, 78, 112), RGBc(26, 38, 62) },
+/* The theme is built from three settings (owner, Dec 13): a background tint, an accent colour and whether the text is
+   tinted too. Neutral = the owner's black BT screen (pure black, dark grey tiles, white / grey text). */
+typedef struct { const WCHAR *name; DWORD c; } Swatch;
+static const Swatch TINTS[] = {
+    { L"Black", 0 }, { L"Slate", RGBc(110, 130, 160) }, { L"Blue", RGBc(40, 110, 255) }, { L"Red", RGBc(230, 40, 50) },
+    { L"Green", RGBc(40, 190, 90) }, { L"Purple", RGBc(150, 70, 230) }, { L"Amber", RGBc(255, 150, 30) },
 };
-#define NTHEME ((int)(sizeof g_themes / sizeof g_themes[0]))
+static const Swatch ACCENTS[] = {
+    { L"White", RGBc(255, 255, 255) }, { L"Red", RGBc(235, 40, 50) }, { L"Orange", RGBc(255, 145, 30) }, { L"Yellow", RGBc(250, 210, 40) },
+    { L"Green", RGBc(60, 200, 90) }, { L"Teal", RGBc(30, 200, 200) }, { L"Blue", RGBc(40, 150, 255) }, { L"Purple", RGBc(170, 90, 255) },
+    { L"Pink", RGBc(255, 80, 160) },
+};
+#define NTINT ((int)(sizeof TINTS / sizeof TINTS[0]))
+#define NACCENT ((int)(sizeof ACCENTS / sizeof ACCENTS[0]))
+static int g_tint, g_accent, g_ttext;                  /* indexes into TINTS / ACCENTS; g_ttext: text tinted too */
+static Theme g_th;
+static WCHAR g_thname[40];
+static DWORD mixc(DWORD grey, DWORD c, int pct) {      /* grey (one value per channel) moved pct % towards c */
+    DWORD r = (grey * (100 - pct) + (c & 0xFF) * pct) / 100, g = (grey * (100 - pct) + (c >> 8 & 0xFF) * pct) / 100,
+          b = (grey * (100 - pct) + (c >> 16 & 0xFF) * pct) / 100;
+    return r | g << 8 | b << 16;
+}
+static void build_theme(void) {
+    DWORD h = TINTS[g_tint].c, a = ACCENTS[g_accent].c;
+    int t = g_tint ? 1 : 0, tt = t && g_ttext;          /* Black: plain greys */
+    g_th.bg = g_th.panel = t ? mixc(0, h, 9) : 0;
+    g_th.tile = g_th.btn = t ? mixc(32, h, 18) : RGBc(32, 32, 32);
+    g_th.track = t ? mixc(28, h, 14) : RGBc(28, 28, 28);
+    g_th.line = t ? mixc(70, h, 20) : RGBc(70, 70, 70);
+    g_th.icon = t ? mixc(128, h, 16) : RGBc(128, 128, 128);
+    g_th.text = tt ? mixc(255, h, 10) : RGBc(255, 255, 255);
+    g_th.light = tt ? mixc(196, h, 16) : RGBc(196, 196, 196);
+    g_th.dim = tt ? mixc(138, h, 22) : RGBc(138, 138, 138);
+    g_th.mute = tt ? mixc(110, h, 22) : RGBc(110, 110, 110);
+    g_th.accent = a;
+    g_th.on_accent = ((a & 0xFF) * 3 + (a >> 8 & 0xFF) * 6 + (a >> 16 & 0xFF)) / 10 > 170 ? 0 : RGBc(255, 255, 255);
+    __imp_wsprintfW(g_thname, L"%s, %s%s", TINTS[g_tint].name, ACCENTS[g_accent].name, tt ? L", tinted" : L"");
+    g_th.name = g_thname;
+}
 #define MAXST 40
 static WORD g_stf[MAXST];                              /* Radio page: the station list (FM, 10 kHz units), sorted */
 static int g_nst = -1, g_ta = 1;                         /* -1: not loaded (the default list); g_ta: traffic info (RDS) */
-static int g_theme, g_clock24 = 1, g_vport, g_mvol = 8, g_shuffle, g_repeat = 1;   /* g_repeat: SD player 0 off, 1 all, 2 one */  /* g_mvol: music volume 0..10 */     /* g_vport: video input (CVBS port 0..4) last used */
+static int g_clock24 = 1, g_vport, g_mvol = 8, g_shuffle, g_repeat = 1;   /* g_repeat: SD player 0 off, 1 all, 2 one */  /* g_mvol: music volume 0..10 */     /* g_vport: video input (CVBS port 0..4) last used */
 static HANDLE b_bg, b_panel, b_tile, b_btn, b_accent, b_on, b_text, b_light, b_dim, b_mute, b_icon, b_line, b_track;
 static HANDLE b_hicon, b_htext, b_hline, b_haccent;    /* soft edges of outline strokes */
 static HANDLE f_small, f_text, f_bold, f_title, f_clock, f_huge, f_song, f_song2, f_artist, f_mtab, f_mhdr, f_mclk, f_mtime;   /* f_song..: Media page */
-#define T (&g_themes[g_theme])
+#define T (&g_th)
 #define b_grid b_line
 static DWORD blend40(DWORD c, DWORD bg) {              /* 40 % c over bg */
     DWORD r = ((c & 0xFF) * 4 + (bg & 0xFF) * 6) / 10, g = ((c >> 8 & 0xFF) * 4 + (bg >> 8 & 0xFF) * 6) / 10, b = ((c >> 16 & 0xFF) * 4 + (bg >> 16 & 0xFF) * 6) / 10;
     return r | g << 8 | b << 16;
 }
 static void make_brushes(void) {
+    build_theme();
     HANDLE *b[] = { &b_bg, &b_panel, &b_tile, &b_btn, &b_accent, &b_on, &b_text, &b_light, &b_dim, &b_mute, &b_icon, &b_line, &b_track,
                     &b_hicon, &b_htext, &b_hline, &b_haccent };
     DWORD c[] = { T->bg, T->panel, T->tile, T->btn, T->accent, T->on_accent, T->text, T->light, T->dim, T->mute, T->icon, T->line, T->track,
@@ -124,8 +151,14 @@ static void load_settings(void) {
     __imp_ReadFile(h, buf, sizeof buf - 1, &got, NULL);
     __imp_CloseHandle(h);
     buf[got] = 0;
-    g_theme = ini_int(buf, "theme", 0);
-    if (g_theme < 0 || g_theme >= NTHEME) g_theme = 0;
+    {   /* tint= / accent= / tinttext=; older settings had theme= (0 Black, 1 Black red, 2 Black blue, 3 Graphite, 4 Midnight) */
+        static const BYTE OT[5] = { 0, 0, 0, 1, 2 }, OA[5] = { 0, 1, 6, 2, 6 };
+        int old = ini_int(buf, "theme", 0);
+        if (old < 0 || old > 4) old = 0;
+        g_tint = ini_int(buf, "tint", OT[old]); if (g_tint < 0 || g_tint >= NTINT) g_tint = 0;
+        g_accent = ini_int(buf, "accent", OA[old]); if (g_accent < 0 || g_accent >= NACCENT) g_accent = 0;
+        g_ttext = ini_int(buf, "tinttext", old >= 3) != 0;
+    }
     g_clock24 = ini_int(buf, "clock24", 1) != 0;
     g_vport = ini_int(buf, "video_in", 0);
     if (g_vport < 0 || g_vport > 4) g_vport = 0;
@@ -140,12 +173,12 @@ static void load_settings(void) {
             && cal_ok(g_calx, CAL_SX) && cal_ok(g_caly, CAL_SY);
 }
 static void save_settings(void) {
-    WCHAR p[MAXP], t[80];
+    WCHAR p[MAXP], t[200];
     HANDLE h;
     path_join(p, g_dir, L"settings.txt");
     h = fopen_w(p, 0);
     if (h == INVALID_HANDLE) { LOGERR(L"Saving settings"); return; }
-    __imp_wsprintfW(t, L"theme=%d\r\nclock24=%d\r\nvideo_in=%d\r\nvolume=%d\r\nshuffle=%d\r\nrepeat=%d\r\n", g_theme, g_clock24, g_vport, g_mvol, g_shuffle, g_repeat);
+    __imp_wsprintfW(t, L"tint=%d\r\naccent=%d\r\ntinttext=%d\r\nclock24=%d\r\nvideo_in=%d\r\nvolume=%d\r\nshuffle=%d\r\nrepeat=%d\r\n", g_tint, g_accent, g_ttext, g_clock24, g_vport, g_mvol, g_shuffle, g_repeat);
     fput(h, t);
     __imp_wsprintfW(t, L"traffic=%d\r\nstrip=%d\r\n", g_ta, g_strip);
     fput(h, t);

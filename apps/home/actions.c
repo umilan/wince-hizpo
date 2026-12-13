@@ -230,7 +230,10 @@ static void action(int id, int arg) {
         else { if (!g_tm_left) g_tm_left = g_tm_set * 1000; g_tm_end = now + g_tm_left; g_tm_run = 1; }
         break;
     case A_TM_RESET: g_tm_run = g_tm_alarm = 0; g_tm_left = g_tm_set * 1000; break;
-    case A_THEME: g_theme = arg; make_brushes(); save_settings(); write_theme(); LOG(LV_INFO, L"Theme: %s", T->name); break;
+    case A_TINT: case A_ACCENT: case A_TTEXT:          /* Settings: background tint, accent, tinted text */
+        if (id == A_TINT) g_tint = arg; else if (id == A_ACCENT) g_accent = arg; else g_ttext = !g_ttext;
+        make_brushes(); save_settings(); write_theme(); LOG(LV_INFO, L"Theme: %s", T->name);
+        break;
     case A_CLOCK: g_clock24 = arg; save_settings(); break;
     case A_STRIP: g_strip = arg; save_settings(); LOG(LV_INFO, L"Bottom strip: %s", arg ? L"compact" : L"player"); break;
     case A_CLOSE: LOG(LV_INFO, L"Home closed"); __imp_DestroyWindow(g_hwnd); return;
