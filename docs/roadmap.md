@@ -35,6 +35,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   1.05) / PocketXpdf. **Total Commander 2.51** for the card. Third-party apps come from `tools/extras.py` (hash-checked
   downloads, CABs unpacked by `tools/cabx.py`), not the repo. Home v0.43: Test guide step for them. Preview-tested
   (Files); the car run is pending.
+- Dec 13: **Home v0.44**: the car's volume sheet closes right after it appears while Home is up (owner's OK): Home
+  sets the car's own sheet countdown to its end (Settings > Volume sheet: Normal / Close / Minimize; Minimize taps the
+  sheet's minimize button instead). Test guide step. Needs a device run.
 - Dec 13: **Home v0.40**: Tools has a **Test guide** (what to try after a build, one screen a step, Open / Works /
   Problem, results and automatic checks in `Home\tests.txt`) and a **Log** page; Tools is 5 x 2 tiles. CE Probe's
   Guide keeps only the car-app copy step and points to Home's Test guide.

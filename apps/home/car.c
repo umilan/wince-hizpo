@@ -61,6 +61,53 @@ static void car_vol_set(int want) {
     g_vwant_t = __imp_GetTickCount();
     car_vol_step(g_vwant_t);
 }
+/* The car's volume sheet [likely, from code, Dec 13; docs/device.md 12, Volume]. Any volume change (knob or our keys)
+   shows it: the overlay object 0xC117D8, 800 x 100 at y 376, while the "overlay up" pointer 0xC61958 points at it.
+   The car's timer (0xD0740, base 0xC11518) counts ticks in +0x360 while it is up and not hiding (+0x36C = 0); past 50
+   it starts the slide-out (0xD0248) and sets +0x36C; a level change resets the count. Its minimize button (object
+   0xC11558, x 714..798) runs 0xD0408: the same slide-out. While Home is on screen (owner's OK, Dec 13):
+     1 (timer)  once the slide-in is over (+0x324 = 0), write 50 into the count: the car hides it on its next tick,
+                exactly as after its own timeout;
+     2 (button) post a tap on the minimize button to the car's window (if the car reads its taps from window messages).
+   Only for the known car app: the timer routine's literals (0xD0874: 0xC11518, 0xD0878: 0xC61958) and the show
+   routine's (0xD0734: 0xC117D8) are checked first, else nothing is written. */
+#define SH_OBJ  0xC117D8u
+#define SH_CUR  0xC61958u
+#define SH_BASE 0xC11518u
+static int g_sh_ok = -1;                                /* -1 not checked for this car app, 0 not the known code, 1 ok */
+static DWORD g_sh_pid, g_sh_t, g_sh_log_t, g_sh_tap;
+static int g_sh_n, g_sh_up;
+static void car_sheet_tick(DWORD now) {
+    DWORD lit[2], so = 0, cur = 0, anim = 1, hiding = 1, cnt = 0;
+    if (!g_vsheet || !g_vok) return;
+    if (g_sh_pid != g_carpid) { g_sh_pid = g_carpid; g_sh_ok = -1; }
+    if (g_sh_ok < 0) {
+        g_sh_ok = car_read(0xD0874u, lit, 8) && lit[0] == SH_BASE && lit[1] == SH_CUR && car_read(0xD0734u, &so, 4) && so == SH_OBJ;
+        LOG(g_sh_ok ? LV_INFO : LV_WARN, L"Volume sheet: %s", g_sh_ok ? L"car code as expected, closing it early is on" : L"not the known car code: left alone");
+    }
+    if (!g_sh_ok || !car_read(SH_CUR, &cur, 4)) return;
+    if (cur != SH_OBJ) { g_sh_up = 0; return; }         /* not up (or another overlay is) */
+    if (!g_sh_up) { g_sh_up = 1; g_sh_t = now; }
+    if (!car_read(SH_BASE + 0x36C, &hiding, 4) || hiding || !car_read(SH_BASE + 0x324, &anim, 4)) return;
+    if (anim && now - g_sh_t < 800) return;             /* let the slide-in finish (should it never clear: act anyway) */
+    if (g_vsheet == 1) {
+        if (!car_read(SH_BASE + 0x360, &cnt, 4) || cnt >= 50) return;
+        cnt = 50;
+        if (!p_WriteProcessMemory(g_carproc, (void *)(SH_BASE + 0x360), &cnt, 4, NULL)) { LOGERR(L"Volume sheet: writing the count"); g_vsheet = 0; return; }
+    } else {
+        HANDLE w = __imp_FindWindowW(L"MtkGps", NULL);
+        if (!w || !p_PostMessageW || now - g_sh_t < 150 || (int)(now - g_sh_tap) < 0) return;
+        g_sh_tap = now + 600;                           /* one tap, then wait */
+        p_PostMessageW(w, 0x0201, 1, (LPARAM)(426 << 16 | 756));
+        p_PostMessageW(w, 0x0202, 0, (LPARAM)(426 << 16 | 756));
+    }
+    g_sh_n++;
+    if (now - g_sh_log_t > 10000) {                     /* the log: at most one line in 10 s */
+        g_sh_log_t = now;
+        LOG(LV_OK, L"Volume sheet: closed early (%s), %d times so far, %u ms after it came up", g_vsheet == 1 ? L"timer" : L"button", g_sh_n, now - g_sh_t);
+    }
+}
+
 /* Car sources [likely, from code, Dec 10; docs/device.md 12]. The car app's key handler (0x1cdac) opens screens with
    GotoWin (0x27d7c, window ids 1 Navi, 2 Radio, 3 Disc, 4 USB, 5 USB2, 6 SD, 7 BT, 9 AUX, 10 AV-in) for these MCU key
    codes: 0xC11 Radio, 0xA11 Disc, 0x17FF USB (USB2 when USB is missing), 0x18FF SD, 0x912 MODE (next source that is

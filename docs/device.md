@@ -386,6 +386,20 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   +0x12 once it took the key (also when it drops one, e.g. +0x5 = 0). Its literal `ldr r5, =0x31cd770` sits at
   VA 0x1d920. **Home v0.5 does this** (owner's OK Dec 9): finds the window class `MtkGps`, opens its process, writes
   keys only if 0x1d920 holds 0x31cd770, one key at a time after +0x12 went back to 0 [not run on the unit yet]. Hiding the sheet needs the car-app copy (e.g. `0xd06cc` returns at once).
+  **The volume sheet in detail** [likely, from code, Dec 13; read on the Mac with macOS `objdump --triple=armv5te`].
+  The sheet is overlay object 0xc117d8 (800×100 at 0,376; init `0xd042c`): level text 0xc116a8 (7,376 89×100),
+  bar 0xc11600 (96,376 563×100), 0xc11750 (659,376 55×100, pictures 0x12a1), **minimize button** 0xc11558
+  (714,376 84×100, pictures 0x12a4 / 0x12a5, tap → `0xd0408`). 0xc61958 = the overlay that is up now (the show
+  routine `0xd06cc` does nothing while another overlay is up). Show: `0xd014c` sets the slide-in animation
+  (+0x324 of base 0xc11518 = 0x20000002, run by the timer through `0xe0244`), then `0xde884` opens it. The timer
+  `0xd0740` (called from 0x1dd10) keeps the last level / mute at 0xc1189c / 0xc11898 and calls the show routine when
+  they change, resetting the tick count 0xc11518 +0x360 to 0; while the sheet is up and not hiding (+0x36c = 0) it
+  counts ticks and after 50 calls `0xd0248` (slide-out, same animation slot) and sets +0x36c = 1; the animation's end
+  callback `0xd0370` closes it. The minimize handler `0xd0408` does the same at once (count 0, `0xd0248`, +0x36c = 1).
+  **Home v0.44** (owner's OK, Dec 13), while Home is on screen, Settings > Volume sheet: *Close* writes 50 into the
+  count once the slide-in is over, so the car's own timer hides it on its next tick; *Minimize* posts a tap at
+  756,426 to the `MtkGps` window (works only if the car reads taps from window messages). Both only after checking the
+  literals 0xd0874 = 0xc11518, 0xd0878 = 0xc61958, 0xd0734 = 0xc117d8 [not run on the unit yet].
 - **Car sources by key** [likely, from code, Dec 10; Home v0.10, not run on the unit yet]. The key handler `0x1cdac`
   opens screens with GotoWin `0x27d7c(win, param, flags)` (log "GotoWin in!! WinName = %d"). Window ids (titles at
   0x2b7a18, 128 bytes = 32 language pointers per screen, title = table[win - 1]): 1 Navi, 2 Radio, 3 Disc, 4 USB,

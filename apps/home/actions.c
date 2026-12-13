@@ -240,6 +240,7 @@ static void action(int id, int arg) {
         make_brushes(); save_settings(); write_theme(); LOG(LV_INFO, L"Theme: %s", T->name);
         break;
     case A_CLOCK: g_clock24 = arg; save_settings(); break;
+    case A_VSHEET: g_vsheet = arg; save_settings(); LOG(LV_INFO, L"Volume sheet: %s", arg == 2 ? L"tap its minimize button" : arg ? L"close at once" : L"the car's timeout"); break;
     case A_STRIP: g_strip = arg; save_settings(); LOG(LV_INFO, L"Bottom strip: %s", arg ? L"compact" : L"player"); break;
     case A_CLOSE: LOG(LV_INFO, L"Home closed"); __imp_DestroyWindow(g_hwnd); return;
     }
@@ -386,6 +387,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (p_IsWindowVisible && p_IsWindowVisible(hwnd)) {   /* car volume: only while Home is on screen */
                 car_vol_step(now);
                 if (car_vol_read() || g_vwant >= 0) redraw();
+                car_sheet_tick(now);                    /* the car's volume sheet: close it early (Settings) */
                 if ((g_page == PG_BT || g_page == PG_PHONE) && now - g_bread_t >= 500) { g_bread_t = now; bt_read(now, 0); redraw(); }
                 if ((g_page == PG_RADIO || g_page == PG_CD || g_page == PG_AUX) && now - g_rad_t >= 500) { radio_read(now); redraw(); }
                 if (!media_page() && g_page != PG_TOUCH && g_page != PG_CAL && !g_sheet && now - g_rad_t >= 1000) {   /* the bottom strip's now playing */

@@ -323,7 +323,8 @@ static void paint_settings(HANDLE dc) {
     static const int I2[] = { A_HOME, A_CLOSE };
     WCHAR t[300];
     int i, y = HDR_H + 14;
-    header(dc, L"Settings");
+    __imp_wsprintfW(t, L"Settings   Home %s", VERSION);
+    header(dc, t);
     text(dc, L"Background", 24, y, 200, y + 46, f_bold, T->text, DT_ONE);   /* tint swatches: the tile colour on its background */
     for (i = 0; i < NTINT; i++) {
         int l = 206 + i * 62, sel = i == g_tint;
@@ -345,7 +346,7 @@ static void paint_settings(HANDLE dc) {
         else { int k; for (k = 0; k < 4; k++) { fill(dc, l + 5 + k, y + 22 + k, l + 7 + k, y + 25 + k, b_on); } for (k = 0; k < 9; k++) fill(dc, l + 9 + k, y + 25 - k, l + 11 + k, y + 28 - k, b_on); }
         text(dc, L"Tint text", l + 32, y, g_sw - 8, y + 46, f_mtab, pr ? T->accent : T->text, DT_ONE);
     }
-    y += 56;
+    y += 52;
     text(dc, L"Accent", 24, y, 200, y + 46, f_bold, T->text, DT_ONE);
     for (i = 0; i < NACCENT; i++) {
         int cx = 233 + i * 62, sel = i == g_accent;
@@ -355,17 +356,19 @@ static void paint_settings(HANDLE dc) {
         disc(dc, cx, y + 23, 15, ba);
         __imp_DeleteObject(ba);
     }
-    y += 56;
+    y += 52;
     text(dc, L"Clock", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);
     button(dc, 300, y, 470, y + 46, L"24 hours", A_CLOCK, 1, g_clock24);
     button(dc, 482, y, 652, y + 46, L"12 hours", A_CLOCK, 0, !g_clock24);
-    y += 56;
+    y += 52;
     text(dc, L"Bottom strip", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);
     button(dc, 300, y, 470, y + 46, L"Player", A_STRIP, 0, !g_strip);
     button(dc, 482, y, 652, y + 46, L"Compact", A_STRIP, 1, g_strip);
-    y += 54;
-    __imp_wsprintfW(t, L"Home %s  -  settings and log in %s", VERSION, g_dir);
-    text(dc, t, 24, y, g_sw - 24, y + 24, f_small, T->dim, DT_ONE);
+    y += 52;
+    text(dc, L"Volume sheet", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);   /* the car's, while Home is up */
+    button(dc, 300, y, 452, y + 46, L"Normal", A_VSHEET, 0, g_vsheet == 0);
+    button(dc, 464, y, 616, y + 46, L"Close", A_VSHEET, 1, g_vsheet == 1);
+    button(dc, 628, y, 780, y + 46, L"Minimize", A_VSHEET, 2, g_vsheet == 2);
     banner(dc, bar_y() - 56);
     bar(dc, 2, L2, I2, -1);
 }

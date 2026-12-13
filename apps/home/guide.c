@@ -2,7 +2,7 @@
    Tools > Log (Home's log, newest first). Part of home.c (a single translation unit: it #includes every part in order).
    Works / Problem are written to \SDMMC\Home\tests.txt with the step's automatic check, so the next look at the card
    shows what was tried. Edit GSTEPS for each test run: one step per thing a build changed. */
-enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_DONE };
+enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_DONE };
 typedef struct { const WCHAR *title, *line[4]; int open, oarg, check; } GStep;
 static const GStep GSTEPS[] = {
     { L"Before you start", { L"1. Engine on, phone connected by Bluetooth, music playing.",
@@ -43,6 +43,10 @@ static const GStep GSTEPS[] = {
         L"2. A photo: Prev / Next, swipe. A .txt file: readable?",
         L"3. A video / an MP3 opens the Video player; a PDF the PDF reader?",
         L"4. Apps > Total Commander: starts, shows over the car's screen?" }, A_APPS, 0, GA_FILES },
+    { L"Car's volume sheet", { L"1. On a Home page tap volume - / + or turn the knob: the car's",
+        L"   volume sheet should slide away at once (Settings: Volume sheet Close).",
+        L"2. Still stays? Open: Settings > Volume sheet > Minimize, try again.",
+        L"3. Tap Works on the one that works (the check says which is on)." }, A_SETTINGS, 0, GA_VSHEET },
     { L"NAVI key and car screens", { L"1. In a player press MENU (the car's screen), then NAVI:",
         L"   Home comes back, no black screen?",
         L"2. The car's CALL key (BAND / CALL): does BT open?",
@@ -123,6 +127,11 @@ static void g_check(int c, WCHAR *t, int max, int *ok) {   /* the step's automat
         *ok = n == 4 ? 1 : n ? 0 : -1;
         break;
     }
+    case GA_VSHEET:
+        __imp_wsprintfW(t, L"Mode: %s", g_vsheet == 2 ? L"Minimize" : g_vsheet ? L"Close" : L"Normal (off)");
+        if (log_find(L"Volume sheet: closed early", L"Volume sheet: not the known", l, 160)) { wcat(t, L".  ", max); wcat(t, l + 14, max); *ok = whas_i(l, L"closed early") ? 1 : -1; }
+        else wcat(t, L".  Not closed early yet", max);
+        break;
     case GA_DONE: {
         int w = 0, p = 0, i;
         for (i = 1; i < GN - 1; i++) { if (g_gres[i] == 1) w++; if (g_gres[i] == 2) p++; }
