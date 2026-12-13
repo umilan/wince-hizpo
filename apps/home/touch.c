@@ -92,8 +92,85 @@ static void paint_touch(HANDLE dc) {
         __imp_wsprintfW(t, L"last stroke: %u points in %u ms (%u per second)", g_tlast_n, g_tlast_ms, g_tlast_n * 1000 / g_tlast_ms);
         text(dc, t, 100, 346, g_sw - 100, 374, f_small, T->light, DT_C);
     }
-    button(dc, 70, by, 70 + bw, g_sh - 8, L"Menu", A_HOME, 0, 0);
+    button(dc, 70, by, 70 + bw, g_sh - 8, L"Back", A_TOOLS, 0, 0);
     button(dc, 80 + bw, by, 80 + 2 * bw, g_sh - 8, L"Clear", A_TCLEAR, 0, 0);
+}
+/* ---------------- touch calibration (Tools > Calibrate touch) ----------------
+   Five targets one after another (four corners, then the middle); taps are taken raw (no correction on this page).
+   Corners give the outer knots (left = mean of both left corners...), the middle the inner one. Then Cancel | Again | Save. */
+static int hit(int x, int y);
+static void cal_off(WCHAR *o, const WCHAR *where, int v, const WCHAR *neg, const WCHAR *pos) {   /* "top 40 px low" */
+    if (v < 3 && v > -3) __imp_wsprintfW(o, L"%s ok", where);
+    else __imp_wsprintfW(o, L"%s %d px %s", where, v < 0 ? -v : v, v < 0 ? neg : pos);
+}
+static const short CALT_X[5] = { 60, 740, 740, 60, 400 }, CALT_Y[5] = { 40, 40, 440, 440, 240 };
+static int g_cstep, g_crx[5], g_cry[5], g_ckx[3], g_cky[3], g_cvalid;
+static void cal_start(void) { g_cstep = 0; g_cvalid = 0; g_page = PG_CAL; }
+static int cal_down(int x, int y) {                    /* PG_CAL: a raw tap; 1 = taken for a target */
+    int dx, dy;
+    if (g_cstep >= 5) return 0;
+    if (hit(x, y) >= 0) return 0;                       /* Cancel / Turn off */
+    dx = x - CALT_X[g_cstep]; dy = y - CALT_Y[g_cstep];
+    if (dx * dx + dy * dy > 130 * 130) { say(L"Tap the centre of the target."); return 1; }
+    g_crx[g_cstep] = x; g_cry[g_cstep] = y;
+    if (++g_cstep == 5) {
+        g_ckx[0] = (g_crx[0] + g_crx[3]) / 2; g_ckx[1] = g_crx[4]; g_ckx[2] = (g_crx[1] + g_crx[2]) / 2;
+        g_cky[0] = (g_cry[0] + g_cry[1]) / 2; g_cky[1] = g_cry[4]; g_cky[2] = (g_cry[2] + g_cry[3]) / 2;
+        g_cvalid = cal_ok(g_ckx, CAL_SX) && cal_ok(g_cky, CAL_SY);
+        LOG(LV_INFO, L"Touch calibration: x %d,%d,%d  y %d,%d,%d (%s)", g_ckx[0], g_ckx[1], g_ckx[2], g_cky[0], g_cky[1], g_cky[2],
+            g_cvalid ? L"ok" : L"rejected");
+    }
+    return 1;
+}
+static void cal_save(void) {
+    int i;
+    for (i = 0; i < 3; i++) { g_calx[i] = g_ckx[i]; g_caly[i] = g_cky[i]; }
+    g_cal = 1;
+    save_settings();
+    g_page = PG_TOOLS;
+    say(L"Touch calibration saved.");
+}
+static void paint_cal(HANDLE dc) {
+    WCHAR t[120];
+    int i;
+    fill(dc, 0, 0, g_sw, g_sh, b_bg);
+    if (g_cstep < 5) {
+        int cx = CALT_X[g_cstep], cy = CALT_Y[g_cstep];
+        for (i = 0; i < g_cstep; i++) disc(dc, CALT_X[i], CALT_Y[i], 6, b_dim);   /* the ones done */
+        ring(dc, cx, cy, 26, 5, b_accent, b_bg);
+        fill(dc, cx - 40, cy - 2, cx + 41, cy + 3, b_accent);
+        fill(dc, cx - 2, cy - 40, cx + 3, cy + 41, b_accent);
+        disc(dc, cx, cy, 5, b_text);
+        __imp_wsprintfW(t, L"Tap the centre of the target (%d of 5)", g_cstep + 1);
+        text(dc, t, 120, 106, g_sw - 120, 144, f_bold, T->text, DT_C);
+        text(dc, L"Aim exactly with a fingertip.", 120, 146, g_sw - 120, 176, f_small, T->dim, DT_C);
+        banner(dc, 290);
+        if (g_cal) {
+            button(dc, 210, 380, 390, 460, L"Cancel", A_TOOLS, 0, 0);
+            button(dc, 410, 380, 590, 460, L"Turn off", A_CALOFF, 0, 0);
+        } else button(dc, 300, 380, 500, 460, L"Cancel", A_TOOLS, 0, 0);
+        return;
+    }
+    header(dc, L"Touch calibration");
+    if (g_cvalid) {
+        WCHAR p1[40], p2[40], p3[40];
+        text(dc, L"Done. Before, your taps were reported:", 40, 96, g_sw - 40, 130, f_bold, T->text, DT_ONE);
+        cal_off(p1, L"top", g_cky[0] - CAL_SY[0], L"high", L"low"); cal_off(p2, L"middle", g_cky[1] - CAL_SY[1], L"high", L"low");
+        cal_off(p3, L"bottom", g_cky[2] - CAL_SY[2], L"high", L"low");
+        __imp_wsprintfW(t, L"%s, %s, %s", p1, p2, p3);
+        text(dc, t, 40, 140, g_sw - 40, 172, f_text, T->light, DT_ONE);
+        cal_off(p1, L"left", g_ckx[0] - CAL_SX[0], L"to the left", L"to the right"); cal_off(p2, L"middle", g_ckx[1] - CAL_SX[1], L"to the left", L"to the right");
+        cal_off(p3, L"right", g_ckx[2] - CAL_SX[2], L"to the left", L"to the right");
+        __imp_wsprintfW(t, L"%s, %s, %s", p1, p2, p3);
+        text(dc, t, 40, 176, g_sw - 40, 208, f_text, T->light, DT_ONE);
+        text(dc, L"Save: Home corrects every tap. Check with Touch test.", 40, 230, g_sw - 40, 262, f_text, T->dim, DT_ONE);
+    } else {
+        text(dc, L"These taps do not fit together (a target was missed?).", 40, 110, g_sw - 40, 144, f_bold, T->text, DT_ONE);
+        text(dc, L"Nothing was changed. Tap Again and aim at each target's centre.", 40, 150, g_sw - 40, 182, f_text, T->dim, DT_ONE);
+    }
+    button(dc, 40, 330, 260, 420, L"Cancel", A_TOOLS, 0, 0);
+    button(dc, 290, 330, 510, 420, L"Again", A_CAL, 0, 0);
+    if (g_cvalid) button(dc, 540, 330, 760, 420, L"Save", A_CALSAVE, 0, 1);
 }
 static void vol_strip(HANDLE dc);
 static void paint_bt(HANDLE dc);
@@ -115,12 +192,14 @@ static void paint(HANDLE dc) {
     case PG_CD: paint_cd(dc); break;
     case PG_AUX: paint_aux(dc); break;
     case PG_TOUCH: paint_touch(dc); break;
+    case PG_CAL: paint_cal(dc); break;
+    case PG_TOOLS: paint_tools(dc); break;
     case PG_MUSIC: paint_sd(dc); break;
     case PG_BT: case PG_PHONE: paint_bt(dc); break;
     default: paint_home(dc); break;
     }
     if (g_page == PG_APPS) banner(dc, bar_y() - 56);
-    if (!media_page() && g_page != PG_TOUCH && !g_sheet) vol_strip(dc);   /* a sheet covers the page */
+    if (!media_page() && g_page != PG_TOUCH && g_page != PG_CAL && g_page != PG_TOOLS && !g_sheet) vol_strip(dc);   /* a sheet covers the page */
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;

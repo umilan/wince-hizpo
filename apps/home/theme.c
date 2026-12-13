@@ -76,9 +76,45 @@ static int ini_list(const char *buf, const char *key, WORD *out, int max) {   /*
     }
     return -1;
 }
+/* Touch calibration (Tools > Calibrate touch). The panel's own mapping is off (owner's touch test, Dec 13: y squeezed,
+   a tap at the physical top edge comes in at y ~68, taps land up to 40 px low at the top and 13 px high at the bottom).
+   Five taps give three knots per axis (the raw position the panel reports at screen x 60/400/740, y 40/240/440);
+   Home maps every tap through them, piecewise linear. Kept in settings.txt as calx= / caly=. */
+static const short CAL_SX[3] = { 60, 400, 740 }, CAL_SY[3] = { 40, 240, 440 };
+static int g_cal, g_calx[3], g_caly[3];
+static int cal_ok(const int *raw, const short *scr) {  /* increasing, each step 0.6..1.6 of the screen step */
+    for (int i = 0; i < 2; i++) {
+        int d = raw[i + 1] - raw[i], s = scr[i + 1] - scr[i];
+        if (d * 10 < s * 6 || d * 10 > s * 16) return 0;
+    }
+    return 1;
+}
+static int cal_map(int r, const int *raw, const short *scr, int max) {
+    int k = r < raw[1] ? 0 : 1, v = scr[k] + (r - raw[k]) * (scr[k + 1] - scr[k]) / (raw[k + 1] - raw[k]);
+    return v < 0 ? 0 : v >= max ? max - 1 : v;
+}
+static int ini_ints(const char *buf, const char *key, int *out, int max) {   /* key=1,2,3 (may be negative) */
+    int n = 0;
+    for (const char *p = buf; *p; p++) {
+        if (p != buf && p[-1] != '\n') continue;
+        int i = 0;
+        while (key[i] && p[i] == key[i]) i++;
+        if (key[i] || p[i] != '=') continue;
+        for (p += i + 1; n < max; ) {
+            int v = 0, neg = *p == '-', any = 0;
+            if (neg) p++;
+            while (*p >= '0' && *p <= '9') { v = v * 10 + (*p++ - '0'); any = 1; }
+            if (!any) break;
+            out[n++] = neg ? -v : v;
+            if (*p == ',') p++; else break;
+        }
+        return n;
+    }
+    return 0;
+}
 static void load_settings(void) {
     WCHAR p[MAXP];
-    char buf[1024];
+    char buf[2048];
     DWORD got = 0;
     HANDLE h;
     path_join(p, g_dir, L"settings.txt");
@@ -98,6 +134,8 @@ static void load_settings(void) {
     g_repeat = ini_int(buf, "repeat", 1); if (g_repeat < 0 || g_repeat > 2) g_repeat = 1;
     g_ta = ini_int(buf, "traffic", 1) != 0;
     g_nst = ini_list(buf, "stations", g_stf, MAXST);  /* -1 (none saved): the default list */
+    g_cal = ini_ints(buf, "calx", g_calx, 3) == 3 && ini_ints(buf, "caly", g_caly, 3) == 3
+            && cal_ok(g_calx, CAL_SX) && cal_ok(g_caly, CAL_SY);
 }
 static void save_settings(void) {
     WCHAR p[MAXP], t[80];
@@ -109,6 +147,10 @@ static void save_settings(void) {
     fput(h, t);
     __imp_wsprintfW(t, L"traffic=%d\r\n", g_ta);
     fput(h, t);
+    if (g_cal) {
+        __imp_wsprintfW(t, L"calx=%d,%d,%d\r\ncaly=%d,%d,%d\r\n", g_calx[0], g_calx[1], g_calx[2], g_caly[0], g_caly[1], g_caly[2]);
+        fput(h, t);
+    }
     if (g_nst >= 0) {                                   /* the station list, when it is not the default one */
         int i;
         fput(h, L"stations=");

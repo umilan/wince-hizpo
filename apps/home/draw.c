@@ -113,13 +113,6 @@ static void scan_reg(void) {
         } while (__imp_FindNextFileW(h, &fd));
         __imp_FindClose(h);
     }
-    path_join(p, g_root[1] ? g_root : L"\\", L"CEProbe.exe");   /* CE Probe (card root, next to GOCE.exe) is a tile here too */
-    if (g_nreg < MAXREG && exists(p)) {
-        RegApp *a = &g_reg[g_nreg++];
-        memset(a, 0, sizeof *a);
-        wcpy(a->exe, p, MAXP); wcpy(a->name, L"CE Probe", 32); wcpy(a->desc, L"explore the unit", 40);
-        a->tried = 1; a->bicon = 1;                   /* 1: the CE Probe magnifier */
-    }
     for (i = 1; i < g_nreg; i++)
         for (j = i; j > 0 && wicmp(g_reg[j - 1].name, g_reg[j].name) > 0; j--) { RegApp t = g_reg[j]; g_reg[j] = g_reg[j - 1]; g_reg[j - 1] = t; }
     for (i = 0; i < g_nreg; i++) LOG(LV_INFO, L"App: %s (%s)", g_reg[i].name, g_reg[i].exe);
@@ -146,7 +139,7 @@ static void scan_apps(void) {
 }
 
 /* ---------------- pages, buttons ---------------- */
-enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE, PG_TOUCH, PG_RADIO, PG_CD, PG_AUX };   /* PG_BT: the Media page (start page) */
+enum { PG_HOME, PG_APPS, PG_CLOCKS, PG_SETTINGS, PG_VIDEO, PG_MUSIC, PG_BT, PG_PHONE, PG_TOUCH, PG_RADIO, PG_CD, PG_AUX, PG_TOOLS, PG_CAL };   /* PG_BT: the Media page (start page) */
 enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_CEPROBE, A_SETTINGS, A_CAR, A_HOME,
        A_SW_GO, A_SW_LAP, A_SW_RESET, A_TM_GO, A_TM_RESET, A_TM_MINUS, A_TM_PLUS, A_TM_PRESET,
        A_THEME, A_CLOCK, A_RESCAN, A_CLOSE, A_UP, A_DOWN, A_APP, A_VIDEO, A_VPORT, A_VSHOW, A_VSNAP, A_VSIZE, A_VBOX,
@@ -154,7 +147,8 @@ enum { A_NONE, A_CVOL, A_NAV, A_APPS, A_STOPWATCH, A_TIMER, A_CLOCKS, A_CTAB, A_
        A_BT, A_MEDIA, A_SRC, A_MREP, A_CMUTE, A_BSET, A_BTAB, A_BCLIST, A_BPLAY, A_BPREV, A_BNEXT, A_BCONN, A_BPBSYNC, A_BROW,
        A_BKEY, A_BDEL, A_BDIAL, A_BANS, A_BHANG, A_BMIC, A_BAUDIO, A_TOUCH, A_TCLEAR,
        A_RSEEK, A_RTUNE, A_RPRE, A_RBAND, A_RSCAN, A_CDKEY, A_CARSCR, A_MLIST, A_SHEET,
-       A_RST, A_RROW, A_RLIST, A_RSHEET, A_WIN, A_WSHEET, A_RAPP, A_APPVIEW };
+       A_RST, A_RROW, A_RLIST, A_RSHEET, A_WIN, A_WSHEET, A_RAPP, A_APPVIEW,
+       A_TOOLS, A_CAL, A_CALSAVE, A_CALOFF };
 typedef struct { RECT r; int id, arg; } Btn;
 static Btn g_btn[48];
 static int g_nbtn, g_page = PG_BT, g_press = -1, g_scroll, g_ctab;   /* g_ctab: Clock page tab 0 clock, 1 stopwatch, 2 timer */
@@ -355,6 +349,19 @@ static void icon(HANDLE dc, int id, int cx, int cy, HANDLE ic, HANDLE bg) {
         fill(dc, cx - 3, cy - 40, cx + 3, cy + 41, ic);
         fill(dc, cx - 40, cy - 3, cx + 41, cy + 3, ic);
         disc(dc, cx, cy, 8, ic);
+        break;
+    case A_CAL:                                            /* four corner brackets around a dot */
+        for (i = 0; i < 4; i++) {
+            int sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, x0 = cx + sx * 36, y0 = cy + sy * 32;
+            fill(dc, sx < 0 ? x0 : x0 - 20, sy < 0 ? y0 : y0 - 6, sx < 0 ? x0 + 20 : x0, sy < 0 ? y0 + 6 : y0, ic);
+            fill(dc, sx < 0 ? x0 : x0 - 6, sy < 0 ? y0 : y0 - 20, sx < 0 ? x0 + 6 : x0, sy < 0 ? y0 + 20 : y0, ic);
+        }
+        disc(dc, cx, cy, 9, ic);
+        break;
+    case A_TOOLS:                                          /* wrench: a slanted handle, an open ring at the top right */
+        for (i = 0; i < 40; i++) fill(dc, cx - 30 + i, cy + 26 - i, cx - 18 + i, cy + 38 - i, ic);
+        ring(dc, cx + 14, cy - 14, 22, 10, ic, bg);
+        for (i = 0; i < 16; i++) fill(dc, cx + 14 + i, cy - 38 + i, cx + 26 + i, cy - 26 + i, bg);   /* the opening */
         break;
     case A_CAR:
         rrect(dc, cx - 40, cy - 6, cx + 40, cy + 18, ic, 12);

@@ -72,7 +72,7 @@ static void header(HANDLE dc, const WCHAR *title) {    /* every page: the Media 
     m_top(dc, u, 0, d);
 }
 static int media_page(void) { return g_page == PG_BT || g_page == PG_MUSIC || g_page == PG_RADIO || g_page == PG_CD || g_page == PG_AUX || g_page == PG_VIDEO; }
-static int cbot(void) { return media_page() || g_page == PG_TOUCH ? g_sh : g_sh - VOL_H; }   /* bottom of a page's own content: the volume strip is below (not on the Media pages) */
+static int cbot(void) { return media_page() || g_page == PG_TOUCH || g_page == PG_CAL || g_page == PG_TOOLS ? g_sh : g_sh - VOL_H; }   /* bottom of a page's own content: the volume strip is below (not on the Media pages) */
 static int bar_y(void) { return cbot() - BAR_H + 8; }
 static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, int primary) {
     int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, y = bar_y(), i;
@@ -116,31 +116,51 @@ static void paint_home(HANDLE dc) {
     else wcpy(s1, L"not on SD card", 40);
     if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"BT, SD, radio", 48);
     {
-        int w5 = (g_sw - 2 * g - 4 * g) / 5, k;
-        static const int ids[5] = { A_NAV, A_MEDIA, A_BT, A_VIDEO, A_CLOCKS };
-        for (k = 0; k < 5; k++) {
-            int l = g + k * (w5 + g), r = k == 4 ? g_sw - g : l + w5;
-            const WCHAR *lab = k == 0 ? L"Navigation" : k == 1 ? L"Media" : k == 2 ? L"Phone" : k == 3 ? L"Video in" : L"Clock";
-            const WCHAR *sub = k == 0 ? s1 : k == 1 ? s4 : k == 2 ? L"calls, contacts" : k == 3 ? L"camera / AV-in" : s3;
+        int k;                                          /* Clock, CE Probe and Car UI are on the Tools page (owner, Dec 13) */
+        static const int ids[4] = { A_NAV, A_MEDIA, A_BT, A_VIDEO };
+        for (k = 0; k < 4; k++) {
+            int l = g + k * (w4 + g), r = k == 3 ? g_sw - g : l + w4;
+            const WCHAR *lab = k == 0 ? L"Navigation" : k == 1 ? L"Media" : k == 2 ? L"Phone" : L"Video in";
+            const WCHAR *sub = k == 0 ? s1 : k == 1 ? s4 : k == 2 ? L"calls, contacts" : L"camera / AV-in";
             tile(dc, l, top, r, top + h, ids[k], lab, sub);
         }
     }
     i = top + h + g;
     {
-        int k;                                          /* CE Probe is a tile on the Apps page (owner, Dec 13) */
-        static const int ids[4] = { A_APPS, A_SETTINGS, A_CAR, A_WIN };
+        int k, clk = g_tm_alarm || g_tm_run || g_sw_run || g_sw_acc;   /* a running timer shows on the Tools tile */
+        static const int ids[4] = { A_APPS, A_TOOLS, A_SETTINGS, A_WIN };
         for (k = 0; k < 4; k++) {
             int l = g + k * (w4 + g), r = k == 3 ? g_sw - g : l + w4;
-            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Settings" : k == 2 ? L"Car UI" : L"Windows";
-            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? T->name : k == 2 ? L"radio, setup" : L"desktop, files";
+            const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Tools" : k == 2 ? L"Settings" : L"Windows";
+            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? (clk ? s3 : L"touch, probe, clock") : k == 2 ? T->name : L"desktop, files";
             tile(dc, l, i, r, fy - 10, ids[k], lab, sub);
         }
     }
     banner(dc, fy - 54);
     if (g_sheet) {                                     /* the Windows tile's sheet */
-        static const WCHAR *const opt[3] = { L"Windows desktop", L"File explorer", L"Touch test" };
-        m_sheet(dc, opt, 3, -1, A_WSHEET);
+        static const WCHAR *const opt[2] = { L"Windows desktop", L"File explorer" };   /* Touch test: on the Tools page */
+        m_sheet(dc, opt, 2, -1, A_WSHEET);
     }
+}
+/* Tools page (Menu > Tools): the unit's helpers, 3 x 2 tiles. */
+static void paint_tools(HANDLE dc) {
+    static const int ids[5] = { A_CAL, A_TOUCH, A_CEPROBE, A_CLOCKS, A_CAR };
+    int g = 12, top = HDR_H + 12, bot = bar_y() - 10, h = (bot - top - g) / 2, w = (g_sw - 4 * g) / 3, k;
+    WCHAR s3[40], t[20];
+    if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
+    else if (g_tm_run) { fmt_ms(t, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", t); }
+    else if (g_sw_run || g_sw_acc) { fmt_ms(t, sw_ms(), 0); __imp_wsprintfW(s3, L"stopwatch %s", t); }
+    else wcpy(s3, L"timer, stopwatch", 40);
+    header(dc, L"Tools");
+    for (k = 0; k < 5; k++) {
+        int l = g + (k % 3) * (w + g), tp = top + (k / 3) * (h + g), r = k % 3 == 2 ? g_sw - g : l + w;
+        const WCHAR *lab = k == 0 ? L"Calibrate touch" : k == 1 ? L"Touch test" : k == 2 ? L"CE Probe" : k == 3 ? L"Clock" : L"Car UI";
+        const WCHAR *sub = k == 0 ? (g_cal ? L"calibrated" : L"not calibrated") : k == 1 ? L"see where taps land"
+                         : k == 2 ? L"explore the unit" : k == 3 ? s3 : L"radio, setup";
+        tile(dc, l, tp, r, tp + h, ids[k], lab, sub);
+    }
+    banner(dc, bar_y() - 56);
+    button(dc, 12, bar_y(), 12 + (g_sw - 24 - 36) / 4, cbot() - 8, L"Menu", A_HOME, 0, 0);
 }
 #define ROW_H 64
 static int apps_top(void) { return HDR_H + 8; }
@@ -224,7 +244,7 @@ static void row(HANDLE dc, int y, int n, const WCHAR *const *labels, const int *
 static void clock_tabs(HANDLE dc) {
     static const WCHAR *const tabs[3] = { L"Clock", L"Stopwatch", L"Timer" };
     int gap = 12, w = (g_sw - 24 - 3 * gap) / 4, y = bar_y(), i;
-    button(dc, 12, y, 12 + w, cbot() - 8, L"Menu", A_HOME, 0, 0);
+    button(dc, 12, y, 12 + w, cbot() - 8, L"Back", A_TOOLS, 0, 0);   /* the Clock is on the Tools page */
     for (i = 0; i < 3; i++) {
         int l = 12 + (i + 1) * (w + gap);
         button(dc, l, y, l + w, cbot() - 8, tabs[i], A_CTAB, i, i == g_ctab);

@@ -25,6 +25,10 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.37**: Menu tile **Tools** (owner's request): Calibrate touch (new), Touch test, CE Probe, Clock, Car UI.
+  The Menu is now Navigation, Media, Phone, Video in / Apps, Tools, Settings, Windows. Touch calibration: five taps give a
+  piecewise-linear correction per axis that Home applies to every tap (settings.txt calx= / caly=); with it the top strip
+  is reachable in Home (buttons there come later, after a device check). Needs a device run.
 - Dec 13: **Home v0.36**: CE Probe moved from the Menu to the Apps page (a tile with the magnifier); the Menu's bottom
   row is Apps, Settings, Car UI, Windows.
 - Dec 13: **Home v0.35**: the AV tab is out of the player tabs (MENU BT RADIO CD AUX SD); the video input is the Menu's

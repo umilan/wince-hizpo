@@ -1,6 +1,6 @@
 # CE Probe v1.0
 
-All-in-one explorer for the RAV4 head unit. Copy `CEProbe.exe` (and Home as `GOCE.exe`) to the SD card root, press NAVI and tap the CE Probe tile.
+All-in-one explorer for the RAV4 head unit. Copy `CEProbe.exe` (and Home as `GOCE.exe`) to the SD card root, press NAVI, then Menu → Tools → CE Probe.
 Everything CE Probe writes goes to `\SDMMC\CEProbe\`. A full system report is saved at every start.
 
 | Page | What it does |

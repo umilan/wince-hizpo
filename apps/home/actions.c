@@ -14,7 +14,7 @@ static void action(int id, int arg) {
         g_sheet = 0;
         if (!arg) break;
         car_open();
-        if (!g_vok) { say(L"The car app is not the known one (or not running): use Car UI on the Menu."); break; }
+        if (!g_vok) { say(L"The car app is not the known one (or not running): use Car UI in Tools."); break; }
         /* 1: the car's own BT screen. Its key is not known yet (GotoWin 7 sits in the key path 0x39990, not mapped):
            until then the car's main menu, where BT is one tap. 2: the car's main menu (0x511). */
         kq_add(0x511);
@@ -46,7 +46,7 @@ static void action(int id, int arg) {
             g_rad_t = now - 1000; radio_read(now);
             if (g_kqn) break;                           /* already switching */
             if (g_vok && g_csrc != want[arg] && car_go(arg)) return;
-            if (!g_vok) say(g_carpid ? L"This car app is not the known one: use Car UI on the Menu." : L"The car app is not running.");
+            if (!g_vok) say(g_carpid ? L"This car app is not the known one: use Car UI in Tools." : L"The car app is not running.");
         } else if (car_source(arg)) {                   /* USB: the car's own screen comes up: step aside like Car UI */
             if (g_mplaying) music_toggle();
             hide(1, 0);
@@ -186,9 +186,16 @@ static void action(int id, int arg) {
         g_sheet = 0;
         if (arg == 1) wince_desktop();
         else if (arg == 2) wince_files();
-        else if (arg == 3) { touch_clear(); g_page = PG_TOUCH; }
         break;
     case A_TCLEAR: touch_clear(); break;
+    case A_TOOLS: g_page = PG_TOOLS; break;
+    case A_CAL: cal_start(); break;
+    case A_CALSAVE: if (g_cvalid) cal_save(); break;
+    case A_CALOFF:
+        g_cal = 0; save_settings(); g_page = PG_TOOLS;
+        LOG(LV_INFO, L"Touch calibration: off");
+        say(L"Touch calibration is off.");
+        break;
     case A_CAR:
         LOG(LV_INFO, L"Car UI: hiding");
         hide(1, 0);
@@ -233,12 +240,16 @@ static int hit(int x, int y) {
 static int g_down_y, g_down_x, g_down_scroll, g_dragged;
 static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int x = (short)(lp & 0xFFFF), y = (short)((unsigned)lp >> 16);
+    if (g_cal && g_page != PG_CAL && msg >= 0x0200 && msg <= 0x0202) {   /* touch calibration: where the finger really was */
+        x = cal_map(x, g_calx, CAL_SX, g_sw); y = cal_map(y, g_caly, CAL_SY, g_sh);
+    }
     switch (msg) {
     case 0x0014: return 1;                                 /* WM_ERASEBKGND */
     case 0x000F: on_paint(hwnd); return 0;                 /* WM_PAINT */
     case 0x0201:                                           /* WM_LBUTTONDOWN */
         __imp_SetCapture(hwnd);
         if (g_page == PG_TOUCH) touch_event(x, y, 0);
+        if (g_page == PG_CAL && cal_down(x, y)) { g_press = -1; redraw(); return 0; }
         g_down_t = __imp_GetTickCount();
         g_down_y = y; g_down_x = x; g_down_scroll = g_page == PG_RADIO ? g_rscroll : g_page == PG_MUSIC ? g_mscroll : g_page == PG_PHONE ? g_bscroll : g_scroll; g_dragged = 0;
         if (g_tm_alarm) { action(A_TM_GO, 0); g_press = -1; return 0; }   /* any tap stops the alarm */

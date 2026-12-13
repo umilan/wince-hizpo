@@ -17,7 +17,7 @@ Ready-made files are in [`release/`](release/):
 | File | What |
 |---|---|
 | [`GOCE.exe`](release/GOCE.exe) | **Home** (our launcher): copy to the **root** of the SD card, press **NAVI** |
-| [`CEProbe.exe`](release/CEProbe.exe) | CE Probe: copy next to `GOCE.exe`; started from Home's CE Probe tile |
+| [`CEProbe.exe`](release/CEProbe.exe) | CE Probe: copy next to `GOCE.exe`; started from Home's Tools page |
 | [`CEProbe-instructions.pdf`](release/CEProbe-instructions.pdf) | step-by-step guide (source: [docs/sd-card-guide.md](docs/sd-card-guide.md)) |
 | [`CEProbe-sdcard.zip`](release/CEProbe-sdcard.zip) | `GOCE.exe` + `CEProbe.exe` + guide as one download |
 | [`home-preview.html`](release/home-preview.html) | **browser preview** of Home on a simulated unit |
@@ -54,7 +54,7 @@ Output: `dist/GOCE.exe` (Home), `dist/CEProbe.exe` (CE Probe) and `dist/Hello.ex
 ## Run on the head unit
 
 1. Copy `dist/GOCE.exe` and `dist/CEProbe.exe` to the root of the SD card.
-2. Insert the card and press **NAVI**: the unit starts `\SDMMC\GOCE.exe` (Home); its CE Probe tile starts CE Probe.
+2. Insert the card and press **NAVI**: the unit starts `\SDMMC\GOCE.exe` (Home); Menu → Tools → CE Probe starts CE Probe.
 3. CE Probe writes everything to `\SDMMC\CEProbe\` (report, log, exports, screenshots).
    Bring that folder back to the Mac for analysis; keep dumps in `device-dumps/` (git-ignored).
 

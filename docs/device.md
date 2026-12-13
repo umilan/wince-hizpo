@@ -38,6 +38,9 @@ Factory-settings password.
 - **Screen:** 800 × 480, touch [confirmed]. **Taps along the top edge (the top 70 px) don't reach
   our window** [confirmed: Exit in the touch test could not be tapped; second run: the highest touch the
   touch test saw was y = 70, after many tries along the top]. Keep every button below y = 72.
+  Cause [likely, owner's touch-test photo Dec 13]: the panel's mapping squeezes y: physical 0..480 is reported as
+  ~68..469 (top taps +38..43 px low, middle +26, bottom −13; x within ±10). Home v0.37 has a touch calibration that
+  corrects taps in Home only.
 - **RAM:** 143,120 KB total (139 MB); ~92–96 MB free with the car app running [confirmed]
 - **Display:** 16 bits per pixel, 96 DPI [confirmed]
 - **System language:** 0x0804 (Chinese, simplified); fonts `tahoma.ttf`, `msyh.ttf` only [confirmed].
