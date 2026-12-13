@@ -90,10 +90,13 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     WCHAR u[40];
     add_btn(l, t, r, b, id, 0);
     rrect(dc, l + 2, t + 2, r - 2, b - 2, pressed ? b_line : bg, 12);   /* dark grey, no border */
-    icon(dc, id, (l + r) / 2, t + (b - t - 66) / 2, ic, bg);
-    m_upper(u, label, 40);
-    text(dc, u, l + 2, b - 72, r - 2, b - 40, f_mtab, pressed ? T->text : T->light, DT_C);
-    if (sub && sub[0]) text(dc, sub, l + 2, b - 42, r - 2, b - 14, f_mtime, T->dim, DT_C);
+    {   /* icon (80 px) + 8 + name (30) [+ second line (26)], centred both ways in the tile (owner, Dec 13) */
+        int has = sub && sub[0], gh = 80 + 8 + 30 + (has ? 26 : 0), y0 = t + (b - t - gh) / 2;
+        icon(dc, id, (l + r) / 2, y0 + 40, ic, bg);
+        m_upper(u, label, 40);
+        text(dc, u, l + 2, y0 + 88, r - 2, y0 + 118, f_mtab, pressed ? T->text : T->light, DT_C);
+        if (has) text(dc, sub, l + 2, y0 + 116, r - 2, y0 + 142, f_mtime, T->dim, DT_C);
+    }
 }
 static void m_sheet(HANDLE dc, const WCHAR *const *opt, int n, int check, int id);
 static void paint_home(HANDLE dc) {
@@ -177,31 +180,35 @@ static void paint_grid(HANDLE dc) {
     header(dc, t);
     for (i = 0; i < GRID_N && g_scroll + i < g_nreg; i++) {
         RegApp *a = &g_reg[g_scroll + i];
-        int l = g + (i % GRID_C) * (w + g), tp = top + (i / GRID_C) * (h + g), r = l + w, b = tp + h, cx = (l + r) / 2, s = 72;
+        int l = g + (i % GRID_C) * (w + g), tp = top + (i / GRID_C) * (h + g), r = l + w, b = tp + h, cx = (l + r) / 2, s = 72, y0;
         int pressed = g_press >= 0 && g_btn[g_press].id == A_RAPP && g_btn[g_press].arg == g_scroll + i;
         HANDLE bm = reg_icon(a);
         BMPINFO_ bi;
         if (h - 62 < s) s = h - 62;
+        {   /* icon + name [+ description], centred both ways in the tile (owner, Dec 13) */
+            int gh = s + 6 + 26 + (a->desc[0] ? 24 : 0);
+            y0 = tp + (h - gh) / 2;
+        }
         add_btn(l, tp, r, b, A_RAPP, g_scroll + i);
         rrect(dc, l + 2, tp + 2, r - 2, b - 2, pressed ? b_line : b_tile, 12);
         if (bm && p_GetObjectW && p_StretchBlt && p_GetObjectW(bm, sizeof bi, &bi) && bi.w > 0 && bi.h != 0) {
             HANDLE mdc = __imp_CreateCompatibleDC(dc), old;
             if (mdc) {
                 old = __imp_SelectObject(mdc, bm);
-                p_StretchBlt(dc, cx - s / 2, tp + 10, s, s, mdc, 0, 0, bi.w, bi.h < 0 ? -bi.h : bi.h, 0x00CC0020);
+                p_StretchBlt(dc, cx - s / 2, y0, s, s, mdc, 0, 0, bi.w, bi.h < 0 ? -bi.h : bi.h, 0x00CC0020);
                 __imp_SelectObject(mdc, old);
                 __imp_DeleteDC(mdc);
             }
         } else if (a->bicon) {                         /* one of Home's own icons (CE Probe: the magnifier) */
-            icon(dc, a->bicon == 2 ? A_NAV : A_CEPROBE, cx, tp + 10 + s / 2 - 4, pressed ? b_text : b_icon, pressed ? b_line : b_tile);
+            icon(dc, a->bicon == 2 ? A_NAV : A_CEPROBE, cx, y0 + s / 2 - 4, pressed ? b_text : b_icon, pressed ? b_line : b_tile);
         } else {                                       /* no icon: a rounded square with the first letter */
-            rrect(dc, cx - s / 2, tp + 10, cx + s / 2, tp + 10 + s, pressed ? b_text : b_icon, 16);
+            rrect(dc, cx - s / 2, y0, cx + s / 2, y0 + s, pressed ? b_text : b_icon, 16);
             t[0] = a->name[0] >= 'a' && a->name[0] <= 'z' ? (WCHAR)(a->name[0] - 32) : a->name[0]; t[1] = 0;
-            text(dc, t, cx - s / 2, tp + 10, cx + s / 2, tp + 10 + s, f_title, T->bg, DT_C);
+            text(dc, t, cx - s / 2, y0, cx + s / 2, y0 + s, f_title, T->bg, DT_C);
         }
         m_upper(u, a->name, 40);
-        text(dc, u, l + 4, b - 54, r - 4, b - 30, f_mtab, pressed ? T->text : T->light, DT_C);
-        if (a->desc[0]) text(dc, a->desc, l + 4, b - 30, r - 4, b - 8, f_mtime, T->dim, DT_C);
+        text(dc, u, l + 4, y0 + s + 6, r - 4, y0 + s + 32, f_mtab, pressed ? T->text : T->light, DT_C);
+        if (a->desc[0]) text(dc, a->desc, l + 4, y0 + s + 32, r - 4, y0 + s + 56, f_mtime, T->dim, DT_C);
     }
     bar(dc, 5, L5, I5, -1);
 }
