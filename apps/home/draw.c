@@ -113,6 +113,12 @@ static void scan_reg(void) {
         } while (__imp_FindNextFileW(h, &fd));
         __imp_FindClose(h);
     }
+    if (g_navit >= 0 && g_nreg < MAXREG) {             /* Navit (any folder on the card) is a tile here (owner, Dec 13) */
+        RegApp *a = &g_reg[g_nreg++];
+        memset(a, 0, sizeof *a);
+        wcpy(a->exe, g_apps[g_navit].path, MAXP); wcpy(a->name, L"Navit", 32); wcpy(a->desc, L"maps of Slovakia", 40);
+        a->tried = 1; a->bicon = 2;                   /* 2: the map pin */
+    }
     for (i = 1; i < g_nreg; i++)
         for (j = i; j > 0 && wicmp(g_reg[j - 1].name, g_reg[j].name) > 0; j--) { RegApp t = g_reg[j]; g_reg[j] = g_reg[j - 1]; g_reg[j - 1] = t; }
     for (i = 0; i < g_nreg; i++) LOG(LV_INFO, L"App: %s (%s)", g_reg[i].name, g_reg[i].exe);
@@ -121,11 +127,14 @@ static HANDLE reg_icon(RegApp *a) {
     if (!a->tried) { a->tried = 1; if (p_SHLoadDIBitmap && exists(a->icon)) a->bmp = p_SHLoadDIBitmap(a->icon); }
     return a->bmp;
 }
+static int nav_app(void) {                             /* the Menu's Navigation tile: our app in \Apps\Navigation */
+    for (int i = 0; i < g_nreg; i++) if (!g_reg[i].bicon && wieq(g_reg[i].name, L"Navigation")) return i;
+    return -1;
+}
 static void scan_apps(void) {
     int i, j;
     g_napp = 0; g_nsong = 0; g_visits = 0; g_navit = g_ceprobe = -1;
     scan_dir(g_root[1] ? g_root : L"\\", 0);
-    scan_reg();
     for (i = 1; i < g_napp; i++)                          /* sort by name */
         for (j = i; j > 0 && wicmp(g_apps[j - 1].name, g_apps[j].name) > 0; j--) { App t = g_apps[j]; g_apps[j] = g_apps[j - 1]; g_apps[j - 1] = t; }
     for (i = 1; i < g_nsong; i++)                         /* songs by path: folders (albums) stay together */
@@ -134,6 +143,7 @@ static void scan_apps(void) {
         if (g_navit < 0 && whas_i(g_apps[i].name, L"navit")) g_navit = i;
         if (g_ceprobe < 0 && wieq(g_apps[i].name, L"CEProbe")) g_ceprobe = i;
     }
+    scan_reg();                                        /* after g_navit: Navit is one of its tiles */
     g_scanned = 1;
     LOG(LV_INFO, L"Programs found on %s: %d (Navit: %s), songs: %d", g_root, g_napp, g_navit >= 0 ? g_apps[g_navit].path : L"no", g_nsong);
 }

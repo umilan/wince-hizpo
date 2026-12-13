@@ -104,7 +104,7 @@ static void paint_home(HANDLE dc) {
     m_top(dc, d, 0, VERSION);                          /* the Media pages' top line: date | clock | version */
     (void)t;
     if (!g_scanned) wcpy(s1, L"looking...", 40);
-    else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
+    else if (nav_app() >= 0) wcpy(s1, g_reg[nav_app()].desc[0] ? g_reg[nav_app()].desc : L"our maps", 40);
     else wcpy(s1, L"not on SD card", 40);
     if (g_nreg) __imp_wsprintfW(s2, L"%d app%s", g_nreg, g_nreg == 1 ? L"" : L"s"); else __imp_wsprintfW(s2, L"%d on SD card", g_napp);
     if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
@@ -112,7 +112,7 @@ static void paint_home(HANDLE dc) {
     else if (g_sw_run || g_sw_acc) { fmt_ms(s1, sw_ms(), 0); __imp_wsprintfW(s3, L"stopwatch %s", s1); }
     else wcpy(s3, L"timer, stopwatch", 40);
     if (!g_scanned) wcpy(s1, L"looking...", 40);
-    else if (g_navit >= 0) wcpy(s1, L"Navit", 40);
+    else if (nav_app() >= 0) wcpy(s1, g_reg[nav_app()].desc[0] ? g_reg[nav_app()].desc : L"our maps", 40);
     else wcpy(s1, L"not on SD card", 40);
     if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"BT, SD, radio", 48);
     {
@@ -192,7 +192,7 @@ static void paint_grid(HANDLE dc) {
                 __imp_DeleteDC(mdc);
             }
         } else if (a->bicon) {                         /* one of Home's own icons (CE Probe: the magnifier) */
-            icon(dc, A_CEPROBE, cx, tp + 10 + s / 2 - 4, pressed ? b_text : b_icon, pressed ? b_line : b_tile);
+            icon(dc, a->bicon == 2 ? A_NAV : A_CEPROBE, cx, tp + 10 + s / 2 - 4, pressed ? b_text : b_icon, pressed ? b_line : b_tile);
         } else {                                       /* no icon: a rounded square with the first letter */
             rrect(dc, cx - s / 2, tp + 10, cx + s / 2, tp + 10 + s, pressed ? b_text : b_icon, 16);
             t[0] = a->name[0] >= 'a' && a->name[0] <= 'z' ? (WCHAR)(a->name[0] - 32) : a->name[0]; t[1] = 0;

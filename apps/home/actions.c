@@ -24,8 +24,8 @@ static void action(int id, int arg) {
         return;
     case A_CVOL: car_vol_set((g_vwant >= 0 ? g_vwant : g_vlev) + arg); break;
     case A_NAV:
-        if (g_navit >= 0) launch(g_navit);
-        else say(L"No Navit found on the SD card. Unpack navit for Windows CE onto the card (any folder).");
+        if (nav_app() >= 0) launch_reg(nav_app());       /* our Navigation app; Navit is on the Apps page */
+        else say(L"The Navigation app is not on the SD card: copy the Apps\\Navigation folder onto it.");
         break;
     case A_APPS: g_page = PG_APPS; g_scroll = 0; g_apps_all = 0; break;
     case A_CLOCKS: g_page = PG_CLOCKS; break;
