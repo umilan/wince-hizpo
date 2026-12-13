@@ -222,7 +222,9 @@
     b.addEventListener("pointerup", () => { if (vk) P.key(vk, false, scan); });
   }
 
-  P.boot({ canvas, wasm: WASM, goce: GOCE, shell: {
+  const EXTRA = /*EXTRA_FILES*/[], TRACK = /*GPS_TRACK*/null;   // build_preview.py fills these for some apps
+  if (TRACK) P.gps.track = TRACK;
+  P.boot({ canvas, wasm: WASM, goce: GOCE, extra: EXTRA, shell: {
     toast, fsChanged,
     state() {
       $("busy").style.display = P.busy() ? "block" : "none";

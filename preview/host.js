@@ -104,9 +104,32 @@ const CEPreview = (() => {
 
   // serial ports: COM1 (car MCU) and COM3 (Bluetooth) are held by the car app; COM2 is GPS
   const COM = { "com1:": "busy", "com2:": "gps", "com3:": "busy" };
+  // simulated GPS: a fixed point, or a drive along gps.track ([[lat, lon], ...] at gps.kmh); 1 fix a second
+  const gps = { lat: 48.221733, lon: 17.114567, kmh: 0, course: 0, track: null, t0: 0 };
+  function gpsNow() {
+    const tr = gps.track;
+    if (!tr || tr.length < 2) return gps;
+    if (!gps.t0) gps.t0 = Date.now();
+    const kx = 111320 * Math.cos(tr[0][0] * Math.PI / 180), ky = 111320, kmh = gps.kmh || 50;
+    let left = (Date.now() - gps.t0) / 1000 * kmh / 3.6;
+    for (let i = 0; i + 1 < tr.length; i++) {
+      const dx = (tr[i + 1][1] - tr[i][1]) * kx, dy = (tr[i + 1][0] - tr[i][0]) * ky, L = Math.hypot(dx, dy);
+      if (left <= L || i + 2 === tr.length) {
+        const t = L ? Math.min(1, left / L) : 1;
+        return { lat: tr[i][0] + (tr[i + 1][0] - tr[i][0]) * t, lon: tr[i][1] + (tr[i + 1][1] - tr[i][1]) * t,
+                 kmh: t >= 1 ? 0 : kmh, course: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 };
+      }
+      left -= L;
+    }
+    return gps;
+  }
   function nmea() {
-    const d = new Date(), hh = String(d.getUTCHours()).padStart(2, "0"), mm = String(d.getUTCMinutes()).padStart(2, "0"), ss = String(d.getUTCSeconds()).padStart(2, "0");
-    return `$GPRMC,${hh}${mm}${ss}.000,A,4813.3040,N,01706.8740,E,0.00,0.00,031226,,,A*6B\r\n$GPGGA,${hh}${mm}${ss}.000,4813.3040,N,01706.8740,E,1,07,1.2,140.0,M,43.0,M,,*4F\r\n`;
+    const d = new Date(), p = gpsNow(), hh = String(d.getUTCHours()).padStart(2, "0"), mm = String(d.getUTCMinutes()).padStart(2, "0"), ss = String(d.getUTCSeconds()).padStart(2, "0");
+    const dm = (v, w) => { const a = Math.abs(v), g = Math.floor(a), m = (a - g) * 60; return String(g).padStart(w, "0") + m.toFixed(4).padStart(7, "0"); };
+    const ck = (b) => { let c = 0; for (const ch of b) c ^= ch.charCodeAt(0); return "$" + b + "*" + c.toString(16).toUpperCase().padStart(2, "0") + "\r\n"; };
+    const pos = `${dm(p.lat, 2)},${p.lat < 0 ? "S" : "N"},${dm(p.lon, 3)},${p.lon < 0 ? "W" : "E"}`;
+    return ck(`GPRMC,${hh}${mm}${ss}.000,A,${pos},${(p.kmh / 1.852).toFixed(2)},${p.course.toFixed(2)},031226,,,A`) +
+           ck(`GPGGA,${hh}${mm}${ss}.000,${pos},1,07,1.2,140.0,M,43.0,M,,`);
   }
 
   const FS = {
@@ -141,7 +164,9 @@ const CEPreview = (() => {
       const f = handles.get(h);
       if (!f) return fail(6);
       if (f.com) {                                           // GPS port answers with NMEA
-        const b = f.com === "gps" ? enc.encode(nmea()).subarray(0, n) : new Uint8Array(0);
+        const due = f.com === "gps" && Date.now() - (f.last || 0) >= 1000;
+        if (due) f.last = Date.now();
+        const b = due ? enc.encode(nmea()).subarray(0, n) : new Uint8Array(0);
         u8().set(b, buf); wr32(pgot, b.length); return 1;
       }
       const avail = Math.max(0, Math.min(n, f.node.size - f.pos));
@@ -578,10 +603,19 @@ const CEPreview = (() => {
       for (let x = 0; x < b.w; x++, i += 4) { mem[o++] = img[i + 2]; mem[o++] = img[i + 1]; mem[o++] = img[i]; }
     }
   }
+  function dibToCanvas(b) {                                   // the app drew into the DIB's memory: show those pixels
+    const img = b.ctx.createImageData(b.w, b.h), px = img.data, mem = u8(), stride = (b.w * 3 + 3) & ~3;
+    for (let y = 0; y < b.h; y++) {
+      let o = b.dib + (b.topDown ? y : b.h - 1 - y) * stride, i = y * b.w * 4;
+      for (let x = 0; x < b.w; x++, i += 4, o += 3) { px[i] = mem[o + 2]; px[i + 1] = mem[o + 1]; px[i + 2] = mem[o]; px[i + 3] = 255; }
+    }
+    b.ctx.putImageData(img, 0, 0);
+  }
   function blit(dst, x, y, w, h, src, sx, sy, sw, sh) {
     const d = dcOf(dst), s = dcOf(src);
     if (!d || !s || w <= 0 || h <= 0) return 0;
     const sb = s.bmp, ctx = d.bmp.ctx;
+    if (sb.dib && sb.scale === 1) dibToCanvas(sb);
     ctx.imageSmoothingEnabled = sw !== w || sh !== h || sb.scale !== d.bmp.scale;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(sb.canvas, sx * sb.scale, sy * sb.scale, sw * sb.scale, sh * sb.scale, x, y, w, h);
@@ -1159,11 +1193,12 @@ const CEPreview = (() => {
       dctx.setTransform(S, 0, 0, S, 0, 0);
       wasmModule = await WebAssembly.compile(opts.wasm);
       await buildSample(opts.goce);
+      for (const [p, b] of opts.extra || []) putFile(p, b);
       setInterval(() => { if (!appVisible()) present(); }, 1000);
       present();
       await launch();
     },
-    navi, pointer, key,
+    navi, pointer, key, gps,
     home() { if (!appVisible()) { car.screen = "home"; present(); } },
     running: () => app.exists, visible: appVisible, busy: () => app.busy,
     // files

@@ -14,10 +14,12 @@ CEPROBE_SRC := $(wildcard apps/ceprobe/*.c apps/ceprobe/*.h)
 HELLO_SRC   := $(wildcard apps/hello/*.c apps/hello/*.h)
 HOME_SRC    := $(wildcard apps/home/*.c) apps/ceprobe/base.h apps/ceprobe/imports.h
 TEMPLATE_SRC := apps/template/template.c apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
+NAV_SRC     := apps/nav/nav.c apps/nav/imports.h apps/sdk/homeapp.h apps/ceprobe/base.h
+NAV_MAP     := release/Apps/Navigation/home.map
 
-.PHONY: all test package preview release clean
+.PHONY: all test package preview release clean navmap
 
-all: dist/GOCE.exe dist/CEProbe.exe dist/Hello.exe dist/Template.exe
+all: dist/GOCE.exe dist/CEProbe.exe dist/Hello.exe dist/Template.exe dist/Nav.exe
 
 # The head unit's NAVI button starts \SDMMC\GOCE.exe: that is Home (our launcher);
 # CE Probe sits next to it as CEProbe.exe and is started from Home's CE Probe tile.
@@ -37,6 +39,19 @@ dist/Hello.exe: $(HELLO_SRC) tools/build.py
 dist/Template.exe: $(TEMPLATE_SRC) tools/build.py
 	@mkdir -p dist
 	$(BUILD) apps/template/template.c $@
+
+# Navigation (apps/nav, docs/nav.md): \SDMMC\Apps\Navigation\ with Nav.exe + home.map (built by `make navmap`)
+dist/Nav.exe: $(NAV_SRC) tools/build.py
+	@mkdir -p dist
+	$(BUILD) apps/nav/nav.c $@
+
+# the map: roads of the Bratislava + Trnava regions from OpenStreetMap, the route to Trnavska 47 precomputed
+# (needs: pip3 install osmium; downloads ~80 MB into build/osm)
+OSM_URL := https://download.openstreetmap.fr/extracts/europe/slovakia
+navmap:
+	@mkdir -p build/osm release/Apps/Navigation
+	cd build/osm && curl -fLO $(OSM_URL)/bratislavsky-latest.osm.pbf && curl -fLO $(OSM_URL)/trnavsky-latest.osm.pbf
+	$(PY) tools/navmap.py $(NAV_MAP) build/osm/bratislavsky-latest.osm.pbf build/osm/trnavsky-latest.osm.pbf --track preview/nav-track.json
 
 test: dist/CEProbe.exe
 	@mkdir -p build/host build/fixtures
@@ -61,23 +76,27 @@ package: dist/GOCE.exe dist/CEProbe.exe
 
 # Browser preview: CE Probe compiled to WebAssembly + simulated head unit, one self-contained HTML file
 WASMLD ?= wasm-ld
-preview: dist/preview.html dist/home-preview.html
+preview: dist/preview.html dist/home-preview.html dist/nav-preview.html
 dist/preview.html: dist/CEProbe.exe $(CEPROBE_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
 	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/CEProbe.exe
 dist/home-preview.html: dist/GOCE.exe $(HOME_SRC) preview/sim.c preview/host.js preview/index.html tools/build_preview.py
 	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/GOCE.exe home
 
+dist/nav-preview.html: dist/Nav.exe $(NAV_MAP) preview/nav-track.json preview/sim.c preview/host.js preview/index.html tools/build_preview.py
+	CLANG="$(CLANG)" WASMLD="$(WASMLD)" $(PY) tools/build_preview.py $@ dist/Nav.exe nav $(NAV_MAP)
+
 # release/ is committed: the SD-card exe, the zip and the instructions PDF (needs: pip3 install markdown, Chrome)
-release: dist/GOCE.exe dist/CEProbe.exe dist/Template.exe package dist/preview.html dist/home-preview.html
+release: dist/GOCE.exe dist/CEProbe.exe dist/Template.exe dist/Nav.exe package dist/preview.html dist/home-preview.html
 	@mkdir -p release
 	cp dist/preview.html release/preview.html
 	cp dist/home-preview.html release/home-preview.html
 	cp dist/GOCE.exe release/GOCE.exe
 	cp dist/CEProbe.exe release/CEProbe.exe
 	mkdir -p release/Apps/Template && cp dist/Template.exe apps/template/app.txt release/Apps/Template/
+	mkdir -p release/Apps/Navigation && cp dist/Nav.exe apps/nav/app.txt apps/nav/icon.bmp release/Apps/Navigation/
 	cp dist/CEProbe-sdcard.zip release/CEProbe-sdcard.zip
 	$(PY) tools/make_pdf.py docs/sd-card-guide.md release/CEProbe-instructions.pdf
-	cd release && sha256sum GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe > SHA256SUMS 2>/dev/null || shasum -a 256 GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe > SHA256SUMS
+	cd release && sha256sum GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe Apps/Navigation/Nav.exe Apps/Navigation/home.map > SHA256SUMS 2>/dev/null || shasum -a 256 GOCE.exe CEProbe.exe CEProbe-sdcard.zip Apps/Template/Template.exe Apps/Navigation/Nav.exe Apps/Navigation/home.map > SHA256SUMS
 
 clean:
 	rm -rf build dist

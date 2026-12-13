@@ -12,7 +12,11 @@
 
 /* the device build puts entry() in .text.entry; wasm has no such section */
 #define section(x) annotate(x)
-#ifdef APP_HOME                                         /* the Home launcher instead of CE Probe */
+#ifdef APP_NAV                                          /* the Navigation app (apps/nav) */
+#include "../nav/nav.c"
+#define g_hwnd ha_hwnd
+static volatile int g_job_running;
+#elif defined(APP_HOME)                                 /* the Home launcher instead of CE Probe */
 #include "../home/home.c"
 static volatile int g_job_running;                     /* Home runs no jobs; the page still asks */
 #else

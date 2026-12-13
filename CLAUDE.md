@@ -85,6 +85,8 @@ without flashing firmware. Read `docs/device.md` before changing anything device
 - Separate apps (`docs/apps.md`): `\SDMMC\Apps\<folder>\` with the exe, `app.txt`, `icon.bmp`; Home's Apps tile starts them.
   `apps/sdk/homeapp.h` is their kit (topmost window, hide for car/Home, Home button = post 0x8002, theme.txt), `apps/template/`
   the starting point; `docs/app-project-brief.md` is the brief for a separate project that builds one.
+- `apps/nav/`: our Navigation app (docs/nav.md), a separate app; its map `home.map` comes from `tools/navmap.py` (OSM roads +
+  the route to one destination precomputed for every road node), `make navmap` rebuilds it.
 - `apps/hello/`: minimal single-file app (the first one that ran on the unit).
 - `preview/`: browser preview (`sim.c` glue, `host.js` simulated unit, `index.html` page).
 - `docs/`: device notes and plans. Update `docs/device.md` when a device run teaches us something.

@@ -29,6 +29,8 @@ Two programs run from the SD card; neither flashes or changes the firmware:
    root (a test picture for the Guide's wallpaper step).
 4. Optional: other Windows CE programs for ARM (Navit, games, ...) can go anywhere on the card;
    Home's **Apps** tile finds them. Navit is found by its name (`navit.exe`).
+   Our own **Navigation** app: copy the folder `Apps\Navigation` (Nav.exe, home.map, app.txt, icon.bmp) to
+   `\Apps\Navigation\` on the card; it shows in Home's Apps grid and always guides to Trnavská 47, Pezinok (docs/nav.md).
 5. Eject the card safely and put it back in the unit's GPS/nav slot.
 
 ## 2. Start it in the car
