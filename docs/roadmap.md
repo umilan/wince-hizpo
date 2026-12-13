@@ -25,6 +25,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.38 Menu**: Media first (Media, Navigation, Video in / Apps, Tools, Settings), no second lines on
+  the tiles; on the Menu the strip's house is a ‹ back to the Media page (owner's mock-up).
 - Dec 13: **Home v0.38 colours**: the five fixed themes are replaced by a background tint (7), an accent (9) and a
   "Tint text" check box in Settings (owner's request); the theme is built from them (settings.txt tint= / accent= /
   tinttext=, old theme= converted).

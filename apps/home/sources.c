@@ -246,6 +246,11 @@ static void strip_house(HANDLE dc, int cx, int cy, int col) {
     pts[0] = cx - 4; pts[1] = cy + 11; pts[2] = cx - 4; pts[3] = cy + 4; pts[4] = cx + 4; pts[5] = cy + 4; pts[6] = cx + 4; pts[7] = cy + 11;
     m_strokes(dc, pts, 4, 0, col);
 }
+static void strip_back(HANDLE dc, int cx, int cy, int col) {   /* < */
+    int pts[6];
+    pts[0] = cx + 5; pts[1] = cy - 11; pts[2] = cx - 6; pts[3] = cy; pts[4] = cx + 5; pts[5] = cy + 11;
+    m_strokes(dc, pts, 3, 0, col);
+}
 static void vol_strip(HANDLE dc) {
     int top = cbot(), cy = top + VOL_H / 2, i, shown = g_vwant >= 0 ? g_vwant : g_vlev, pv, pa, tab, nav;
     int ch = g_press >= 0 && g_btn[g_press].id == A_HOME && g_btn[g_press].r.top >= top;
@@ -257,8 +262,11 @@ static void vol_strip(HANDLE dc) {
     strip_sig(g_strip_last);
     if (g_strip) {                                     /* compact: one line, positions from the owner's mock-up */
         int x = 350, w;
-        add_btn(0, top, 74, g_sh, A_HOME, 0);
-        strip_house(dc, 46, cy, ch ? 3 : 0);
+        if (g_page == PG_HOME) {
+            add_btn(0, top, 74, g_sh, A_MEDIA, 0);
+            ch = g_press >= 0 && g_btn[g_press].id == A_MEDIA && g_btn[g_press].r.left == 0;
+            strip_back(dc, 42, cy, ch ? 3 : 0);
+        } else { add_btn(0, top, 74, g_sh, A_HOME, 0); strip_house(dc, 46, cy, ch ? 3 : 0); }
         add_btn(74, top, 129, g_sh, A_CVOL, -1);
         m_seg(dc, 93, cy, 109, cy, cm);
         add_btn(129, top, 185, g_sh, A_CVOL, 1);
@@ -275,8 +283,14 @@ static void vol_strip(HANDLE dc) {
         if (nav) strip_prevnext(dc, pv, pa, 694, 750, top, cy);
         return;
     }
-    add_btn(0, top, 84, g_sh, A_HOME, 0);               /* player: Home | - ticks + | prev, now playing, next */
-    strip_house(dc, 49, cy, ch ? 3 : 1);
+    if (g_page == PG_HOME) {                           /* on the Menu itself: < back to the Media page (owner, Dec 13) */
+        add_btn(0, top, 84, g_sh, A_MEDIA, 0);
+        ch = g_press >= 0 && g_btn[g_press].id == A_MEDIA && g_btn[g_press].r.left == 0;
+        strip_back(dc, 45, cy, ch ? 3 : 1);
+    } else {
+        add_btn(0, top, 84, g_sh, A_HOME, 0);           /* player: Home | - ticks + | prev, now playing, next */
+        strip_house(dc, 49, cy, ch ? 3 : 1);
+    }
     add_btn(84, top, 138, g_sh, A_CVOL, -1);
     m_seg(dc, 102, cy, 118, cy, cm);
     rrect(dc, vs_l(), cy - 6, vs_r(), cy + 7, b_track, 12);

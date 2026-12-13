@@ -117,11 +117,11 @@ static void paint_home(HANDLE dc) {
     if (g_cur >= 0 && g_gb) song_name(s4, g_cur, 48); else wcpy(s4, L"BT, SD, radio", 48);
     {
         int k, w3 = (g_sw - 4 * g) / 3;                 /* Phone, Clock, CE Probe, Car UI: on the Tools page (owner, Dec 13) */
-        static const int ids[3] = { A_NAV, A_MEDIA, A_VIDEO };
+        static const int ids[3] = { A_MEDIA, A_NAV, A_VIDEO };   /* Media first; no second lines (owner, Dec 13) */
         for (k = 0; k < 3; k++) {
             int l = g + k * (w3 + g), r = k == 2 ? g_sw - g : l + w3;
-            const WCHAR *lab = k == 0 ? L"Navigation" : k == 1 ? L"Media" : L"Video in";
-            const WCHAR *sub = k == 0 ? s1 : k == 1 ? s4 : L"camera / AV-in";
+            const WCHAR *lab = k == 0 ? L"Media" : k == 1 ? L"Navigation" : L"Video in";
+            const WCHAR *sub = L"";
             tile(dc, l, top, r, top + h, ids[k], lab, sub);
         }
     }
@@ -133,7 +133,7 @@ static void paint_home(HANDLE dc) {
         for (k = 0; k < 3; k++) {
             int l = g + k * (w3 + g), r = k == 2 ? g_sw - g : l + w3;
             const WCHAR *lab = k == 0 ? L"Apps" : k == 1 ? L"Tools" : L"Settings";
-            const WCHAR *sub = k == 0 ? (g_scanned ? s2 : L"") : k == 1 ? (clk ? s3 : L"phone, clock, probe...") : T->name;
+            const WCHAR *sub = k == 1 && clk ? s3 : L"";   /* only a running timer / stopwatch shows (on Tools) */
             tile(dc, l, i, r, fy - 10, ids[k], lab, sub);
         }
     }

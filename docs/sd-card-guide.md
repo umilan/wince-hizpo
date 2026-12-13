@@ -42,7 +42,7 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 
 ## 2b. Home
 
-Home opens on the Media page. **Menu** (top-left on the Media page, bottom-left everywhere else) leads to the tile screen below.
+Home opens on the Media page. **Menu** (top-left on the Media page, the house bottom-left everywhere else) leads to the tile screen below: **Media**, **Navigation**, **Video in** / **Apps**, **Tools**, **Settings**, names only (a running timer or stopwatch shows under Tools). On the Menu itself the strip's first icon is **‹**, back to the Media page.
 
 **Bottom strip** (every page except the Media player): the **house** icon (Menu), the car volume (**−**, a tick bar you can drag, **+**), then what is playing between **previous** / **next**: the source on top (SD CARD, BLUETOOTH, RADIO, CD, AUX) and the artist and song (or the station) under it. Previous / next skip a song or a station of that source; tapping what is playing opens that source's player tab. Home's own SD music counts first while it plays, otherwise the car's source. **Settings → Bottom strip** picks the style: **Player** (as above) or **Compact**, one line: house, **−**, **+**, *VOL 23%*, the source (SD, BT, FM, CD, AUX), artist, song, then previous / next.
 
