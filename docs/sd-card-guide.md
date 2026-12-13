@@ -44,6 +44,8 @@ Two programs run from the SD card; neither flashes or changes the firmware:
 
 Home opens on the Media page. **Menu** (top-left on the Media page, bottom-left everywhere else) leads to the tile screen below.
 
+**Bottom strip** (every page except the Media player): the **house** icon (Menu), the car volume (**−**, a tick bar you can drag, **+**), then what is playing between **previous** / **next**: the source on top (SD CARD, BLUETOOTH, RADIO, CD, AUX) and the artist and song (or the station) under it. Previous / next skip a song or a station of that source; tapping what is playing opens that source's player tab. Home's own SD music counts first while it plays, otherwise the car's source.
+
 | Tile | What it does |
 |---|---|
 | **Navigation** | Starts our own Navigation app (`\Apps\Navigation\`, see `docs/nav.md`): it guides to Trnavská 47, Pezinok. Its **Home** button comes back. |

@@ -379,6 +379,13 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (car_vol_read() || g_vwant >= 0) redraw();
                 if ((g_page == PG_BT || g_page == PG_PHONE) && now - g_bread_t >= 500) { g_bread_t = now; bt_read(now, 0); redraw(); }
                 if ((g_page == PG_RADIO || g_page == PG_CD || g_page == PG_AUX) && now - g_rad_t >= 500) { radio_read(now); redraw(); }
+                if (!media_page() && g_page != PG_TOUCH && g_page != PG_CAL && !g_sheet && now - g_rad_t >= 1000) {   /* the bottom strip's now playing */
+                    WCHAR sig[128];
+                    radio_read(now);                    /* also the car's source */
+                    if (g_csrc == 5 && now - g_bread_t >= 1000) { g_bread_t = now; bt_read(now, 0); }
+                    strip_sig(sig);
+                    if (!wieq(sig, g_strip_last)) redraw();
+                }
             }
             if (music_tick() && (g_page == PG_MUSIC || g_page == PG_HOME) && p_IsWindowVisible && p_IsWindowVisible(hwnd)) redraw();
             if ((int)(g_away_until - now) > 0 && p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) __imp_ShowWindow(g_hwnd, 0);

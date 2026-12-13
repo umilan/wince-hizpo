@@ -15,7 +15,7 @@
 #define DT_R   0x8826      /* ... right */
 #define HDR_H 72           /* the unit ignores touches above y = 70: header shows, never takes taps */
 #define BAR_H 72
-#define VOL_H 56          /* the car-volume strip, always along the bottom of every page */
+#define VOL_H 64          /* the car-volume strip, always along the bottom of every page */
 #define WM_COMEBACK 0x8001 /* WM_APP + 1: a second GOCE.exe (NAVI pressed again) asks us to show */
 #define WM_HOMESHOW 0x8002 /* WM_APP + 2: one of our apps (its Home button) asks us to show, at once (docs/apps.md) */
 

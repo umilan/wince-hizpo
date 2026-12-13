@@ -199,7 +199,7 @@ static void paint(HANDLE dc) {
     default: paint_home(dc); break;
     }
     if (g_page == PG_APPS) banner(dc, bar_y() - 56);
-    if (!media_page() && g_page != PG_TOUCH && g_page != PG_CAL && g_page != PG_TOOLS && !g_sheet) vol_strip(dc);   /* a sheet covers the page */
+    if (!media_page() && g_page != PG_TOUCH && g_page != PG_CAL && !g_sheet) vol_strip(dc);   /* a sheet covers the page */
 }
 static void on_paint(HANDLE hwnd) {
     PAINTSTRUCT ps;

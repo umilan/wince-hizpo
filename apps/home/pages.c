@@ -72,7 +72,7 @@ static void header(HANDLE dc, const WCHAR *title) {    /* every page: the Media 
     m_top(dc, u, 0, d);
 }
 static int media_page(void) { return g_page == PG_BT || g_page == PG_MUSIC || g_page == PG_RADIO || g_page == PG_CD || g_page == PG_AUX || g_page == PG_VIDEO; }
-static int cbot(void) { return media_page() || g_page == PG_TOUCH || g_page == PG_CAL || g_page == PG_TOOLS ? g_sh : g_sh - VOL_H; }   /* bottom of a page's own content: the volume strip is below (not on the Media pages) */
+static int cbot(void) { return media_page() || g_page == PG_TOUCH || g_page == PG_CAL ? g_sh : g_sh - VOL_H; }   /* bottom of a page's own content: the volume strip is below (not on the Media pages) */
 static int bar_y(void) { return cbot() - BAR_H + 8; }
 static void bar(HANDLE dc, int n, const WCHAR *const *labels, const int *ids, int primary) {
     int gap = 12, w = (g_sw - 24 - gap * (n - 1)) / n, y = bar_y(), i;
@@ -142,7 +142,7 @@ static void paint_home(HANDLE dc) {
 /* Tools page (Menu > Tools): the unit's helpers, 4 x 2 tiles. */
 static void paint_tools(HANDLE dc) {
     static const int ids[7] = { A_CAL, A_TOUCH, A_CEPROBE, A_CLOCKS, A_CAR, A_WDESK, A_WFILES };
-    int g = 12, top = HDR_H + 12, bot = bar_y() - 10, h = (bot - top - g) / 2, w = (g_sw - 5 * g) / 4, k;
+    int g = 12, top = HDR_H + 12, bot = cbot() - 10, h = (bot - top - g) / 2, w = (g_sw - 5 * g) / 4, k;   /* Home: the strip's */
     WCHAR s3[40], t[20];
     if (g_tm_alarm) wcpy(s3, L"timer done!", 40);
     else if (g_tm_run) { fmt_ms(t, tm_left() + 999, 0); __imp_wsprintfW(s3, L"timer %s", t); }
@@ -157,8 +157,7 @@ static void paint_tools(HANDLE dc) {
                          : k == 2 ? L"explore the unit" : k == 3 ? s3 : k == 4 ? L"radio, setup" : k == 5 ? L"Windows CE" : L"the unit's files";
         tile(dc, l, tp, r, tp + h, ids[k], lab, sub);
     }
-    banner(dc, bar_y() - 56);
-    button(dc, 12, bar_y(), 12 + (g_sw - 24 - 36) / 4, cbot() - 8, L"Menu", A_HOME, 0, 0);
+    banner(dc, cbot() - 56);
 }
 #define ROW_H 64
 static int apps_top(void) { return HDR_H + 8; }

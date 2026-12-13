@@ -219,8 +219,9 @@ static void radio_ftext(WCHAR *t, DWORD f, int two) {  /* 10350 -> 103.5 (103.55
     } else if (radio_am(f)) __imp_wsprintfW(t, L"%u", f);
     else wcpy(t, L"---", 8);
 }
-static int vs_l(void) { return 114; }     /* volume track: the strip's, or the Media page's tick bar */
-static int vs_r(void) { return 686; }
+static int media_page(void);
+static int vs_l(void) { return media_page() ? 114 : 158; }   /* volume track: the Media page's tick bar, or the bottom strip's */
+static int vs_r(void) { return media_page() ? 686 : 350; }
 #define VS_L vs_l()
 static int vol_from_x(int x) { int w = vs_r() - VS_L; x -= VS_L; if (x < 0) x = 0; if (x > w) x = w; return (x * g_vmax + w / 2) / w; }
 static void m_volbar_at(HANDLE dc, int cy) {             /* the car volume: - ticks +, centred on cy */
@@ -235,8 +236,4 @@ static void m_volbar_at(HANDLE dc, int cy) {             /* the car volume: - ti
         int x = vs_l() + 6 + (vs_r() - vs_l() - 12) * i / 63, lit = g_vlev >= 0 && g_vmax && shown > 0 && i * g_vmax <= shown * 63;
         fill(dc, x, cy - 3, x + 2, cy + 4, lit ? (g_vmute ? b_icon : b_accent) : b_line);
     }
-}
-static void vol_strip(HANDLE dc) {                    /* other pages: the same tick bar along the bottom */
-    fill(dc, 0, cbot(), g_sw, g_sh, b_bg);
-    m_volbar_at(dc, cbot() + VOL_H / 2);
 }
