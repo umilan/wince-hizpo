@@ -91,10 +91,11 @@ static void tile(HANDLE dc, int l, int t, int r, int b, int id, const WCHAR *lab
     rrect(dc, l + 2, t + 2, r - 2, b - 2, pressed ? b_line : b_tile, 12);   /* dark grey, no border */
     {   /* icon (80 px) + 8 + name (30) [+ second line (26)], centred both ways in the tile (owner, Dec 13) */
         int has = sub && sub[0], gh = 80 + 8 + 30 + (has ? 26 : 0), y0 = t + (b - t - gh) / 2;
-        icon(dc, id, (l + r) / 2, y0 + 40, pressed ? T->text : T->icon, pressed ? T->line : T->tile);
+        /* icon full white, name and second line dimmed (owner, Dec 13) */
+        icon(dc, id, (l + r) / 2, y0 + 40, T->text, pressed ? T->line : T->tile);
         m_upper(u, label, 40);
-        text(dc, u, l + 2, y0 + 88, r - 2, y0 + 118, f_mtab, pressed ? T->text : T->light, DT_C);
-        if (has) text(dc, sub, l + 2, y0 + 116, r - 2, y0 + 142, f_mtime, T->dim, DT_C);
+        text(dc, u, l + 2, y0 + 88, r - 2, y0 + 118, f_mtab, pressed ? T->text : T->dim, DT_C);
+        if (has) text(dc, sub, l + 2, y0 + 116, r - 2, y0 + 142, f_mtime, pressed ? T->light : T->mute, DT_C);
     }
 }
 static void m_sheet(HANDLE dc, const WCHAR *const *opt, int n, int check, int id);
@@ -204,15 +205,15 @@ static void paint_grid(HANDLE dc) {
                 __imp_DeleteDC(mdc);
             }
         } else if (a->bicon) {                         /* one of Home's own icons (CE Probe: the magnifier) */
-            ico(dc, a->bicon == 2 ? ICO_MAP : ICO_PROBE, 72, cx, y0 + s / 2, pressed ? T->text : T->icon, pressed ? T->line : T->tile);
+            ico(dc, a->bicon == 2 ? ICO_MAP : ICO_PROBE, 72, cx, y0 + s / 2, T->text, pressed ? T->line : T->tile);
         } else {                                       /* no icon: a rounded square with the first letter */
-            rrect(dc, cx - s / 2, y0, cx + s / 2, y0 + s, pressed ? b_text : b_icon, 16);
+            rrect(dc, cx - s / 2, y0, cx + s / 2, y0 + s, pressed ? b_light : b_text, 16);
             t[0] = a->name[0] >= 'a' && a->name[0] <= 'z' ? (WCHAR)(a->name[0] - 32) : a->name[0]; t[1] = 0;
             text(dc, t, cx - s / 2, y0, cx + s / 2, y0 + s, f_title, T->bg, DT_C);
         }
         m_upper(u, a->name, 40);
-        text(dc, u, l + 4, y0 + s + 6, r - 4, y0 + s + 32, f_mtab, pressed ? T->text : T->light, DT_C);
-        if (a->desc[0]) text(dc, a->desc, l + 4, y0 + s + 32, r - 4, y0 + s + 56, f_mtime, T->dim, DT_C);
+        text(dc, u, l + 4, y0 + s + 6, r - 4, y0 + s + 32, f_mtab, pressed ? T->text : T->dim, DT_C);
+        if (a->desc[0]) text(dc, a->desc, l + 4, y0 + s + 32, r - 4, y0 + s + 56, f_mtime, pressed ? T->light : T->mute, DT_C);
     }
     bar(dc, 5, L5, I5, -1);
 }

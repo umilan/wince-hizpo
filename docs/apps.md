@@ -9,7 +9,7 @@ For a new project that builds such an app, hand it [app-project-brief.md](app-pr
 \SDMMC\Apps\<Folder>\
     <Name>.exe      the app (any name)
     app.txt         optional, UTF-8, key=value lines
-    icon.bmp        optional, 96 x 96, 24-bit BMP; ours: a Phosphor (regular) icon, C4C4C4 on 202020 (`make icons`)
+    icon.bmp        optional, 96 x 96, 24-bit BMP; ours: a Phosphor (regular) icon, FFFFFF on 202020 (`make icons`)
     ...             anything else the app needs (its settings, log.txt, data)
 ```
 

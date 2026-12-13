@@ -19,7 +19,7 @@ and the rules every app must follow. The source of truth is the public repo **gi
 \SDMMC\Apps\<Folder>\
     <Name>.exe   the app
     app.txt      optional, UTF-8:  name=Trip computer / desc=fuel, distance / exe=Trip.exe / icon=icon.bmp
-    icon.bmp     optional, 96 x 96, 24-bit BMP: a Phosphor (regular) icon, light grey C4C4C4 on 202020 (`make icons` makes it)
+    icon.bmp     optional, 96 x 96, 24-bit BMP: a Phosphor (regular) icon, white FFFFFF on 202020 (`make icons` makes it)
 ```
 
 1. Home starts the exe with no command line and hides.
@@ -145,8 +145,8 @@ Home's look is the owner's design. New apps copy it exactly. `homeapp.h` has the
   - Act on release over the same button.
 - **Tile:**
   - Radius 12, `tile` fill, no border.
-  - Icon centred in the upper part (72-96 px), title 19 px upper case `light`, second line 17 px `dim`.
-  - Pressed: `line` fill.
+  - Icon centred in the upper part (72-96 px) in `text` (full white), title 19 px upper case `dim`, second line 17 px `mute`;
+    while pressed: `line` fill, title `text`, second line `light`.
   - Grids use 12 px gaps: 4 or 5 columns, 2 rows.
 - **Icons: one set, Phosphor, regular weight** (phosphoricons.com, MIT): no other set, no other weight (no fill,
   duotone, bold...) and no hand-drawn icons, so every app looks the same. Browse it at https://phosphoricons.com.
