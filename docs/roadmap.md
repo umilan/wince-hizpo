@@ -25,6 +25,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   (BT, SD, Radio, CD, USB, AUX, Video), no volume strip there; calls / contacts / keypad / device moved to the Phone
   page; Music tile gone (SD player is the SD source, now with Repeat). Car sources go through the car's own key
   codes (device.md §12). Needs a device run.
+- Dec 13: **Home v0.38**: radio tuning fixed: the car takes its radio keys only on its radio screen (v0.36 run: stuck at
+  87.50). Tuning, scanning and the seek / step / preset buttons open the car's radio screen, send the keys, then NAVI
+  back. The preview's simulated car now ignores radio keys off the radio screen too. Needs a device run.
 - Dec 13: **Home v0.37**: Menu tile **Tools** (owner's request): Calibrate (touch, new), Touch test, CE Probe, Clock, Car UI,
   Desktop, Explorer (the old Windows sheet). The Menu is now Navigation, Media, Phone, Video in / Apps, Tools, Settings.
   The Navigation tile starts our Navigation app (Apps\Navigation); Navit is a tile on the Apps page. Touch calibration: five taps give a

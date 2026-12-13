@@ -62,8 +62,11 @@ static void action(int id, int arg) {
           : id == A_RPRE ? (held >= 1500 ? 0x27FF : 0x21FF) + 0x100 * (DWORD)(arg - 1) : id == A_RSCAN ? 0x51FF : arg > 0 ? 0x442 : 0x542;
         if (id == A_RPRE && held >= 1500) { WCHAR t[40]; __imp_wsprintfW(t, L"Stored on preset %d", arg); say(t); }
         if (id == A_RSCAN) say(L"Scanning: the presets fill with the stations found.");
-        kq_add(k);
-        break;
+        if (id == A_CDKEY || g_tune_scr || g_tune || g_scan) { kq_add(k); break; }   /* CD; or the radio screen is already up */
+        kq_add(0xC11); kq_add(KQ_DELAY | 900); kq_add(k);   /* the car acts on radio keys only on its radio screen */
+        kq_add(KQ_DELAY | (k == 0x443 || k == 0x543 || k == 0x51FF ? 4000 : 1200)); kq_add(KQ_NAVI);
+        hide(0, 0);
+        return;
     }
     case A_RST: case A_RROW: {                          /* a station: the next / previous one in the list, or a row */
         const DWORD *rec = g_radok ? radio_rec() : NULL;
@@ -80,7 +83,8 @@ static void action(int id, int arg) {
         tune_to(want);
         if (g_csrc != 1 && !g_kqn && car_go(3)) return;  /* radio first: the car's screen, then NAVI back */
         if (g_csrc == 1 && rec && radio_am(fq) && !g_kqn) {   /* on AM: the car's band key to FM first (its radio screen) */
-            kq_add(0xC11); kq_add(KQ_DELAY | 900); kq_add(KQ_BAND | 0); kq_add(KQ_DELAY | 700); kq_add(KQ_NAVI);
+            kq_add(0xC11); kq_add(KQ_DELAY | 900); kq_add(KQ_BAND | 0); kq_add(KQ_DELAY | 700);
+            g_tune_scr = 1;                             /* the radio screen is up: tune there, then NAVI */
             LOG(LV_INFO, L"Radio: AM -> FM for %u", want);
             hide(0, 0);
             return;

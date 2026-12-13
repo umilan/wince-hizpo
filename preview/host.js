@@ -468,7 +468,7 @@ const CEPreview = (() => {
     if (code === 0x811) { rad.onScreen = false; if (shell.toast) shell.toast("Car: NAVI -> starts GOCE.exe"); setTimeout(navi, 300); return; }
     if (code === 0xC11 && carVol.src === 1 && rad.onScreen) { radSet((rad.band + 1) % 5); if (shell.toast) shell.toast("Car: band -> " + (rad.band < 3 ? "FM" + (rad.band + 1) : "AM" + (rad.band - 2))); return; }
     if (code === 0xC11) rad.onScreen = true;
-    if (carVol.src === 1) { const r = radKey(code); if (r) { if (shell.toast) shell.toast("Car radio: " + r); return; } }
+    if (carVol.src === 1 && rad.onScreen) { const r = radKey(code); if (r) { if (shell.toast) shell.toast("Car radio: " + r); return; } }   // device, Dec 13: radio keys act only on the radio screen
     if (carVol.src === 2 && (code === 0x442 || code === 0x542)) { if (shell.toast) shell.toast("Car CD: " + (code === 0x442 ? "next" : "previous") + " track"); return; }
     if (SRC[code]) { carVol.src = SRC[code][0]; if (shell.toast) shell.toast("Car: key " + code.toString(16) + " -> " + SRC[code][1] + " screen"); }
     if (code === 0x912) {                                  // MODE: next source that is on (radio, disc, USB, SD, BT, AUX, AV-in)

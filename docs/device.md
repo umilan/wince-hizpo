@@ -425,7 +425,11 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   (preset recall when the station is on one of the band's presets, seek 0x443 / 0x543 while more than 0.6 MHz away and
   until it passes the station, then tune steps 0x434 / 0x334; a seek counts as done once the frequency has not changed
   for 0.7 s). Its scan seeks up once round the band. AM / FM: 0xc11 (radio screen), then 0xc11 until byte +0x4e is
-  < 3 / >= 3, then NAVI. Traffic info: 0x55ff / 0x56ff. RDS text (station name, radiotext) is not located yet.
+  < 3 / >= 3, then NAVI. Traffic info: 0x55ff / 0x56ff.
+  **[confirmed Dec 13, Home v0.36 run]: the radio keys only act while the car's radio screen is up.** With Home in front
+  (the car on its navigation screen) 80 seek / step keys were all taken (busy flag cleared) but the frequency stayed
+  8750; the band key, sent on the radio screen, worked. (Probably the `0x35038()` check in the radio key handler.)
+  Home v0.38 opens the radio screen (0xc11) for tuning, sends the keys there and goes back with NAVI. RDS text (station name, radiotext) is not located yet.
 - Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 
 Ways into the car UI through writable storage (from `MTK_v1.exe` strings, Dec 2026) [likely, to be tried in the Guide's 4b run]:

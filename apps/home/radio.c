@@ -80,9 +80,27 @@ static int g_tune_keys, g_tune_wait, g_tune_noseek, g_tune_dir, g_scan, g_scan_w
 static WORD g_scan_f[MAXST];
 static int g_scan_n;
 static DWORD g_scan_back;
+/* The car only acts on its radio keys while its own radio screen is up (device run Dec 13: 80 seek / step keys taken
+   with Home in front, the frequency stayed 87.50; the band key, sent on the radio screen, worked). So tuning and
+   scanning open the radio screen (0xC11 from the navigation screen behind Home), send the keys there, and NAVI
+   brings Home back at the end. g_tune_scr: 1 = we opened it. */
+static int g_tune_scr;
+static void tune_screen_open(void) {
+    if (g_tune_scr) return;
+    kq_add(0xC11); kq_add(KQ_DELAY | 900);
+    g_tune_scr = 1;
+    LOG(LV_INFO, L"Radio: the car's radio screen for the keys");
+    hide(0, 0);
+}
+static void tune_screen_close(void) {                  /* done: NAVI back to Home (after a moment on the result) */
+    if (!g_tune_scr) return;
+    g_tune_scr = 0;
+    kq_add(KQ_DELAY | 1200); kq_add(KQ_NAVI);
+}
 static void tune_stop(const WCHAR *why) {
     if (why) say(why);
     g_tune = 0; g_scan = 0; g_tune_wait = 0;
+    tune_screen_close();
     redraw();
 }
 static void st_show(DWORD f) {                          /* scroll the station list so f is in view */
@@ -112,7 +130,8 @@ static void scan_end(void) {
         say(t);
         LOG(LV_OK, L"Radio: scan found %d stations", g_scan_n);
     } else say(L"Scan: no stations found; the list stays as it was.");
-    if (g_scan_back) tune_to(g_scan_back);
+    if (g_scan_back) tune_to(g_scan_back);             /* the radio screen stays up for it */
+    else tune_screen_close();
     redraw();
 }
 static void tune_tick(DWORD now) {
@@ -154,7 +173,7 @@ static void tune_tick(DWORD now) {
         if (!d || (g_tune_step && (d < 0 ? -d : d) < (int)g_tune_step)) {
             LOG(LV_OK, L"Radio: on %u after %d keys", f, g_tune_keys);
             st_show(f);
-            g_tune = 0; redraw(); return;
+            g_tune = 0; tune_screen_close(); redraw(); return;
         }
         if (g_tune_keys >= 80 || now - g_tune_t0 > 60000) {
             LOG(LV_WARN, L"Radio: gave up tuning to %u (at %u)", g_tune, f);
@@ -169,6 +188,11 @@ static void tune_tick(DWORD now) {
             else { k = d > 0 ? 0x434 : 0x334; g_tune_wait = 1; }
         }
     } else return;
+    if (!g_tune_scr) {                                  /* keys only work on the car's radio screen: open it first */
+        g_tune_wait = 0; tune_screen_open();
+        g_tune_t0 = now;                                /* the 60 s budget starts on the radio screen */
+        return;
+    }
     if (car_key_put(k) <= 0) { g_tune_wait = 0; return; }   /* the car has not taken the last key: next tick */
     g_tune_keys++; g_tune_kt = now; g_tune_from = f; g_tune_chg = now;
 }
