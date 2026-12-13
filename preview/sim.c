@@ -12,7 +12,11 @@
 
 /* the device build puts entry() in .text.entry; wasm has no such section */
 #define section(x) annotate(x)
-#ifdef APP_NAV                                          /* the Navigation app (apps/nav) */
+#ifdef APP_FILES                                        /* the Files app (apps/files) */
+#include "../files/files.c"
+#define g_hwnd ha_hwnd
+static volatile int g_job_running;
+#elif defined(APP_NAV)                                  /* the Navigation app (apps/nav) */
 #include "../nav/nav.c"
 #define g_hwnd ha_hwnd
 static volatile int g_job_running;

@@ -30,6 +30,11 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   the app icon.bmp files. The handoff (app-project-brief.md, apps.md, CLAUDE.md) names Phosphor regular as the one set.
 - Dec 13: **Home v0.42**: tiles (Menu, Tools, Apps) draw the icon full white and the name / second line dimmed
   (`dim` / `mute`); app icon.bmp files are white on 202020. Handoff updated.
+- Dec 13: **Files** app (`Apps\Files`, apps/files): touch file browser (64 px rows, drag to scroll), picture viewer
+  (imaging.dll; Prev / Next, swipe), text viewer, info page; videos / music / PDFs open in TCPMP (HPC Media Player
+  1.05) / PocketXpdf. **Total Commander 2.51** for the card. Third-party apps come from `tools/extras.py` (hash-checked
+  downloads, CABs unpacked by `tools/cabx.py`), not the repo. Home v0.43: Test guide step for them. Preview-tested
+  (Files); the car run is pending.
 - Dec 13: **Home v0.40**: Tools has a **Test guide** (what to try after a build, one screen a step, Open / Works /
   Problem, results and automatic checks in `Home\tests.txt`) and a **Log** page; Tools is 5 x 2 tiles. CE Probe's
   Guide keeps only the car-app copy step and points to Home's Test guide.

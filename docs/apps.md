@@ -58,6 +58,25 @@ the owner's choice, Dec 13) and nothing else: no hand-drawn icons, no second set
   section and copied as one block (solid runs if `CreateDIBSection` is missing). `bg` must be the colour under it.
 - Sizes and colours: [app-project-brief.md](app-project-brief.md), UI style, Icons.
 
+## The apps on the card
+
+| Folder | What | From |
+|---|---|---|
+| `Apps\Navigation` | our Navigation (docs/nav.md) | `release/Apps/Navigation` |
+| `Apps\Template` | the template | `release/Apps/Template` |
+| `Apps\Files` | **Files**: touch file browser; picture viewer (Prev / Next, swipe), text viewer (UTF-8 / UTF-16 / Latin-1, wrapped); videos, music and PDFs open in the two apps below; an info page for other files (programs on the SD card can be started). Reads only. | `release/Apps/Files` (apps/files) |
+| `Apps\TotalCmd` | Total Commander for Windows CE 2.51 (freeware, C. Ghisler): two panes, copy / move / delete, zip, FTP, registry. Stylus-sized. | `python3 tools/extras.py OUT` |
+| `Apps\Video` | HPC Media Player 1.05 (TCPMP 0.72 RC1, GPL): video and music | `python3 tools/extras.py OUT` |
+| `Apps\PDF` | PocketXpdf 0.5.0 (GPL): PDF reader | `python3 tools/extras.py OUT` |
+
+The three third-party apps are **not in the repository**. `tools/extras.py` (standard library only; `make extras`)
+downloads them from their authors' pages or archive.org, checks each against a fixed SHA-256, unpacks the Windows CE
+install CABs with `tools/cabx.py` (the real file names from `_setup.xml` / the `.000` setup file; registry entries and
+shortcuts are skipped) and adds `app.txt` and a Phosphor `icon.bmp` (`tools/extras/`). Files starts
+`\SDMMC\Apps\Video\player.exe "<file>"` and `\SDMMC\Apps\PDF\PocketXpdf.exe "<file>"`; if one is missing it says so.
+They are ordinary (not topmost) programs, like Navit: Home steps aside, NAVI brings Home back. Whether each starts
+from the card and shows over the car's screen still needs a run in the car (Test guide, "Files, Total Commander").
+
 ## Status
 
 Home v0.32: tested in the browser preview (grid, icons, app.txt, All .exe, start, theme.txt). The template only

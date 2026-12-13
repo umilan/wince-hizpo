@@ -69,6 +69,21 @@ nav     MINUS        minus               48
 nav     PLUS         plus                48
 # Template: one icon to show how
 template PLUS        plus                48
-# app icons (icon.bmp, 96 x 96, Home's light grey on Home's tile colour) for the Apps grid
+# Files: list rows 36, the info page 96
+files   FOLDER       folder              36 96
+files   FIMAGE       file-image          36 96
+files   FTEXT        file-text           36 96
+files   FVIDEO       file-video          36 96
+files   FAUDIO       file-audio          36 96
+files   FPDF         file-pdf            36 96
+files   FZIP         file-zip            36 96
+files   FAPP         app-window          36 96
+files   FILE         file                36 96
+# app icons (icon.bmp, 96 x 96, white on Home's tile colour) for the Apps grid; the last four are for the
+# third-party apps tools/extras.py puts on the card
 bmp:nav       navigation-arrow   96
 bmp:template  squares-four       96
+bmp:files     folder-open        96
+bmp:totalcmd  columns            96
+bmp:video     film-strip         96
+bmp:pdf       file-pdf           96

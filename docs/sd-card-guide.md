@@ -31,6 +31,9 @@ Two programs run from the SD card; neither flashes or changes the firmware:
    Home's **Apps** tile finds them. Navit is found by its name (`navit.exe`).
    Our own **Navigation** app: copy the folder `Apps\Navigation` (Nav.exe, home.map, app.txt, icon.bmp) to
    `\Apps\Navigation\` on the card; it shows in Home's Apps grid and always guides to Trnavská 47, Pezinok (docs/nav.md).
+   **Files** (`Apps\Files`): a touch file browser with a picture and a text viewer. For videos, music and PDFs, and
+   for **Total Commander**, run `python3 tools/extras.py OUT` on the Mac and copy `OUT/Apps/Video`, `OUT/Apps/PDF`
+   and `OUT/Apps/TotalCmd` to `\Apps\` on the card (docs/apps.md).
 5. Eject the card safely and put it back in the unit's GPS/nav slot.
 
 ## 2. Start it in the car

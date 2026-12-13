@@ -93,6 +93,9 @@ without flashing firmware. Read `docs/device.md` before changing anything device
   `ico(dc, ICO_x, box, cx, cy, fg, bg)` (bg = the colour under it). Sizes: docs/app-project-brief.md, Icons.
 - `apps/nav/`: our Navigation app (docs/nav.md), a separate app; its map `home.map` comes from `tools/navmap.py` (OSM roads +
   the route to one destination precomputed for every road node), `make navmap` rebuilds it.
+- `apps/files/`: **Files**, a separate app (`\SDMMC\Apps\Files\`): touch file browser, picture and text viewers;
+  videos / music / PDFs go to the third-party apps `tools/extras.py` downloads (Total Commander, TCPMP, PocketXpdf;
+  never committed; `tools/cabx.py` unpacks CE CABs). docs/apps.md, "The apps on the card".
 - `apps/hello/`: minimal single-file app (the first one that ran on the unit).
 - `preview/`: browser preview (`sim.c` glue, `host.js` simulated unit, `index.html` page).
 - `docs/`: device notes and plans. Update `docs/device.md` when a device run teaches us something.
