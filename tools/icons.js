@@ -12,7 +12,8 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..'), SVG = path.join(ROOT, 'third_party/phosphor/regular');
 const OUT = { home: 'apps/home/icons.gen.h', nav: 'apps/nav/icons.gen.h', template: 'apps/template/icons.gen.h', files: 'apps/files/icons.gen.h' };
 const BMP = { nav: 'apps/nav/icon.bmp', template: 'apps/template/icon.bmp', files: 'apps/files/icon.bmp',
-              totalcmd: 'tools/extras/totalcmd.bmp', video: 'tools/extras/video.bmp', pdf: 'tools/extras/pdf.bmp' };
+              totalcmd: 'tools/extras/totalcmd.bmp', video: 'tools/extras/video.bmp', pdf: 'tools/extras/pdf.bmp',
+              foxit: 'tools/extras/foxit.bmp', xnview: 'tools/extras/xnview.bmp', taskmgr: 'tools/extras/taskmgr.bmp' };
 const BMP_BG = [0x20, 0x20, 0x20], BMP_FG = [0xFF, 0xFF, 0xFF];   /* Home's Black theme: tile, white (tile icons are white) */
 
 const list = fs.readFileSync(path.join(__dirname, 'icons.txt'), 'utf8').split('\n')

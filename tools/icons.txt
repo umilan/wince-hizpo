@@ -87,3 +87,7 @@ bmp:files     folder-open        96
 bmp:totalcmd  columns            96
 bmp:video     film-strip         96
 bmp:pdf       file-pdf           96
+# apps copied from the owner's MioPocket card (docs/apps.md): Foxit Reader, XnView Pocket, ITaskMgr
+bmp:foxit     book-open-text     96
+bmp:xnview    images             96
+bmp:taskmgr   cpu                96

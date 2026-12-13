@@ -68,8 +68,15 @@ the owner's choice, Dec 13) and nothing else: no hand-drawn icons, no second set
 | `Apps\TotalCmd` | Total Commander for Windows CE 2.51 (freeware, C. Ghisler): two panes, copy / move / delete, zip, FTP, registry. Stylus-sized. | `python3 tools/extras.py OUT` |
 | `Apps\Video` | HPC Media Player 1.05 (TCPMP 0.72 RC1, GPL): video and music | `python3 tools/extras.py OUT` |
 | `Apps\PDF` | PocketXpdf 0.5.0 (GPL): PDF reader | `python3 tools/extras.py OUT` |
+| `Apps\Foxit` | Foxit Reader for Windows CE (freeware): PDF reader; Files prefers it over PocketXpdf | `python3 tools/mioapps.py <MioPocket folder> OUT` |
+| `Apps\XnView` | XnView Pocket (freeware): pictures with zoom and slideshow (+ aygshel2 / ceshell / commdlg from MioPocket next to it) | `tools/mioapps.py` |
+| `Apps\TaskMgr` | ITaskMgr (freeware): running programs, close one that hangs | `tools/mioapps.py` |
 
-The three third-party apps are **not in the repository**. `tools/extras.py` (standard library only; `make extras`)
+`tools/mioapps.py` takes the last three from the owner's own MioPocket 4.0 copy (the "NO NAME" card, Dec 13; a
+read-only scan of that card found them, and AutoKit for a Carlinkit CarPlay / Android Auto USB dongle, as fit for
+the unit: ARM, Windows CE GUI, DLLs the unit has). None of these is committed.
+
+The three downloaded third-party apps are **not in the repository** either. `tools/extras.py` (standard library only; `make extras`)
 downloads them from their authors' pages or archive.org, checks each against a fixed SHA-256, unpacks the Windows CE
 install CABs with `tools/cabx.py` (the real file names from `_setup.xml` / the `.000` setup file; registry entries and
 shortcuts are skipped) and adds `app.txt` and a Phosphor `icon.bmp` (`tools/extras/`). Files starts

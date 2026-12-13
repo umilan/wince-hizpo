@@ -5,7 +5,7 @@
  *   images (jpg, png, bmp, gif)   full-screen viewer (Windows imaging.dll), Prev / Next or swipe / tap the sides
  *   text (txt, log, ini, xml...)  word-wrapped text viewer (UTF-8, UTF-16 or Latin-1), drag or Up / Down
  *   video, audio                  \SDMMC\Apps\Video\player.exe (TCPMP, `python3 tools/extras.py`) with the file
- *   pdf                           \SDMMC\Apps\PDF\PocketXpdf.exe with the file
+ *   pdf                           \SDMMC\Apps\Foxit\FoxitReader.exe (else Apps\PDF\PocketXpdf.exe) with the file
  *   programs (.exe), other files  an info page; a program on the SD card has a Start button
  * Only reads: nothing is written, moved or deleted (Total Commander in Apps does that).
  */
@@ -17,6 +17,7 @@
 #define CLS L"FilesAppWnd"
 #define VIDEO_EXE L"\\SDMMC\\Apps\\Video\\player.exe"
 #define PDF_EXE L"\\SDMMC\\Apps\\PDF\\PocketXpdf.exe"
+#define FOXIT_EXE L"\\SDMMC\\Apps\\Foxit\\FoxitReader.exe"   /* preferred for PDFs when it is on the card */
 
 enum { KD_DIR, KD_IMG, KD_TXT, KD_VID, KD_AUD, KD_PDF, KD_ZIP, KD_EXE, KD_OTHER };
 enum { PG_LIST, PG_IMG, PG_TXT, PG_INFO };
@@ -316,9 +317,9 @@ static void open_entry(int i) {
     if (k == KD_IMG) { g_page = PG_IMG; g_iload = 1; return; }
     if (k == KD_TXT) { g_page = PG_TXT; text_load(); return; }
     if (k == KD_VID || k == KD_AUD || k == KD_PDF) {
-        const WCHAR *exe = k == KD_PDF ? PDF_EXE : VIDEO_EXE;
+        const WCHAR *exe = k == KD_PDF ? (__imp_GetFileAttributesW(FOXIT_EXE) != 0xFFFFFFFFu ? FOXIT_EXE : PDF_EXE) : VIDEO_EXE;
         if (__imp_GetFileAttributesW(exe) == 0xFFFFFFFFu)
-            wcpy(g_msg, k == KD_PDF ? L"The PDF reader is not on the SD card (Apps\\PDF)."
+            wcpy(g_msg, k == KD_PDF ? L"No PDF reader on the SD card (Apps\\Foxit or Apps\\PDF)."
                                     : L"The video player is not on the SD card (Apps\\Video).", 160);
         else if (start(exe, p)) return;
     }

@@ -38,6 +38,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 - Dec 13: **Home v0.44**: the car's volume sheet closes right after it appears while Home is up (owner's OK): Home
   sets the car's own sheet countdown to its end (Settings > Volume sheet: Normal / Close / Minimize; Minimize taps the
   sheet's minimize button instead). Test guide step. Needs a device run.
+- Dec 13: owner's "NO NAME" card scanned (read-only): **Foxit Reader**, **XnView Pocket**, **ITaskMgr** packaged as Apps
+  (`tools/mioapps.py`); Files opens PDFs in Foxit when it is there. AutoKit (Carlinkit CarPlay / Android Auto dongle)
+  fits the unit too, needs the dongle. iGO Primo there: licence files not genuine, not set up.
 - Dec 13: **Home v0.40**: Tools has a **Test guide** (what to try after a build, one screen a step, Open / Works /
   Problem, results and automatic checks in `Home\tests.txt`) and a **Log** page; Tools is 5 x 2 tiles. CE Probe's
   Guide keeps only the car-app copy step and points to Home's Test guide.
