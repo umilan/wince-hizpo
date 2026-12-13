@@ -13,6 +13,7 @@
 | [nav.md](nav.md) | our own Navigation app: OSM map with the route to Trnavská 47 precomputed, GPS, turn by turn |
 | [navit.md](navit.md) | Navit (navigation) on the card: which build, the Slovakia map, our navit.xml changes |
 | [roadmap.md](roadmap.md) | the owner's feature wish list, feasibility per item, suggested order |
+| [plan.md](plan.md) | the next steps, quick wins first |
 
 Device dumps brought back from the car go in `device-dumps/<date>/` (git-ignored: they can
 contain personal data). What a dump teaches us goes into `device.md`.
