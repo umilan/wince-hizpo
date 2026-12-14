@@ -97,8 +97,9 @@ without flashing firmware. Read `docs/device.md` before changing anything device
   videos / music / PDFs go to the third-party apps `tools/extras.py` downloads (Total Commander, TCPMP, PocketXpdf;
   never committed; `tools/cabx.py` unpacks CE CABs); Foxit Reader, XnView, ITaskMgr come from the owner's MioPocket copy
   (`tools/mioapps.py`). docs/apps.md, "The apps on the card".
-- `apps/drums/`: **Drums**, a separate app (`\SDMMC\Apps\Drums\`): 4-track 16-step drum sequencer; drums synthesised at
+- `apps/drums/`: **Drum Seq**, a separate app (`\SDMMC\Apps\Drums\`): 4-track 16-step drum sequencer; drums synthesised at
   start, mixed by an audio thread into waveOut (the sequencer counts samples); `make dist/drums-preview.html` (silent).
+  `apps/sdk/carvol.h` gives separate apps Home's car-volume strip (same checks as Home's car.c: only the known car app).
 - `apps/hello/`: minimal single-file app (the first one that ran on the unit).
 - `preview/`: browser preview (`sim.c` glue, `host.js` simulated unit, `index.html` page).
 - `docs/`: device notes and plans. Update `docs/device.md` when a device run teaches us something.

@@ -16,7 +16,7 @@ HOME_SRC    := $(wildcard apps/home/*.c) apps/home/icons.gen.h apps/sdk/icons.h 
 TEMPLATE_SRC := apps/template/template.c apps/template/icons.gen.h apps/sdk/icons.h apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
 NAV_SRC     := apps/nav/nav.c apps/nav/icons.gen.h apps/sdk/icons.h apps/nav/imports.h apps/sdk/homeapp.h apps/ceprobe/base.h
 FILES_SRC   := apps/files/files.c apps/files/icons.gen.h apps/sdk/icons.h apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
-DRUMS_SRC   := apps/drums/drums.c apps/drums/icons.gen.h apps/sdk/icons.h apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
+DRUMS_SRC   := apps/drums/drums.c apps/drums/icons.gen.h apps/sdk/icons.h apps/sdk/carvol.h apps/sdk/homeapp.h apps/ceprobe/base.h apps/ceprobe/imports.h
 NAV_MAP     := release/Apps/Navigation/home.map
 
 .PHONY: all test package preview release clean navmap icons extras

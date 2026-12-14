@@ -1,13 +1,15 @@
 /*
- * drums.c - Drums, a separate app (\SDMMC\Apps\Drums\): a 4-track, 16-step drum sequencer.
+ * drums.c - Drum Seq, a separate app (\SDMMC\Apps\Drums\): a 4-track, 16-step drum sequencer.
  *
- * Tracks: BD (bass drum), SD (snare), OH (open hi-hat), CH (closed hi-hat; it cuts an open hat off).
- * Page: title line (no taps above y = 72), then the tempo slider and Clear, the 4 x 16 grid (tap a step to switch it,
- * drag along a row to paint), and the bottom row [Home] [Play / Stop].
+ * Tracks: BD (bass drum), SD (snare), CH (closed hi-hat; it cuts an open hat off), OH (open hi-hat).
+ * Page (the owner's design, Dec 14): title | clock | version on top (no taps above y = 72); PLAY / STOP, - BPM + and
+ * CLEAR as plain text buttons under it; the 4 x 16 grid (tap a step to switch it, drag along a row to paint; the
+ * playhead is a white outline); the car-volume strip along the bottom as on Home's pages (house | - ticks +,
+ * apps/sdk/carvol.h).
  * Sound: the four drums are synthesised once at start (integer maths: sine table, noise, 808-style square cluster for
  * the hats) and mixed by an audio thread that streams 22050 Hz mono through waveOut. The sequencer counts samples, so
- * the timing is exact; the grid's playhead follows the buffer that is playing. Without waveOut (or when it does not
- * open) the playhead still runs from GetTickCount, silent ("no audio" top right).
+ * the timing is exact; the playhead follows the buffer that is playing. Without waveOut (or when it does not open)
+ * the playhead still runs from GetTickCount, silent ("NO AUDIO" top right).
  * Playback stops when the app hides (car screen, Home). The pattern and tempo are kept in pattern.txt next to the exe.
  * Build: python3 tools/build.py apps/drums/drums.c dist/Drums.exe
  */
@@ -15,8 +17,10 @@
 #include "../sdk/homeapp.h"
 #include "../sdk/icons.h"
 #include "icons.gen.h"
+#include "../sdk/carvol.h"
 
 #define CLS L"DrumsAppWnd"
+#define APPVER L"v1.0.0"
 #define PATFILE L"\\SDMMC\\Apps\\Drums\\pattern.txt"
 #define NT 4                                            /* tracks */
 #define NS 16                                           /* steps */
@@ -25,11 +29,11 @@
 #define BPM_MAX 200
 
 static int g_w = 800, g_h = 480;
-static const WCHAR *const TNAME[NT] = { L"BD", L"SD", L"OH", L"CH" };
+static const WCHAR *const TNAME[NT] = { L"BD", L"SD", L"CH", L"OH" };   /* the owner's design order */
 static volatile BYTE g_pat[NT][NS];
 static volatile int g_bpm = 110;
 static int g_press = -1;                                /* pressed button (B_*) */
-static int g_drag;                                      /* 1 slider, 2 painting steps */
+static int g_drag;                                      /* 2 painting steps */
 static int g_paint_val, g_paint_row;
 static int g_dirty;
 static DWORD g_dirty_t;
@@ -40,8 +44,8 @@ static DWORD g_dirty_t;
 #define L_OH 9922                                       /* 0.45 s */
 #define L_CH 1764                                       /* 0.08 s */
 static short s_bd[L_BD], s_sd[L_SD], s_oh[L_OH], s_ch[L_CH];
-static short *const SND[NT] = { s_bd, s_sd, s_oh, s_ch };
-static const int SLEN[NT] = { L_BD, L_SD, L_OH, L_CH };
+static short *const SND[NT] = { s_bd, s_sd, s_ch, s_oh };
+static const int SLEN[NT] = { L_BD, L_SD, L_CH, L_OH };
 static short g_sin[512];                                /* one period, +-32766 */
 static DWORD g_rng = 0x1234567;
 
@@ -140,7 +144,7 @@ static void render(short *o, int n) {
         int mix = 0, t;
         if (q_ctr <= 0) {                               /* the next step starts on this sample */
             for (t = 0; t < NT; t++) if (g_pat[t][q_step]) v_pos[t] = 0;
-            if (g_pat[3][q_step]) v_pos[2] = -1;        /* closed hat chokes the open one */
+            if (g_pat[2][q_step]) v_pos[3] = -1;        /* closed hat chokes the open one */
             q_last = q_step;
             q_step = (q_step + 1) & (NS - 1);
             q_ctr += RATE * 15 / g_bpm;                 /* a 16th: 60 / bpm / 4 s */
@@ -214,7 +218,7 @@ static int shown_step(void) {
 
 /* ---------------- pattern file ---------------- */
 static void pat_default(void) {                         /* a plain rock beat */
-    static const char *const d[NT] = { "x.....x.x.......", "....x.......x...", "..............x.", "x.x.x.x.x.x.x..." };
+    static const char *const d[NT] = { "x.....x.x.......", "....x.......x...", "x.x.x.x.x.x.x...", "..............x." };
     for (int t = 0; t < NT; t++) for (int s = 0; s < NS; s++) g_pat[t][s] = d[t][s] == 'x';
     g_bpm = 110;
 }
@@ -256,106 +260,114 @@ static void pat_save(void) {
 }
 static void changed(void) { g_dirty = 1; g_dirty_t = __imp_GetTickCount(); }
 
-/* ---------------- layout ---------------- */
-enum { B_HOME, B_PLAY, B_CLEAR };
-#define TOP_Y 84                                        /* slider tile and Clear: y 84..148 */
-#define TOP_B 148
-#define SL_R 636                                        /* slider tile x 12..636, Clear 648..788 */
-#define TR_L 196                                        /* the slider's track */
-#define TR_R 604
-#define GRID_Y 164
-#define ROW_H 58
-#define LBL_R 92
-#define CELL_W 41
-#define GRP_GAP 6
-static int cell_x(int s) { return 104 + s * CELL_W + (s / 4) * GRP_GAP; }
-static int bar_t(void) { return g_h - 80; }
+/* ---------------- layout (the owner's design, Dec 14: 1120 x 672 mock-up = 1.4 x the screen) ----------------
+   y 0..72   title | clock | version (no taps)
+   y 72..106 PLAY / STOP (left), - 120 BPM + (centre), CLEAR (right): plain text and icons, no tiles
+   y 111..396 the grid: BD, SD, CH, OH; 16 steps, 37 x 65, 43 apart
+   y 404..480 the car-volume strip as on Home's pages: house | - ticks + */
+enum { B_HOME, B_PLAY, B_BPM_DN, B_BPM_UP, B_CLEAR, B_VOL_DN, B_VOL_UP };
+#define CTL_T 72
+#define CTL_B 106
+#define CTL_CY 82
+#define GRID_X 86
+#define GRID_Y 111
+#define CELL_P 43
+#define CELL_W 37
+#define ROW_P 73
+#define ROW_H 65
+#define VS_T 404
+#define VS_CY 439
+#define VS_L 159
+#define VS_R 699
+static int cell_x(int s) { return GRID_X + s * CELL_P; }
 
 static int btn_at(int x, int y) {
-    if (y >= bar_t() && y < g_h - 12) {
-        if (x >= 12 && x < 212) return B_HOME;
-        if (x >= 224 && x < 524) return B_PLAY;
+    if (y >= CTL_T && y < CTL_B) {
+        if (x < 130) return B_PLAY;
+        if (x >= 266 && x < 352) return B_BPM_DN;
+        if (x >= 437 && x < 524) return B_BPM_UP;
+        if (x >= 680) return B_CLEAR;
         return -1;
     }
-    if (y >= TOP_Y && y < TOP_B && x >= SL_R + 12 && x < 788) return B_CLEAR;
+    if (y >= VS_T) {
+        if (x < 72) return B_HOME;
+        if (x < 136) return B_VOL_DN;
+        if (x >= 718) return B_VOL_UP;
+    }
     return -1;
 }
-static int in_slider(int x, int y) { return y >= TOP_Y - 6 && y < TOP_B + 6 && x >= 12 && x < SL_R; }
+static int in_volbar(int x, int y) { return y >= VS_T && x >= 136 && x < 718; }
 static int cell_at(int x, int y, int *row) {            /* step under (x, y) in the grid, -1 none */
     int r, s;
-    if (y < GRID_Y || y >= GRID_Y + NT * ROW_H) return -1;
-    r = (y - GRID_Y) / ROW_H;
-    for (s = 0; s < NS; s++) if (x >= cell_x(s) - GRP_GAP / 2 && x < cell_x(s) + CELL_W + (s % 4 == 3 ? GRP_GAP / 2 : 0)) break;
-    if (s == NS) return -1;
+    if (y < GRID_Y - 4 || y >= GRID_Y + (NT - 1) * ROW_P + ROW_H + 4 || x < GRID_X - 3) return -1;
+    r = (y - GRID_Y + (ROW_P - ROW_H) / 2) / ROW_P;
+    s = (x - GRID_X + (CELL_P - CELL_W) / 2) / CELL_P;
+    if (r < 0) r = 0;
+    if (r >= NT) r = NT - 1;
+    if (s < 0 || s >= NS) return -1;
     *row = r;
     return s;
 }
-static void set_bpm_x(int x) {
-    int v = BPM_MIN + (x - TR_L) * (BPM_MAX - BPM_MIN) / (TR_R - TR_L);
+static void bpm_add(int d) {
+    int v = g_bpm + d;
     v = v < BPM_MIN ? BPM_MIN : v > BPM_MAX ? BPM_MAX : v;
     if (v != g_bpm) { g_bpm = v; changed(); }
 }
+static int vol_from_x(int x) { int w = VS_R - VS_L; x -= VS_L; if (x < 0) x = 0; if (x > w) x = w; return (x * cv_max + w / 2) / w; }
 
 /* ---------------- painting ---------------- */
-static void icon_button(HANDLE dc, int l, int t, int r, int b, int icon, const WCHAR *label, int pressed, int primary) {
-    WCHAR u[24];
-    DWORD bg = pressed ? HA.line : primary ? HA.accent : HA.btn, fg = primary && !pressed ? HA.on_accent : HA.text;
-    int tw;
-    RECT m;
-    ha_tile(dc, l + 2, t + 2, r - 2, b - 2, bg);
-    ha_upper(u, label, 24);
-    __imp_SelectObject(dc, HA_F_LABEL);
-    m.left = 0; m.top = 0; m.right = 400; m.bottom = 40;
-    __imp_DrawTextW(dc, u, -1, &m, 0x420 /* CALCRECT | SINGLELINE */);
-    tw = m.right > 0 && m.right < 400 ? m.right : wlen(u) * 12;
-    {
-        int w = 36 + 10 + tw, x0 = (l + r - w) / 2;
-        ico(dc, icon, 36, x0 + 18, (t + b) / 2, fg, bg);
-        ha_text(dc, u, x0 + 46, t, r, b, HA_F_LABEL, primary && !pressed ? HA.on_accent : pressed ? HA.text : HA.light, HA_DT_L);
+static DWORD mix(DWORD a, DWORD b, int k) {             /* a + (b - a) * k / 16, per channel */
+    DWORD r = 0;
+    for (int sh = 0; sh < 24; sh += 8) {
+        int ca = (a >> sh) & 255, cb = (b >> sh) & 255;
+        r |= (DWORD)(ca + (cb - ca) * k / 16) << sh;
     }
+    return r;
 }
 static void paint(HANDLE dc) {
     WCHAR t[32];
-    int r, s, cur = shown_step(), x;
+    int r, s, cur = shown_step(), i, shown = cv_shown();
+    DWORD c_on = mix(HA.line, HA.dim, 6);               /* the design's mid grey for a step that is on */
     ha_fill(dc, 0, 0, g_w, g_h, HA.bg);
-    if (g_noaudio) __imp_wsprintfW(t, L"%d BPM   NO AUDIO", g_bpm);
-    else __imp_wsprintfW(t, L"%d BPM", g_bpm);
-    ha_top(dc, g_w, L"Drums", t);
-    /* tempo slider */
-    ha_tile(dc, 12, TOP_Y, SL_R, TOP_B, HA.tile);
-    ha_text(dc, L"TEMPO", 28, TOP_Y, 120, TOP_Y + 34, HA_F_SMALL, HA.mute, HA_DT_L);
-    __imp_wsprintfW(t, L"%d", g_bpm);
-    ha_text(dc, t, 28, TOP_Y + 22, 180, TOP_B - 4, HA_F_SUB, HA.text, HA_DT_L);
-    {
-        int cy = (TOP_Y + TOP_B) / 2, tx = TR_L + (g_bpm - BPM_MIN) * (TR_R - TR_L) / (BPM_MAX - BPM_MIN);
-        ha_tile(dc, TR_L, cy - 3, TR_R, cy + 3, HA.line);
-        ha_tile(dc, TR_L, cy - 3, tx, cy + 3, g_drag == 1 ? HA.text : HA.light);
-        ha_tile(dc, tx - 13, cy - 22, tx + 13, cy + 22, g_drag == 1 ? HA.text : HA.accent);
-    }
-    icon_button(dc, SL_R + 10, TOP_Y - 2, 790, TOP_B + 2, ICO_TRASH, L"Clear", g_press == B_CLEAR, 0);
+    ha_top(dc, g_w, L"Drum Seq", g_noaudio ? L"NO AUDIO" : APPVER);
+    /* control line: text buttons, grey, white while pressed */
+    ha_text(dc, playing() ? L"STOP" : L"PLAY", 28, CTL_CY - 18, 200, CTL_CY + 18, HA_F_HDR, g_press == B_PLAY ? HA.text : HA.dim, HA_DT_L);
+    ico(dc, ICO_MINUS, 36, 312, CTL_CY, g_press == B_BPM_DN ? HA.text : HA.icon, HA.bg);
+    __imp_wsprintfW(t, L"%d BPM", g_bpm);
+    ha_text(dc, t, 334, CTL_CY - 18, 456, CTL_CY + 18, HA_F_HDR, HA.dim, HA_DT_C);
+    ico(dc, ICO_PLUS, 36, 479, CTL_CY, g_press == B_BPM_UP ? HA.text : HA.icon, HA.bg);
+    ha_text(dc, L"CLEAR", 600, CTL_CY - 18, 771, CTL_CY + 18, HA_F_HDR, g_press == B_CLEAR ? HA.text : HA.dim, 0x8826);
     /* grid */
     for (r = 0; r < NT; r++) {
-        int y = GRID_Y + r * ROW_H;
-        ha_text(dc, TNAME[r], 14, y, LBL_R, y + ROW_H, HA_F_LABEL, HA.dim, HA_DT_L);
+        int y = GRID_Y + r * ROW_P;
+        ha_text(dc, TNAME[r], 28, y, GRID_X - 4, y + ROW_H, HA_F_HDR, HA.dim, HA_DT_L);
         for (s = 0; s < NS; s++) {
-            int on = g_pat[r][s];
-            DWORD c = on ? (cur < 0 || cur == s ? HA.accent : HA.light) : cur == s ? HA.line : HA.tile;
-            x = cell_x(s);
-            ha_tile(dc, x + 2, y + 3, x + CELL_W - 2, y + ROW_H - 3, c);
+            int x = cell_x(s), on = g_pat[r][s];
+            if (s == cur) {                             /* playhead: white outline; a hit under it lights up */
+                ha_tile(dc, x, y, x + CELL_W, y + ROW_H, HA.text);
+                ha_tile(dc, x + 2, y + 2, x + CELL_W - 2, y + ROW_H - 2, on ? HA.light : HA.tile);
+            } else ha_tile(dc, x, y, x + CELL_W, y + ROW_H, on ? c_on : HA.tile);
         }
     }
-    /* bottom row */
-    ha_button(dc, 12, bar_t(), 212, g_h - 12, L"Home", g_press == B_HOME, 0);
-    icon_button(dc, 224, bar_t(), 524, g_h - 12, playing() ? ICO_STOP : ICO_PLAY, playing() ? L"Stop" : L"Play", g_press == B_PLAY, 1);
-    {
-        int n = 0;
-        for (r = 0; r < NT; r++) for (s = 0; s < NS; s++) n += g_pat[r][s];
-        __imp_wsprintfW(t, L"%d hits, 16 steps", n);
-        ha_text(dc, t, 540, bar_t(), g_w - 22, g_h - 12, HA_F_SMALL, HA.mute, 0x8826);
+    /* the car-volume strip, as on Home's pages */
+    ico(dc, ICO_HOME, 36, 39, VS_CY, g_press == B_HOME ? HA.text : HA.icon, HA.bg);
+    ico(dc, ICO_MINUS, 36, 104, VS_CY, g_press == B_VOL_DN ? HA.text : HA.icon, HA.bg);
+    ico(dc, ICO_PLUS, 36, 753, VS_CY, g_press == B_VOL_UP ? HA.text : HA.icon, HA.bg);
+    ha_tile(dc, VS_L, VS_CY - 6, VS_R, VS_CY + 7, HA.track);
+    for (i = 0; i < 64; i++) {
+        int x = VS_L + 6 + (VS_R - VS_L - 12) * i / 63, lit = cv_lev >= 0 && cv_max && shown > 0 && i * cv_max <= shown * 63;
+        ha_fill(dc, x, VS_CY - 4, x + 2, VS_CY + 5, lit ? (cv_mute ? HA.icon : HA.accent) : HA.line);
     }
 }
 
-static int g_last_shown = -2;
+static int g_last_shown = -2, g_vdrag;
+static DWORD g_rep_t;                                   /* hold - / + : repeat */
+static void press_act(int b) {
+    if (b == B_BPM_DN) bpm_add(-1);
+    else if (b == B_BPM_UP) bpm_add(1);
+    else if (b == B_VOL_DN) cv_set(cv_shown() - 1);
+    else if (b == B_VOL_UP) cv_set(cv_shown() + 1);
+}
 static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int x, y, row, s;
     ha_touch(lp, &x, &y);
@@ -375,7 +387,8 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case 0x0014: return 1;
     case 0x0201:                                        /* down */
         g_press = btn_at(x, y);
-        if (g_press < 0 && in_slider(x, y)) { g_drag = 1; set_bpm_x(x); }
+        if (g_press >= B_BPM_DN && g_press != B_CLEAR) { press_act(g_press); g_rep_t = __imp_GetTickCount() + 450; }
+        else if (g_press < 0 && in_volbar(x, y) && cv_lev >= 0) { g_vdrag = 1; cv_set(vol_from_x(x)); }
         else if (g_press < 0 && (s = cell_at(x, y, &row)) >= 0) {
             g_drag = 2; g_paint_row = row; g_paint_val = !g_pat[row][s];
             g_pat[row][s] = (BYTE)g_paint_val;
@@ -384,18 +397,18 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         __imp_InvalidateRect(hwnd, NULL, 0);
         return 0;
     case 0x0200:                                        /* move */
-        if (!(wp & 1)) return 0;                        /* MK_LBUTTON */
-        if (g_drag == 1) { set_bpm_x(x); __imp_InvalidateRect(hwnd, NULL, 0); }
+        if (!(wp & 1)) return 0;
+        if (g_vdrag) { int v = vol_from_x(x); if (v != cv_want) { cv_set(v); __imp_InvalidateRect(hwnd, NULL, 0); } }
         else if (g_drag == 2 && (s = cell_at(x, y, &row)) >= 0 && row == g_paint_row && g_pat[row][s] != g_paint_val) {
             g_pat[row][s] = (BYTE)g_paint_val;
             changed();
             __imp_InvalidateRect(hwnd, NULL, 0);
         }
         return 0;
-    case 0x0202: {                                      /* up: buttons act on release */
+    case 0x0202: {                                      /* up: Home, Play, Clear act on release */
         int b = btn_at(x, y), was = g_press;
         g_press = -1;
-        g_drag = 0;
+        g_drag = 0; g_vdrag = 0;
         if (b >= 0 && b == was) {
             if (b == B_HOME) { stop(); if (g_dirty) pat_save(); ha_home(); }
             else if (b == B_PLAY) { if (playing()) stop(); else play(); }
@@ -405,16 +418,23 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case 0x0113:
-        if (wp == 2) {                                  /* 25 ms: move the playhead */
-            int c = shown_step();
-            if (c != g_last_shown) { g_last_shown = c; __imp_InvalidateRect(hwnd, NULL, 0); }
+        if (wp == 2) {                                  /* 25 ms: playhead, held - / + */
+            int c = shown_step(), inv = 0;
+            DWORD now = __imp_GetTickCount();
+            if (c != g_last_shown) { g_last_shown = c; inv = 1; }
+            if (g_press >= B_BPM_DN && g_press != B_CLEAR && (int)(now - g_rep_t) >= 0) {
+                press_act(g_press); g_rep_t = now + (g_press >= B_VOL_DN ? 150 : 70); inv = 1;
+            }
+            if (inv) __imp_InvalidateRect(hwnd, NULL, 0);
             return 0;
         }
         ha_tick();
-        if (playing() && p_IsWindowVisible && !p_IsWindowVisible(ha_hwnd)) stop();   /* hidden: car screen or Home */
+        if (p_IsWindowVisible && p_IsWindowVisible(ha_hwnd)) {
+            if (cv_tick(__imp_GetTickCount()) || cv_want >= 0) __imp_InvalidateRect(hwnd, NULL, 0);
+        } else if (playing()) stop();                  /* hidden: car screen or Home */
         if (g_dirty && __imp_GetTickCount() - g_dirty_t > 1500) pat_save();
         return 0;
-    case HA_WM_APPSHOW: ha_show(); return 0;
+    case HA_WM_APPSHOW: ha_show(); cv_sheet = -1; return 0;   /* the Volume sheet setting may have changed */
     case 0x0002: stop(); if (g_dirty) pat_save(); __imp_PostQuitMessage(0); return 0;
     }
     return __imp_DefWindowProcW(hwnd, msg, wp, lp);

@@ -45,6 +45,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   hi-hat), tempo slider 60–200 BPM and Clear on top, drums synthesised in code, waveOut 22050 Hz from an audio thread;
   pattern kept in `pattern.txt`. Checked in the preview (silent there) and the sounds rendered on the host; needs a
   device run (sound, timing, playhead).
+- Dec 14: **Drum Seq v1.0.0**: the owner's layout (text buttons PLAY / − BPM + / CLEAR, BD SD CH OH grid with an
+  outlined playhead, Home's car-volume strip at the bottom via the new `apps/sdk/carvol.h`). Needs a device run.
 - Dec 13: **Home v0.40**: Tools has a **Test guide** (what to try after a build, one screen a step, Open / Works /
   Problem, results and automatic checks in `Home\tests.txt`) and a **Log** page; Tools is 5 x 2 tiles. CE Probe's
   Guide keeps only the car-app copy step and points to Home's Test guide.
