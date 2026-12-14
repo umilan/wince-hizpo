@@ -47,6 +47,7 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   device run (sound, timing, playhead).
 - Dec 14: **Drum Seq v1.0.0**: the owner's layout (text buttons PLAY / − BPM + / CLEAR, BD SD CH OH grid with an
   outlined playhead, Home's car-volume strip at the bottom via the new `apps/sdk/carvol.h`). Needs a device run.
+  Tap a track name to mute / unmute it (name and steps go dark; `mute=` in pattern.txt).
 - Dec 13: **Home v0.40**: Tools has a **Test guide** (what to try after a build, one screen a step, Open / Works /
   Problem, results and automatic checks in `Home\tests.txt`) and a **Log** page; Tools is 5 x 2 tiles. CE Probe's
   Guide keeps only the car-app copy step and points to Home's Test guide.

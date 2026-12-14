@@ -1,7 +1,8 @@
 /*
  * drums.c - Drum Seq, a separate app (\SDMMC\Apps\Drums\): a 4-track, 16-step drum sequencer.
  *
- * Tracks: BD (bass drum), SD (snare), CH (closed hi-hat; it cuts an open hat off), OH (open hi-hat).
+ * Tracks: BD (bass drum), SD (snare), CH (closed hi-hat; it cuts an open hat off), OH (open hi-hat). Tap a track name
+ * to mute / unmute it (its name and steps go dark; kept in pattern.txt).
  * Page (the owner's design, Dec 14): title | clock | version on top (no taps above y = 72); PLAY / STOP, - BPM + and
  * CLEAR as plain text buttons under it; the 4 x 16 grid (tap a step to switch it, drag along a row to paint; the
  * playhead is a white outline); the car-volume strip along the bottom as on Home's pages (house | - ticks +,
@@ -32,6 +33,7 @@ static int g_w = 800, g_h = 480;
 static const WCHAR *const TNAME[NT] = { L"BD", L"SD", L"CH", L"OH" };   /* the owner's design order */
 static volatile BYTE g_pat[NT][NS];
 static volatile int g_bpm = 110;
+static volatile BYTE g_mute[NT];                        /* tap a track name: muted tracks keep their steps, stay silent */
 static int g_press = -1;                                /* pressed button (B_*) */
 static int g_drag;                                      /* 2 painting steps */
 static int g_paint_val, g_paint_row;
@@ -144,7 +146,7 @@ static void render(short *o, int n) {
         int mix = 0, t;
         if (q_ctr <= 0) {                               /* the next step starts on this sample */
             for (t = 0; t < NT; t++) if (g_pat[t][q_step]) v_pos[t] = 0;
-            if (g_pat[2][q_step]) v_pos[3] = -1;        /* closed hat chokes the open one */
+            if (g_pat[2][q_step] && !g_mute[2]) v_pos[3] = -1;       /* closed hat chokes the open one */
             q_last = q_step;
             q_step = (q_step + 1) & (NS - 1);
             q_ctr += RATE * 15 / g_bpm;                 /* a 16th: 60 / bpm / 4 s */
@@ -152,7 +154,7 @@ static void render(short *o, int n) {
         q_ctr--;
         for (t = 0; t < NT; t++) {
             if (v_pos[t] < 0) continue;
-            mix += SND[t][v_pos[t]];
+            if (!g_mute[t]) mix += SND[t][v_pos[t]];   /* a muted voice runs on silently: unmute mid-hit is clean */
             if (++v_pos[t] >= SLEN[t]) v_pos[t] = -1;
         }
         o[i] = (short)(mix > 32767 ? 32767 : mix < -32767 ? -32767 : mix);
@@ -241,6 +243,8 @@ static void pat_load(void) {
         for (int t = 0; t < NT; t++)
             if (p[0] == (char)TNAME[t][0] && p[1] == (char)TNAME[t][1] && p[2] == '=')
                 for (int s = 0; s < NS && (p[3 + s] == 'x' || p[3 + s] == '.'); s++) g_pat[t][s] = p[3 + s] == 'x';
+        if (p[0] == 'm' && p[1] == 'u' && p[2] == 't' && p[3] == 'e' && p[4] == '=')     /* mute=0100: BD SD CH OH */
+            for (int t = 0; t < NT && (p[5 + t] == '0' || p[5 + t] == '1'); t++) g_mute[t] = p[5 + t] == '1';
     }
 }
 static void pat_save(void) {
@@ -256,6 +260,10 @@ static void pat_save(void) {
         l[3 + NS] = 0;
         fputln(h, l);
     }
+    wcpy(l, L"mute=", 40);
+    for (int t = 0; t < NT; t++) l[5 + t] = g_mute[t] ? '1' : '0';
+    l[5 + NT] = 0;
+    fputln(h, l);
     __imp_CloseHandle(h);
 }
 static void changed(void) { g_dirty = 1; g_dirty_t = __imp_GetTickCount(); }
@@ -265,7 +273,8 @@ static void changed(void) { g_dirty = 1; g_dirty_t = __imp_GetTickCount(); }
    y 72..106 PLAY / STOP (left), - 120 BPM + (centre), CLEAR (right): plain text and icons, no tiles
    y 111..396 the grid: BD, SD, CH, OH; 16 steps, 37 x 65, 43 apart
    y 404..480 the car-volume strip as on Home's pages: house | - ticks + */
-enum { B_HOME, B_PLAY, B_BPM_DN, B_BPM_UP, B_CLEAR, B_VOL_DN, B_VOL_UP };
+enum { B_HOME, B_PLAY, B_BPM_DN, B_BPM_UP, B_CLEAR, B_VOL_DN, B_VOL_UP, B_TRK };   /* B_TRK + row: a track name */
+static int repeats(int b) { return b == B_BPM_DN || b == B_BPM_UP || b == B_VOL_DN || b == B_VOL_UP; }
 #define CTL_T 72
 #define CTL_B 106
 #define CTL_CY 82
@@ -288,6 +297,10 @@ static int btn_at(int x, int y) {
         if (x >= 437 && x < 524) return B_BPM_UP;
         if (x >= 680) return B_CLEAR;
         return -1;
+    }
+    if (x < GRID_X - 3 && y >= GRID_Y - 4 && y < GRID_Y + (NT - 1) * ROW_P + ROW_H + 4) {   /* track name: mute */
+        int r = (y - GRID_Y + (ROW_P - ROW_H) / 2) / ROW_P;
+        return B_TRK + (r < 0 ? 0 : r >= NT ? NT - 1 : r);
     }
     if (y >= VS_T) {
         if (x < 72) return B_HOME;
@@ -328,6 +341,7 @@ static void paint(HANDLE dc) {
     WCHAR t[32];
     int r, s, cur = shown_step(), i, shown = cv_shown();
     DWORD c_on = mix(HA.line, HA.dim, 6);               /* the design's mid grey for a step that is on */
+    DWORD c_mu = mix(HA.tile, HA.line, 10);             /* ... on a muted track: just above an empty step */
     ha_fill(dc, 0, 0, g_w, g_h, HA.bg);
     ha_top(dc, g_w, L"Drum Seq", g_noaudio ? L"NO AUDIO" : APPVER);
     /* control line: text buttons, grey, white while pressed */
@@ -340,13 +354,14 @@ static void paint(HANDLE dc) {
     /* grid */
     for (r = 0; r < NT; r++) {
         int y = GRID_Y + r * ROW_P;
-        ha_text(dc, TNAME[r], 28, y, GRID_X - 4, y + ROW_H, HA_F_HDR, HA.dim, HA_DT_L);
+        int mu = g_mute[r];
+        ha_text(dc, TNAME[r], 28, y, GRID_X - 4, y + ROW_H, HA_F_HDR, g_press == B_TRK + r ? HA.text : mu ? HA.line : HA.dim, HA_DT_L);
         for (s = 0; s < NS; s++) {
             int x = cell_x(s), on = g_pat[r][s];
             if (s == cur) {                             /* playhead: white outline; a hit under it lights up */
                 ha_tile(dc, x, y, x + CELL_W, y + ROW_H, HA.text);
-                ha_tile(dc, x + 2, y + 2, x + CELL_W - 2, y + ROW_H - 2, on ? HA.light : HA.tile);
-            } else ha_tile(dc, x, y, x + CELL_W, y + ROW_H, on ? c_on : HA.tile);
+                ha_tile(dc, x + 2, y + 2, x + CELL_W - 2, y + ROW_H - 2, on ? (mu ? c_mu : HA.light) : HA.tile);
+            } else ha_tile(dc, x, y, x + CELL_W, y + ROW_H, on ? (mu ? c_mu : c_on) : HA.tile);
         }
     }
     /* the car-volume strip, as on Home's pages */
@@ -387,7 +402,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case 0x0014: return 1;
     case 0x0201:                                        /* down */
         g_press = btn_at(x, y);
-        if (g_press >= B_BPM_DN && g_press != B_CLEAR) { press_act(g_press); g_rep_t = __imp_GetTickCount() + 450; }
+        if (repeats(g_press)) { press_act(g_press); g_rep_t = __imp_GetTickCount() + 450; }
         else if (g_press < 0 && in_volbar(x, y) && cv_lev >= 0) { g_vdrag = 1; cv_set(vol_from_x(x)); }
         else if (g_press < 0 && (s = cell_at(x, y, &row)) >= 0) {
             g_drag = 2; g_paint_row = row; g_paint_val = !g_pat[row][s];
@@ -412,6 +427,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (b >= 0 && b == was) {
             if (b == B_HOME) { stop(); if (g_dirty) pat_save(); ha_home(); }
             else if (b == B_PLAY) { if (playing()) stop(); else play(); }
+            else if (b >= B_TRK) { g_mute[b - B_TRK] ^= 1; changed(); }
             else if (b == B_CLEAR) { for (row = 0; row < NT; row++) for (s = 0; s < NS; s++) g_pat[row][s] = 0; changed(); }
         }
         __imp_InvalidateRect(hwnd, NULL, 0);
@@ -422,7 +438,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int c = shown_step(), inv = 0;
             DWORD now = __imp_GetTickCount();
             if (c != g_last_shown) { g_last_shown = c; inv = 1; }
-            if (g_press >= B_BPM_DN && g_press != B_CLEAR && (int)(now - g_rep_t) >= 0) {
+            if (repeats(g_press) && (int)(now - g_rep_t) >= 0) {
                 press_act(g_press); g_rep_t = now + (g_press >= B_VOL_DN ? 150 : 70); inv = 1;
             }
             if (inv) __imp_InvalidateRect(hwnd, NULL, 0);
