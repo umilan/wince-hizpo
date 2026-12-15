@@ -40,6 +40,8 @@ without flashing firmware. Read `docs/device.md` before changing anything device
   `GetProcAddressW`, and every call site must handle a NULL pointer.
 - **No unaligned 32/16-bit loads.** ARMv4/v5 cores fault or return rotated data. Buffers read
   as `DWORD` must be `DWORD` arrays; parsed file data uses byte-wise `rd16`/`rd32`.
+- **NULL is not harmless on the unit.** The wasm preview reads address 0 as zeros; the unit faults (Home v0.38–v0.44
+  died at start writing a not-yet-built theme name). A clean preview run does not prove a pointer was set.
 - **No floating point.** Integer division works through the `__aeabi_*` helpers in base.h.
 - **`wsprintfW` writes at most ~1024 characters and has no bounds check.** Never format several
   paths into one call; write pieces with `fput` instead.

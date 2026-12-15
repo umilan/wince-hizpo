@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.44"
+#define VERSION L"v0.45"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -110,6 +110,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
         return other ? second_copy(other) : 0;
     }
     load_settings();
+    build_theme();                                     /* before write_theme: it writes T->name (NULL until built: v0.38..v0.44 died here on the unit) */
     write_theme();
 
     g_sw = __imp_GetSystemMetrics(0);
@@ -138,6 +139,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     __imp_ShowWindow(g_hwnd, 5);
     __imp_UpdateWindow(g_hwnd);
     __imp_SetForegroundWindow(g_hwnd);
+    LOG(LV_INFO, L"Window up, first page drawn");         /* a start that dies before this line died in setup or the first paint */
     __imp_SetTimer(g_hwnd, 1, 100, NULL);
     __imp_SetTimer(g_hwnd, 2, 50, NULL);
 

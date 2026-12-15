@@ -239,7 +239,7 @@ static void fput(HANDLE h, const WCHAR *s) {
     BYTE buf[1024];
     int n = 0;
     DWORD w;
-    if (h == INVALID_HANDLE || !h) return;
+    if (h == INVALID_HANDLE || !h || !s) return;        /* NULL: nothing (the unit faults on address 0) */
     for (; *s; s++) {
         WCHAR c = *s;
         if (n > 1016) { __imp_WriteFile(h, buf, n, &w, NULL); n = 0; }

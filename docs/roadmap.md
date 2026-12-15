@@ -6,6 +6,10 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 15: **Home v0.45** fixes the start: v0.38–v0.44 died on the unit right after the start line (2GB card log:
+  three starts, then the start guard ran GOCE_prev v0.32). Cause: `write_theme()` ran before `build_theme()` and wrote the
+  theme name through a NULL pointer; the preview reads address 0 as zeros, the unit faults. Also: `fput(NULL)` is a
+  no-op now, and a "Window up, first page drawn" log line brackets the next start problem.
 - Owner's focus: **the car's own BT screen** in their design (Frame 23 / 24: tile tabs, BLUETOOTH header, green /
   red link pill, prev / play / next pills, black background). Done by patching a *copy* of `MTK_v1.exe` +
   `TgaOsd.bin` that CE Probe starts instead of the ROM car app until the next power-off. Not interested in
