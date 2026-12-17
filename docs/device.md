@@ -60,6 +60,9 @@ Factory-settings password.
   pressing **NAVI** starts it [confirmed]. That is the only entry point we use.
 - Our window must be **`WS_EX_TOPMOST`**: the car UI is a full-screen window that otherwise
   stays on top [confirmed].
+  Third-party programs (Total Commander, XnView, ITaskMgr) open ordinary windows and stay hidden under it: started
+  from Home they showed nothing, only the car's black navi screen (Dec 17) [confirmed]. Home v0.46 raises their window.
+  Something sent Home a WM_CLOSE after a Task manager / XnView start (Home quit, Dec 17) [likely]; v0.46 ignores it.
 - **No PATH search, no current directory.** `CreateProcess` needs a full path such as
   `L"\\SDMMC\\TotalCmd\\cecmd.exe"`; a bare name fails with `ERROR_FILE_NOT_FOUND (2)`.
 - When our process exits, the firmware returns to the car UI. Don't exit just because a

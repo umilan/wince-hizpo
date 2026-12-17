@@ -6,6 +6,13 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 17 car run (2GB card): **Home v0.45 starts** and Drum Seq, Navigation, Files, CE Probe, the volume sheet (timer
+  and button) work. Total Commander, Task manager and XnView never showed: their ordinary windows stay under the car's
+  full-screen topmost window (black screen; NAVI flipped between car menu and black). Home quit at 13:06 after an
+  outside WM_CLOSE. **Home v0.46**: after starting a program Home finds its window, logs it and raises it above the
+  car (topmost, foreground; 4 s of taking it back from the car), lowers it again when Home or the car take the
+  screen, raises the same window on the next tap instead of a second copy; WM_CLOSE from others is logged and
+  ignored. Test guide step "Other programs over the car". Needs a car run.
 - Dec 15: **Home v0.45** fixes the start: v0.38–v0.44 died on the unit right after the start line (2GB card log:
   three starts, then the start guard ran GOCE_prev v0.32). Cause: `write_theme()` ran before `build_theme()` and wrote the
   theme name through a NULL pointer; the preview reads address 0 as zeros, the unit faults. Also: `fput(NULL)` is a

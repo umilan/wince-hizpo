@@ -242,9 +242,118 @@ static void hide(int for_car, DWORD keep_hidden_ms) {
     g_away_for_car = for_car;
     __imp_ShowWindow(g_hwnd, 0);
 }
+/* ---------------- programs that are not ours (Total Commander, XnView, ...) [Dec 17 car run] ----------------
+   They open ordinary windows, and the car's full-screen topmost window (MtkGps) stays above them: the screen went
+   black (the car's navi screen) and NAVI flipped between the car menu and black. Home now looks for the started
+   program's window (up to 10 s), logs it and brings it above the car (topmost + foreground). It must not stay above
+   when the car or Home take the screen (under the car's OSD layer it would take the car's taps): then Home makes it
+   an ordinary window again. Starting the same program again while its window still exists raises that window. */
+static DWORD g_ext_pid, g_ext_until, g_ext_up_t;      /* g_ext_up_t: when we raised it */
+static HANDLE g_ext_win;
+static int g_ext_top;                                   /* 1 while we keep it topmost */
+static WCHAR g_ext_exe[MAXP];
+static int ext_alive(void) {                        /* the window still belongs to the program (handles get reused) */
+    DWORD pid = 0;
+    if (!g_ext_win || !p_GetWindowThreadProcessId) return 0;
+    p_GetWindowThreadProcessId(g_ext_win, &pid);
+    return pid && pid == g_ext_pid;
+}
+static void ext_raise(const WCHAR *why) {
+    if (!g_ext_win) return;
+    __imp_ShowWindow(g_ext_win, 5);
+    if (p_SetWindowPos) p_SetWindowPos(g_ext_win, (HANDLE)-1 /* HWND_TOPMOST */, 0, 0, 0, 0, 0x43 /* NOMOVE|NOSIZE|SHOWWINDOW */);
+    __imp_SetForegroundWindow(g_ext_win);
+    g_ext_top = 1;
+    g_ext_up_t = __imp_GetTickCount();
+    LOG(LV_OK, L"Program window %x %s: above the car (foreground now %x)", (unsigned)g_ext_win, why,
+        p_GetForegroundWindow ? (unsigned)p_GetForegroundWindow() : 0u);
+}
+static void ext_lower(const WCHAR *why) {
+    if (!g_ext_top) return;
+    g_ext_top = 0;
+    if (g_ext_win && p_SetWindowPos) p_SetWindowPos(g_ext_win, (HANDLE)-2 /* HWND_NOTOPMOST */, 0, 0, 0, 0, 0x13 /* NOMOVE|NOSIZE|NOACTIVATE */);
+    LOG(LV_INFO, L"Program window %x back under the car (%s)", (unsigned)g_ext_win, why);
+}
+static int ext_again(const WCHAR *exe) {               /* 1: the program's window is still there and was raised */
+    if (!ext_alive() || !wieq(exe, g_ext_exe)) return 0;
+    LOG(LV_OK, L"Started again: %s", exe);
+    ext_raise(L"(already running)");
+    hide(0, 8000);
+    return 1;
+}
+static void ext_started(DWORD pid, const WCHAR *exe) {
+    if (g_ext_top) ext_lower(L"another program");
+    g_ext_pid = pid; g_ext_win = NULL; g_ext_until = __imp_GetTickCount() + 10000;
+    wcpy(g_ext_exe, exe, MAXP);
+}
+static HANDLE ext_find(int log) {                      /* the program's largest visible top-level window */
+    HANDLE w, best = NULL;
+    int area = -1;
+    if (!p_GetWindow || !p_GetDesktopWindow || !p_GetWindowThreadProcessId) return NULL;
+    for (w = p_GetWindow(p_GetDesktopWindow(), 5 /* GW_CHILD */); w; w = p_GetWindow(w, 2 /* GW_HWNDNEXT */)) {
+        DWORD pid = 0;
+        RECT r;
+        int a;
+        p_GetWindowThreadProcessId(w, &pid);
+        if (pid != g_ext_pid) continue;
+        memset(&r, 0, sizeof r);
+        if (p_GetWindowRect) p_GetWindowRect(w, &r);
+        if (log) {
+            WCHAR c[48], t[48];
+            c[0] = t[0] = 0;
+            if (p_GetClassNameW) p_GetClassNameW(w, c, 48);
+            if (p_GetWindowTextW) p_GetWindowTextW(w, t, 48);
+            LOG(LV_INFO, L"Program window %x: class \"%s\", title \"%s\", %d,%d-%d,%d, %s", (unsigned)w, c, t,
+                r.left, r.top, r.right, r.bottom, p_IsWindowVisible && p_IsWindowVisible(w) ? L"visible" : L"hidden");
+        }
+        if (!p_IsWindowVisible || !p_IsWindowVisible(w)) continue;
+        a = (r.right - r.left) * (r.bottom - r.top);
+        if (a > area) { area = a; best = w; }
+    }
+    return best;
+}
+static int car_in_front(void) {                        /* the car's window (MtkGps) is the foreground one */
+    WCHAR c[16];
+    HANDLE fg = p_GetForegroundWindow ? p_GetForegroundWindow() : NULL;
+    c[0] = 0;
+    return fg && p_GetClassNameW && p_GetClassNameW(fg, c, 16) && wieq(c, L"MtkGps");
+}
+static void ext_tick(DWORD now) {                      /* 100 ms, also while Home is hidden */
+    if (!g_ext_pid) return;
+    if (!g_ext_win) {
+        if ((int)(now - g_ext_until) > 0) {
+            ext_find(1);
+            LOG(LV_WARN, L"Program %x: no visible window within 10 s (ended, or it shows none)", (unsigned)g_ext_pid);
+            g_ext_pid = 0;
+            return;
+        }
+        if ((g_ext_win = ext_find(0)) != NULL) {
+            ext_find(1);
+            if (p_GetWindowLongW && (p_GetWindowLongW(g_ext_win, -20 /* GWL_EXSTYLE */) & 8 /* WS_EX_TOPMOST */)) {
+                LOG(LV_INFO, L"Program window %x is topmost already (one of ours): it manages itself", (unsigned)g_ext_win);
+                g_ext_win = NULL; g_ext_pid = 0;
+                return;
+            }
+            ext_raise(L"found");
+        }
+        return;
+    }
+    if (!g_ext_top) return;
+    if (!ext_alive()) { g_ext_top = 0; g_ext_win = NULL; g_ext_pid = 0; LOG(LV_INFO, L"Program window closed"); return; }
+    if (p_IsWindowVisible && p_IsWindowVisible(g_hwnd)) ext_lower(L"Home is up");
+    else if (car_in_front()) {
+        if (now - g_ext_up_t < 4000) {                  /* right after a start the car's window comes to the front once */
+            static DWORD last;
+            if (now - last > 1000) { last = now; LOG(LV_INFO, L"Car screen came to the front right after the start - taking it back"); }
+            if (p_SetWindowPos) p_SetWindowPos(g_ext_win, (HANDLE)-1, 0, 0, 0, 0, 0x43);
+            __imp_SetForegroundWindow(g_ext_win);
+        } else ext_lower(L"the car's screen came to the front");
+    }
+}
 static void launch(int i) {
     PROCESS_INFORMATION pi;
     if (i < 0 || i >= g_napp) return;
+    if (ext_again(g_apps[i].path)) return;
     memset(&pi, 0, sizeof pi);
     if (!__imp_CreateProcessW(g_apps[i].path, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
         WCHAR t[200];
@@ -255,6 +364,7 @@ static void launch(int i) {
     if (pi.hThread) __imp_CloseHandle(pi.hThread);
     if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
     LOG(LV_OK, L"Started %s", g_apps[i].path);
+    ext_started(pi.pid, g_apps[i].path);
     hide(0, 8000);                                     /* the car app may re-launch us right away: stay away for 8 s */
 }
 static void launch_reg(int i) {                        /* one of our apps (\SDMMC\Apps): Home steps aside; the app's
@@ -262,6 +372,7 @@ static void launch_reg(int i) {                        /* one of our apps (\SDMM
     PROCESS_INFORMATION pi;
     WCHAR t[120];
     if (i < 0 || i >= g_nreg) return;
+    if (ext_again(g_reg[i].exe)) return;
     memset(&pi, 0, sizeof pi);
     if (!__imp_CreateProcessW(g_reg[i].exe, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
         __imp_wsprintfW(t, L"Could not start %s (error %u)", g_reg[i].name, __imp_GetLastError());
@@ -271,5 +382,6 @@ static void launch_reg(int i) {                        /* one of our apps (\SDMM
     if (pi.hThread) __imp_CloseHandle(pi.hThread);
     if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
     LOG(LV_OK, L"Started app %s: %s", g_reg[i].name, g_reg[i].exe);
+    ext_started(pi.pid, g_reg[i].exe);
     hide(0, 8000);
 }

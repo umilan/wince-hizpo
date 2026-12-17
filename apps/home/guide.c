@@ -2,7 +2,7 @@
    Tools > Log (Home's log, newest first). Part of home.c (a single translation unit: it #includes every part in order).
    Works / Problem are written to \SDMMC\Home\tests.txt with the step's automatic check, so the next look at the card
    shows what was tried. Edit GSTEPS for each test run: one step per thing a build changed. */
-enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_DONE };
+enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_EXT, GA_DONE };
 typedef struct { const WCHAR *title, *line[4]; int open, oarg, check; } GStep;
 static const GStep GSTEPS[] = {
     { L"Before you start", { L"1. Engine on, phone connected by Bluetooth, music playing.",
@@ -47,6 +47,10 @@ static const GStep GSTEPS[] = {
         L"   volume sheet should slide away at once (Settings: Volume sheet Close).",
         L"2. Still stays? Open: Settings > Volume sheet > Minimize, try again.",
         L"3. Tap Works on the one that works (the check says which is on)." }, A_SETTINGS, 0, GA_VSHEET },
+    { L"Other programs over the car (v0.46)", { L"1. Apps > Total Commander (or XnView, Task manager): its window shows?",
+        L"2. NAVI brings Home back; MENU the car, and the car's buttons work?",
+        L"3. Tap the same tile again: the program comes back (not a second copy)?",
+        L"4. Home stays running (no restart) after using them?" }, A_APPS, 0, GA_EXT },
     { L"NAVI key and car screens", { L"1. In a player press MENU (the car's screen), then NAVI:",
         L"   Home comes back, no black screen?",
         L"2. The car's CALL key (BAND / CALL): does BT open?",
@@ -127,6 +131,11 @@ static void g_check(int c, WCHAR *t, int max, int *ok) {   /* the step's automat
         *ok = n == 4 ? 1 : n ? 0 : -1;
         break;
     }
+    case GA_EXT:
+        if (log_find(L"above the car", L"no visible window", l, 160)) { wcpy(t, l, max); *ok = !!whas_i(l, L"above the car"); }
+        else wcpy(t, L"No program started since this build yet.", max);
+        if (log_find(L"Asked to close", NULL, l, 160)) { wcat(t, L"  /  ", max); wcat(t, l, max); }
+        break;
     case GA_VSHEET:
         __imp_wsprintfW(t, L"Mode: %s", g_vsheet == 2 ? L"Minimize" : g_vsheet ? L"Close" : L"Normal (off)");
         if (log_find(L"Volume sheet: closed early", L"Volume sheet: not the known", l, 160)) { wcat(t, L".  ", max); wcat(t, l + 14, max); *ok = whas_i(l, L"closed early") ? 1 : -1; }

@@ -383,6 +383,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             static DWORD last_min = 99;
             SYSTEMTIME st;
             video_tick(now);
+            ext_tick(now);                             /* a started program's window: above the car, or back under */
             car_src_tick(now);                         /* also while hidden: AUX steps through MODE on the car's screens */
             if (p_IsWindowVisible && p_IsWindowVisible(hwnd)) {   /* car volume: only while Home is on screen */
                 car_vol_step(now);
@@ -422,6 +423,17 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             redraw();
         }
         return 0;
+    case 0x0010: {                                         /* WM_CLOSE from another program (Dec 17: Home quit after a task
+                                                              manager / XnView start): Home is the launcher, it stays */
+        WCHAR c[32];
+        HANDLE fg = p_GetForegroundWindow ? p_GetForegroundWindow() : NULL;
+        DWORD pid = 0;
+        c[0] = 0;
+        if (fg && p_GetClassNameW) p_GetClassNameW(fg, c, 32);
+        if (fg && p_GetWindowThreadProcessId) p_GetWindowThreadProcessId(fg, &pid);
+        LOG(LV_WARN, L"Asked to close (WM_CLOSE) - ignored; foreground: %x \"%s\" (pid %x)", (unsigned)fg, c, (unsigned)pid);
+        return 0;
+    }
     case 0x0002:                                           /* WM_DESTROY */
         if (g_vstate != V_IDLE) video_quit(tvd_window());
         music_stop();
