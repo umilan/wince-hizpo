@@ -47,7 +47,7 @@ static const GStep GSTEPS[] = {
         L"   volume sheet should slide away at once (Settings: Volume sheet Close).",
         L"2. Still stays? Open: Settings > Volume sheet > Minimize, try again.",
         L"3. Tap Works on the one that works (the check says which is on)." }, A_SETTINGS, 0, GA_VSHEET },
-    { L"Other programs over the car (v0.46)", { L"1. Apps > Total Commander (or XnView, Task manager): its window shows?",
+    { L"Other programs over the car (v0.48)", { L"1. Apps > Total Commander (or XnView, Task manager): its window shows?",
         L"2. NAVI brings Home back; MENU the car, and the car's buttons work?",
         L"3. Tap the same tile again: the program comes back (not a second copy)?",
         L"4. Home stays running (no restart) after using them?" }, A_APPS, 0, GA_EXT },

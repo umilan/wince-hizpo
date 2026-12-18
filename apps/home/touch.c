@@ -248,7 +248,7 @@ static void hide(int for_car, DWORD keep_hidden_ms) {
    program's window (up to 10 s), logs it and brings it above the car (topmost + foreground). It must not stay above
    when the car or Home take the screen (under the car's OSD layer it would take the car's taps): then Home makes it
    an ordinary window again. Starting the same program again while its window still exists raises that window. */
-static DWORD g_ext_pid, g_ext_until, g_ext_up_t;      /* g_ext_up_t: when we raised it */
+static DWORD g_ext_pid, g_ext_spid, g_ext_until, g_ext_up_t; /* g_ext_spid: its id in the process list; g_ext_up_t: raised */
 static HANDLE g_ext_win;
 static int g_ext_top;                                   /* 1 while we keep it topmost */
 static WCHAR g_ext_exe[MAXP];
@@ -256,7 +256,7 @@ static int ext_alive(void) {                        /* the window still belongs 
     DWORD pid = 0;
     if (!g_ext_win || !p_GetWindowThreadProcessId) return 0;
     p_GetWindowThreadProcessId(g_ext_win, &pid);
-    return pid && pid == g_ext_pid;
+    return pid && (pid == g_ext_pid || pid == g_ext_spid);
 }
 static void ext_raise(const WCHAR *why) {
     if (!g_ext_win) return;
@@ -281,9 +281,30 @@ static int ext_again(const WCHAR *exe) {               /* 1: the program's windo
     hide(0, 8000);
     return 1;
 }
+static DWORD ext_snap_pid(const WCHAR *exe) {         /* the program's id in the process list (by file name) */
+    DWORD pew[150];
+    BYTE *pe = (BYTE *)pew;
+    HANDLE s;
+    DWORD pid = 0;
+    const WCHAR *b = exe, *q;
+    for (q = exe; *q; q++) if (*q == '\\') b = q + 1;
+    if (!p_CreateToolhelp32Snapshot || !p_Process32First || !p_Process32Next) return 0;
+    s = p_CreateToolhelp32Snapshot(0x40000002u /* SNAPPROCESS | SNAPNOHEAPS */, 0);
+    if (s == INVALID_HANDLE || !s) return 0;
+    memset(pe, 0, sizeof pew);
+    pew[0] = 564;
+    if (p_Process32First(s, pe)) {
+        do {
+            if (wieq((WCHAR *)(pe + 36), b)) pid = pew[2];  /* the newest copy is listed last */
+            pew[0] = 564;
+        } while (p_Process32Next(s, pe));
+    }
+    if (p_CloseToolhelp32Snapshot) p_CloseToolhelp32Snapshot(s); else __imp_CloseHandle(s);
+    return pid;
+}
 static void ext_started(DWORD pid, const WCHAR *exe) {
     if (g_ext_top) ext_lower(L"another program");
-    g_ext_pid = pid; g_ext_win = NULL; g_ext_until = __imp_GetTickCount() + 10000;
+    g_ext_pid = pid; g_ext_spid = 0; g_ext_win = NULL; g_ext_until = __imp_GetTickCount() + 10000;
     wcpy(g_ext_exe, exe, MAXP);
 }
 static HANDLE ext_find(int log) {                      /* the program's largest visible top-level window */
@@ -295,7 +316,7 @@ static HANDLE ext_find(int log) {                      /* the program's largest 
         RECT r;
         int a;
         p_GetWindowThreadProcessId(w, &pid);
-        if (pid != g_ext_pid) continue;
+        if (!pid || (pid != g_ext_pid && pid != g_ext_spid)) continue;
         memset(&r, 0, sizeof r);
         if (p_GetWindowRect) p_GetWindowRect(w, &r);
         if (log) {
@@ -303,7 +324,7 @@ static HANDLE ext_find(int log) {                      /* the program's largest 
             c[0] = t[0] = 0;
             if (p_GetClassNameW) p_GetClassNameW(w, c, 48);
             if (p_GetWindowTextW) p_GetWindowTextW(w, t, 48);
-            LOG(LV_INFO, L"Program window %x: class \"%s\", title \"%s\", %d,%d-%d,%d, %s", (unsigned)w, c, t,
+            LOG(LV_INFO, L"Program window %x (pid %x): class \"%s\", title \"%s\", %d,%d-%d,%d, %s", (unsigned)w, (unsigned)pid, c, t,
                 r.left, r.top, r.right, r.bottom, p_IsWindowVisible && p_IsWindowVisible(w) ? L"visible" : L"hidden");
         }
         if (!p_IsWindowVisible || !p_IsWindowVisible(w)) continue;
@@ -321,9 +342,15 @@ static int car_in_front(void) {                        /* the car's window (MtkG
 static void ext_tick(DWORD now) {                      /* 100 ms, also while Home is hidden */
     if (!g_ext_pid) return;
     if (!g_ext_win) {
+        if (!g_ext_spid) {                              /* Dec 18 car run: windows never matched the CreateProcess id */
+            g_ext_spid = ext_snap_pid(g_ext_exe);
+            if (g_ext_spid) LOG(LV_INFO, L"Program %x: id %x in the process list%s", (unsigned)g_ext_pid,
+                                (unsigned)g_ext_spid, g_ext_spid == g_ext_pid ? L" (the same)" : L" (differs)");
+        }
         if ((int)(now - g_ext_until) > 0) {
             ext_find(1);
-            LOG(LV_WARN, L"Program %x: no visible window within 10 s (ended, or it shows none)", (unsigned)g_ext_pid);
+            LOG(LV_WARN, L"Program %x / %x: no visible window within 10 s (ended, or it shows none)",
+                (unsigned)g_ext_pid, (unsigned)g_ext_spid);
             g_ext_pid = 0;
             return;
         }

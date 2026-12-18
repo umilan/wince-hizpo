@@ -6,6 +6,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 18: **Home v0.48**: the Dec 18 car log showed v0.46 never found a started program's window (no window carried the
+  CreateProcess id, not even Navigation's), so Total Commander etc. stayed under the car. Windows are now matched by the
+  id from the process list (by exe name) too; the log shows both ids. Needs a car run.
 - Dec 18: **Home v0.47**: the player pages (BT, Radio, CD, AUX, SD, Video in) lose the MENU text tab; Menu is an icon
   (dots, as the Apps tile) leftmost in the volume row, like the back arrow on the Menu page (owner's photos).
 - Dec 17 car run (2GB card): **Home v0.45 starts** and Drum Seq, Navigation, Files, CE Probe, the volume sheet (timer
