@@ -267,16 +267,19 @@ static void radio_ftext(WCHAR *t, DWORD f, int two) {  /* 10350 -> 103.5 (103.55
     else wcpy(t, L"---", 8);
 }
 static int media_page(void);
-static int vs_l(void) { return media_page() ? 114 : g_strip ? -200 : 158; }   /* volume track: the Media page's, the strip's (none in compact) */
+static int vs_l(void) { return media_page() ? 158 : g_strip ? -200 : 158; }   /* volume track: the Media page's, the strip's (none in compact) */
 static int vs_r(void) { return media_page() ? 686 : g_strip ? -100 : 350; }
 #define VS_L vs_l()
 static int vol_from_x(int x) { int w = vs_r() - VS_L; x -= VS_L; if (x < 0) x = 0; if (x > w) x = w; return (x * g_vmax + w / 2) / w; }
 static void m_volbar_at(HANDLE dc, int cy) {             /* the car volume: - ticks +, centred on cy */
     int i, shown = g_vwant >= 0 ? g_vwant : g_vlev;
     int cm = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg < 0, cp = g_press >= 0 && g_btn[g_press].id == A_CVOL && g_btn[g_press].arg > 0;
-    add_btn(20, cy - 27, 100, cy + 29, A_CVOL, -1);
+    int ch = g_press >= 0 && g_btn[g_press].id == A_HOME && g_btn[g_press].r.top >= cy - 40;
+    add_btn(0, cy - 27, 80, cy + 29, A_HOME, 0);        /* Menu, leftmost, as the back arrow on the Menu page (owner, Dec 18) */
+    add_btn(80, cy - 27, 142, cy + 29, A_CVOL, -1);
     add_btn(700, cy - 27, 780, cy + 29, A_CVOL, 1);
-    ico(dc, ICO_MINUS, 48, 61, cy, cm ? T->text : T->icon, T->bg);
+    ico(dc, ICO_APPS, 48, 45, cy, ch ? T->accent : T->text, T->bg);   /* as the back arrow: white, accent pressed */
+    ico(dc, ICO_MINUS, 48, 110, cy, cm ? T->text : T->icon, T->bg);
     ico(dc, ICO_PLUS, 48, 739, cy, cp ? T->text : T->icon, T->bg);
     rrect(dc, vs_l(), cy - 6, vs_r(), cy + 7, b_track, 12);
     for (i = 0; i < 64; i++) {

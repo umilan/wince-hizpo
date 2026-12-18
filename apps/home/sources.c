@@ -97,11 +97,6 @@ static void paint_av(HANDLE dc) {
     int i, on = g_vstate == V_BOX, x0 = 410, h = 50, gap = 6;
     __imp_wsprintfW(t, L"Input %d", g_vport);
     m_top(dc, L"Video in", 0, t);
-    {                                                   /* not a player tab any more: just Menu, where the tabs are */
-        int pr = g_press >= 0 && g_btn[g_press].id == A_HOME;
-        add_btn(0, 72, g_sw / NSRC, 118, A_HOME, 0);
-        text(dc, L"MENU", 0, 72, g_sw / NSRC, 116, f_mtab, pr ? T->accent : T->dim, DT_C);
-    }
     add_btn(bx[0], bx[1], bx[2], bx[3], A_VBOX, 0);
     if (!on) {                                          /* the overlay draws over this box */
         int busy = g_vstate == V_STARTING || g_vstate == V_QUITTING;

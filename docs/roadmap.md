@@ -6,6 +6,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 18: **Home v0.47**: the player pages (BT, Radio, CD, AUX, SD, Video in) lose the MENU text tab; Menu is an icon
+  (dots, as the Apps tile) leftmost in the volume row, like the back arrow on the Menu page (owner's photos).
 - Dec 17 car run (2GB card): **Home v0.45 starts** and Drum Seq, Navigation, Files, CE Probe, the volume sheet (timer
   and button) work. Total Commander, Task manager and XnView never showed: their ordinary windows stay under the car's
   full-screen topmost window (black screen; NAVI flipped between car menu and black). Home quit at 13:06 after an

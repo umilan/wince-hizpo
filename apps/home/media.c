@@ -38,12 +38,13 @@ static void m_top(HANDLE dc, const WCHAR *left, int mark, const WCHAR *right) { 
     text(dc, t, 300, 4, 500, 52, f_mclk, T->text, DT_C);
     if (right) text(dc, right, 500, 6, g_sw - 22, 50, f_mhdr, grey, DT_R);
 }
-static void m_tabs(HANDLE dc, int act) {
+static void m_tabs(HANDLE dc, int act) {                 /* the sources only: Menu is the icon at the left of the volume row
+                                                           (owner, Dec 18) */
     WCHAR t[12];
-    int i, tw = g_sw / NSRC;
-    for (i = 0; i < NSRC; i++) {
-        int l = i * tw, r = i == NSRC - 1 ? g_sw : l + tw, pr = g_press >= 0 && g_btn[g_press].id == (i ? A_SRC : A_HOME) && g_btn[g_press].arg == SRC_A[i];
-        add_btn(l, 72, r, 118, i ? A_SRC : A_HOME, SRC_A[i]);
+    int i, tw = g_sw / (NSRC - 1);
+    for (i = 1; i < NSRC; i++) {
+        int l = (i - 1) * tw, r = i == NSRC - 1 ? g_sw : l + tw, pr = g_press >= 0 && g_btn[g_press].id == A_SRC && g_btn[g_press].arg == SRC_A[i];
+        add_btn(l, 72, r, 118, A_SRC, SRC_A[i]);
         m_upper(t, SRC_L[i], 12);
         text(dc, t, l, 72, r, 116, f_mtab, SRC_A[i] == act || pr ? T->accent : T->dim, DT_C);
     }

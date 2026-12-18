@@ -10,7 +10,7 @@ home    NAV          navigation-arrow    96 72
 home    MAP          map-trifold         96 72
 home    MEDIA        music-notes         96
 home    VIDEO        monitor-play        96
-home    APPS         dots-nine           96
+home    APPS         dots-nine           96 48
 home    TOOLS        wrench              96
 home    SETTINGS     gear-six            96
 home    PHONE        device-mobile       96
