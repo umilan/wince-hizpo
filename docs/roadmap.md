@@ -6,6 +6,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 19: **Home v0.50**: the Dec 19 car log (v0.48): the CreateProcess id and the process-list id are the same, yet no
+  window with that id is ever listed. Home now remembers which processes had windows before a start and takes the largest
+  new visible, non-topmost window of a new process; on a miss it logs every top-level window (class, pid). Wait: 20 s.
 - Dec 19: **Home v0.49**: the Menu icon (bottom left on the player pages) uses the same colours as the - and + icons.
 - Dec 18: **Home v0.48**: the Dec 18 car log showed v0.46 never found a started program's window (no window carried the
   CreateProcess id, not even Navigation's), so Total Commander etc. stayed under the car. Windows are now matched by the

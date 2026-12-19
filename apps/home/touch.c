@@ -252,11 +252,31 @@ static DWORD g_ext_pid, g_ext_spid, g_ext_until, g_ext_up_t; /* g_ext_spid: its 
 static HANDLE g_ext_win;
 static int g_ext_top;                                   /* 1 while we keep it topmost */
 static WCHAR g_ext_exe[MAXP];
+#define EXT_OLD 96
+static DWORD g_ext_oldpid[EXT_OLD], g_ext_wpid;        /* processes that had windows before the start; the window's */
+static int g_ext_nold;
 static int ext_alive(void) {                        /* the window still belongs to the program (handles get reused) */
     DWORD pid = 0;
     if (!g_ext_win || !p_GetWindowThreadProcessId) return 0;
     p_GetWindowThreadProcessId(g_ext_win, &pid);
-    return pid && (pid == g_ext_pid || pid == g_ext_spid);
+    return pid && pid == g_ext_wpid;
+}
+static int ext_oldpid(DWORD pid) {
+    int i;
+    for (i = 0; i < g_ext_nold; i++) if (g_ext_oldpid[i] == pid) return 1;
+    return 0;
+}
+static void ext_remember(void) {                       /* Dec 19 car run: the program's own id never matched a window
+                                                          (v0.48: the same id in the process list), so a new window of a
+                                                          process that had none before the start counts as the program's */
+    HANDLE w;
+    g_ext_nold = 0;
+    if (!p_GetWindow || !p_GetDesktopWindow || !p_GetWindowThreadProcessId) return;
+    for (w = p_GetWindow(p_GetDesktopWindow(), 5 /* GW_CHILD */); w; w = p_GetWindow(w, 2 /* GW_HWNDNEXT */)) {
+        DWORD pid = 0;
+        p_GetWindowThreadProcessId(w, &pid);
+        if (pid && !ext_oldpid(pid) && g_ext_nold < EXT_OLD) g_ext_oldpid[g_ext_nold++] = pid;
+    }
 }
 static void ext_raise(const WCHAR *why) {
     if (!g_ext_win) return;
@@ -304,22 +324,27 @@ static DWORD ext_snap_pid(const WCHAR *exe) {         /* the program's id in the
 }
 static void ext_started(DWORD pid, const WCHAR *exe) {
     if (g_ext_top) ext_lower(L"another program");
-    g_ext_pid = pid; g_ext_spid = 0; g_ext_win = NULL; g_ext_until = __imp_GetTickCount() + 10000;
+    g_ext_pid = pid; g_ext_spid = 0; g_ext_win = NULL; g_ext_until = __imp_GetTickCount() + 20000;
     wcpy(g_ext_exe, exe, MAXP);
 }
-static HANDLE ext_find(int log) {                      /* the program's largest visible top-level window */
+static HANDLE ext_find(int log) {                      /* the program's largest visible top-level window; log 2: all */
     HANDLE w, best = NULL;
-    int area = -1;
-    if (!p_GetWindow || !p_GetDesktopWindow || !p_GetWindowThreadProcessId) return NULL;
-    for (w = p_GetWindow(p_GetDesktopWindow(), 5 /* GW_CHILD */); w; w = p_GetWindow(w, 2 /* GW_HWNDNEXT */)) {
+    int area = -1, n = 0;
+    if (!p_GetWindow || !p_GetDesktopWindow || !p_GetWindowThreadProcessId) {
+        if (log) LOG(LV_WARN, L"Program windows: window functions missing");
+        return NULL;
+    }
+    for (w = p_GetWindow(p_GetDesktopWindow(), 5 /* GW_CHILD */); w && n < 200; w = p_GetWindow(w, 2 /* GW_HWNDNEXT */)) {
         DWORD pid = 0;
         RECT r;
         int a;
+        n++;
         p_GetWindowThreadProcessId(w, &pid);
-        if (!pid || (pid != g_ext_pid && pid != g_ext_spid)) continue;
+        if (!pid) continue;
+        if (log < 2 && pid != g_ext_pid && pid != g_ext_spid && ext_oldpid(pid)) continue;
         memset(&r, 0, sizeof r);
         if (p_GetWindowRect) p_GetWindowRect(w, &r);
-        if (log) {
+        if (log && n <= 60) {
             WCHAR c[48], t[48];
             c[0] = t[0] = 0;
             if (p_GetClassNameW) p_GetClassNameW(w, c, 48);
@@ -328,9 +353,14 @@ static HANDLE ext_find(int log) {                      /* the program's largest 
                 r.left, r.top, r.right, r.bottom, p_IsWindowVisible && p_IsWindowVisible(w) ? L"visible" : L"hidden");
         }
         if (!p_IsWindowVisible || !p_IsWindowVisible(w)) continue;
+        if (pid != g_ext_pid && pid != g_ext_spid) {   /* a new process: not a topmost window (the car's, ours) */
+            if (ext_oldpid(pid)) continue;
+            if (p_GetWindowLongW && (p_GetWindowLongW(w, -20 /* GWL_EXSTYLE */) & 8 /* WS_EX_TOPMOST */)) continue;
+        }
         a = (r.right - r.left) * (r.bottom - r.top);
-        if (a > area) { area = a; best = w; }
+        if (a > area) { area = a; best = w; g_ext_wpid = pid; }
     }
+    if (log) LOG(LV_INFO, L"Program windows: %d top-level windows, %d processes had windows before the start", n, g_ext_nold);
     return best;
 }
 static int car_in_front(void) {                        /* the car's window (MtkGps) is the foreground one */
@@ -348,14 +378,19 @@ static void ext_tick(DWORD now) {                      /* 100 ms, also while Hom
                                 (unsigned)g_ext_spid, g_ext_spid == g_ext_pid ? L" (the same)" : L" (differs)");
         }
         if ((int)(now - g_ext_until) > 0) {
-            ext_find(1);
-            LOG(LV_WARN, L"Program %x / %x: no visible window within 10 s (ended, or it shows none)",
+            ext_find(2);
+            LOG(LV_WARN, L"Program %x / %x: no visible window within 20 s (ended, or it shows none)",
                 (unsigned)g_ext_pid, (unsigned)g_ext_spid);
             g_ext_pid = 0;
             return;
         }
         if ((g_ext_win = ext_find(0)) != NULL) {
+            HANDLE keep = g_ext_win;
+            DWORD kp = g_ext_wpid;
             ext_find(1);
+            g_ext_win = keep; g_ext_wpid = kp;
+            if (kp != g_ext_pid) LOG(LV_INFO, L"Program %x: its window %x belongs to process %x (new since the start)",
+                                     (unsigned)g_ext_pid, (unsigned)keep, (unsigned)kp);
             if (p_GetWindowLongW && (p_GetWindowLongW(g_ext_win, -20 /* GWL_EXSTYLE */) & 8 /* WS_EX_TOPMOST */)) {
                 LOG(LV_INFO, L"Program window %x is topmost already (one of ours): it manages itself", (unsigned)g_ext_win);
                 g_ext_win = NULL; g_ext_pid = 0;
@@ -382,6 +417,7 @@ static void launch(int i) {
     if (i < 0 || i >= g_napp) return;
     if (ext_again(g_apps[i].path)) return;
     memset(&pi, 0, sizeof pi);
+    ext_remember();
     if (!__imp_CreateProcessW(g_apps[i].path, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
         WCHAR t[200];
         __imp_wsprintfW(t, L"Could not start %s (error %u)", g_apps[i].name, __imp_GetLastError());
@@ -401,6 +437,7 @@ static void launch_reg(int i) {                        /* one of our apps (\SDMM
     if (i < 0 || i >= g_nreg) return;
     if (ext_again(g_reg[i].exe)) return;
     memset(&pi, 0, sizeof pi);
+    ext_remember();
     if (!__imp_CreateProcessW(g_reg[i].exe, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
         __imp_wsprintfW(t, L"Could not start %s (error %u)", g_reg[i].name, __imp_GetLastError());
         say(t);
