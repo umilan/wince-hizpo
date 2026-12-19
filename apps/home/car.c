@@ -278,7 +278,7 @@ static void m_volbar_at(HANDLE dc, int cy) {             /* the car volume: - ti
     add_btn(0, cy - 27, 80, cy + 29, A_HOME, 0);        /* Menu, leftmost, as the back arrow on the Menu page (owner, Dec 18) */
     add_btn(80, cy - 27, 142, cy + 29, A_CVOL, -1);
     add_btn(700, cy - 27, 780, cy + 29, A_CVOL, 1);
-    ico(dc, ICO_APPS, 48, 45, cy, ch ? T->accent : T->text, T->bg);   /* as the back arrow: white, accent pressed */
+    ico(dc, ICO_APPS, 48, 45, cy, ch ? T->text : T->icon, T->bg);       /* same colours as the - and + icons */
     ico(dc, ICO_MINUS, 48, 110, cy, cm ? T->text : T->icon, T->bg);
     ico(dc, ICO_PLUS, 48, 739, cy, cp ? T->text : T->icon, T->bg);
     rrect(dc, vs_l(), cy - 6, vs_r(), cy + 7, b_track, 12);

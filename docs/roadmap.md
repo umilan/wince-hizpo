@@ -6,6 +6,7 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 19: **Home v0.49**: the Menu icon (bottom left on the player pages) uses the same colours as the - and + icons.
 - Dec 18: **Home v0.48**: the Dec 18 car log showed v0.46 never found a started program's window (no window carried the
   CreateProcess id, not even Navigation's), so Total Commander etc. stayed under the car. Windows are now matched by the
   id from the process list (by exe name) too; the log shows both ids. Needs a car run.
