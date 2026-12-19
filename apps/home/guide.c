@@ -2,55 +2,32 @@
    Tools > Log (Home's log, newest first). Part of home.c (a single translation unit: it #includes every part in order).
    Works / Problem are written to \SDMMC\Home\tests.txt with the step's automatic check, so the next look at the card
    shows what was tried. Edit GSTEPS for each test run: one step per thing a build changed. */
-enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_EXT, GA_DONE };
+enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_EXT, GA_LAB, GA_DRUMS, GA_DONE };
 typedef struct { const WCHAR *title, *line[4]; int open, oarg, check; } GStep;
-static const GStep GSTEPS[] = {
+static const GStep GSTEPS[] = {                         /* Dec 19: one car visit for everything not tried yet */
     { L"Before you start", { L"1. Engine on, phone connected by Bluetooth, music playing.",
         L"2. Each step: Open takes you there. Try it, come back here",
         L"   (Menu > Tools > Test guide), then tap Works or Problem.",
         L"3. A problem: film it if you can. Results go to Home\\tests.txt." }, 0, 0, GA_START },
-    { L"Icons (Phosphor, v0.42)", { L"1. Menu, Tools, Apps: tile icons white, names below dimmed?",
-        L"2. BT / Radio / SD players, bottom strip: thin outline icons,",
-        L"   grey at rest, white while pressed or on (mute, list)?",
-        L"3. Do pages open as fast as before?" }, A_HOME, 0, GA_NONE },
-    { L"Touch calibration", { L"1. Open: tap the 5 targets, then Save.",
-        L"2. Tools > Touch test: tap along the top and bottom edges.",
-        L"3. Do the dots land where your finger was?",
-        L"4. Buttons near the top of the strip easier to hit?" }, A_CAL, 0, GA_CAL },
+    { L"Window lab (v0.51)", { L"1. Open, Run trial: Total Commander shows for 12 s, don't tap.",
+        L"2. Home comes back by itself: tap Seen or Not seen.",
+        L"3. Run trial again until all 3 trials have an answer.",
+        L"4. Then Tools > Test guide, Works if any trial was Seen." }, A_LAB, 0, GA_LAB },
+    { L"Programs from Apps (v0.50)", { L"1. Apps > Total Commander, tap once, wait up to 20 s: it shows?",
+        L"2. NAVI brings Home back; MENU the car, and the car's buttons work?",
+        L"3. Apps > XnView the same way.",
+        L"4. Home stays running (no restart) after using them?" }, A_APPS, 0, GA_EXT },
+    { L"Drum Seq", { L"1. Open Drum Seq: Play. Sound from the car speakers? Steady beat?",
+        L"2. Tempo - / +, tap cells, tap BD / SD / CH / OH names (mute).",
+        L"3. Bottom - / + and the bar change the car volume?",
+        L"4. Home button: Home back; open again: pattern still there?" }, A_APPS, 0, GA_DRUMS },
+    { L"Menu icon in the players (v0.49)", { L"1. Open: BT player. Bottom left: nine dots, grey like - and +?",
+        L"2. Tap it: the Menu opens (white while pressed)?",
+        L"3. Same in Radio, CD, AUX, SD; no MENU text tab any more?", NULL }, A_SRC, 1, GA_NONE },
     { L"Radio tuning", { L"1. Open: tap a station in the list (FM).",
         L"2. The car's radio screen shows for ~2 s, then Home is back.",
         L"3. Did the station change (sound and frequency)?",
         L"4. Also try seek >> and the preset arrows." }, A_SRC, 3, GA_RADIO },
-    { L"Bottom strip", { L"1. On Tools: - / + change the car volume, the bar follows.",
-        L"2. Tap the song in the middle: its player opens.",
-        L"3. Previous / next in the strip change the song.",
-        L"4. Settings > Bottom strip: Compact, check it, back." }, A_TOOLS, 0, GA_STRIP },
-    { L"Colours", { L"1. Open: pick a background tint and an accent colour.",
-        L"2. Tint text on and off.",
-        L"3. Every page changes at once? Tiles readable?",
-        L"4. Navigation and Template show the new colours." }, A_SETTINGS, 0, GA_THEME },
-    { L"Bluetooth music", { L"1. Open: previous, play / pause, next, mute.",
-        L"2. Song and artist change with the song?",
-        L"3. The volume bar - / + work?", NULL }, A_SRC, 1, GA_BT },
-    { L"Navigation", { L"1. Open: wait for the GPS (speed shows in the panel).",
-        L"2. Drive: turn arrows and distances right?",
-        L"3. At home it says ARRIVED (within ~60 m)?",
-        L"4. Its Home button brings Home back." }, A_NAV, 0, GA_NAV },
-    { L"Apps", { L"1. Open: Navit starts? Template starts?",
-        L"2. Their Home button brings Home back?",
-        L"3. New icons on the Apps page?", NULL }, A_APPS, 0, GA_APPS },
-    { L"Files, Total Commander, video, PDF", { L"1. Apps > Files: scroll by dragging, open folders, Back.",
-        L"2. A photo: Prev / Next, swipe. A .txt file: readable?",
-        L"3. A video / an MP3 opens the Video player; a PDF the PDF reader?",
-        L"4. Apps > Total Commander: starts, shows over the car's screen?" }, A_APPS, 0, GA_FILES },
-    { L"Car's volume sheet", { L"1. On a Home page tap volume - / + or turn the knob: the car's",
-        L"   volume sheet should slide away at once (Settings: Volume sheet Close).",
-        L"2. Still stays? Open: Settings > Volume sheet > Minimize, try again.",
-        L"3. Tap Works on the one that works (the check says which is on)." }, A_SETTINGS, 0, GA_VSHEET },
-    { L"Other programs over the car (v0.50)", { L"1. Apps > Total Commander (or XnView, Task manager): its window shows?",
-        L"2. NAVI brings Home back; MENU the car, and the car's buttons work?",
-        L"3. Tap the same tile again: the program comes back (not a second copy)?",
-        L"4. Home stays running (no restart) after using them?" }, A_APPS, 0, GA_EXT },
     { L"NAVI key and car screens", { L"1. In a player press MENU (the car's screen), then NAVI:",
         L"   Home comes back, no black screen?",
         L"2. The car's CALL key (BAND / CALL): does BT open?",
@@ -136,6 +113,22 @@ static void g_check(int c, WCHAR *t, int max, int *ok) {   /* the step's automat
         else wcpy(t, L"No program started since this build yet.", max);
         if (log_find(L"Asked to close", NULL, l, 160)) { wcat(t, L"  /  ", max); wcat(t, l, max); }
         break;
+    case GA_LAB: {
+        int i, seen = 0, done = 0;
+        for (i = 0; i < LAB_N; i++) { done += g_lab_res[i] != 0; seen += g_lab_res[i] == 1; }
+        __imp_wsprintfW(t, L"%d of %d trials answered, %d seen", done, LAB_N, seen);
+        if (log_find(L"Lab: trial ", NULL, l, 160) && whas_i(l, L"methods")) { wcat(t, L".  ", max); wcat(t, l + 14, max); }
+        *ok = seen ? 1 : done == LAB_N ? -1 : 0;
+        break;
+    }
+    case GA_DRUMS: {
+        int i, n = 0;
+        for (i = 0; i < g_nreg; i++) if (wieq(wbase(g_reg[i].exe), L"Drums.exe")) n++;
+        if (!n) { wcpy(t, L"Drum Seq is not on the SD card (Apps\\Drums)", max); *ok = -1; }
+        else if (log_find(L"Started app Drum Seq", NULL, l, 160)) { wcpy(t, l, max); *ok = 1; }
+        else wcpy(t, L"Drum Seq found, not started yet", max);
+        break;
+    }
     case GA_VSHEET:
         __imp_wsprintfW(t, L"Mode: %s", g_vsheet == 2 ? L"Minimize" : g_vsheet ? L"Close" : L"Normal (off)");
         if (log_find(L"Volume sheet: closed early", L"Volume sheet: not the known", l, 160)) { wcat(t, L".  ", max); wcat(t, l + 14, max); *ok = whas_i(l, L"closed early") ? 1 : -1; }

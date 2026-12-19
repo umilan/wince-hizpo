@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.50"
+#define VERSION L"v0.51"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -39,6 +39,7 @@ static int g_sw = 800, g_sh = 480;
 #include "radio.c"
 #include "sources.c"
 #include "wince.c"
+#include "lab.c"
 #include "guide.c"
 #include "guard.c"
 #include "actions.c"

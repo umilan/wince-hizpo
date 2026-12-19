@@ -181,6 +181,7 @@ static void paint_cd(HANDLE dc);
 static void paint_aux(HANDLE dc);
 static void paint_guide(HANDLE dc);
 static void paint_log(HANDLE dc);
+static void paint_lab(HANDLE dc);
 static void paint(HANDLE dc) {
     g_nbtn = 0;
     __imp_SelectObject(dc, __imp_GetStockObject(8));    /* NULL_PEN: shapes without outlines */
@@ -198,6 +199,7 @@ static void paint(HANDLE dc) {
     case PG_TOOLS: paint_tools(dc); break;
     case PG_GUIDE: paint_guide(dc); break;
     case PG_LOG: paint_log(dc); break;
+    case PG_LAB: paint_lab(dc); break;
     case PG_MUSIC: paint_sd(dc); break;
     case PG_BT: case PG_PHONE: paint_bt(dc); break;
     default: paint_home(dc); break;
@@ -251,6 +253,7 @@ static void hide(int for_car, DWORD keep_hidden_ms) {
 static DWORD g_ext_pid, g_ext_spid, g_ext_until, g_ext_up_t; /* g_ext_spid: its id in the process list; g_ext_up_t: raised */
 static HANDLE g_ext_win;
 static int g_ext_top;                                   /* 1 while we keep it topmost */
+static int g_lab;                                       /* the Window lab (lab.c) runs a trial: it moves the window */
 static WCHAR g_ext_exe[MAXP];
 #define EXT_OLD 96
 static DWORD g_ext_oldpid[EXT_OLD], g_ext_wpid;        /* processes that had windows before the start; the window's */
@@ -370,7 +373,7 @@ static int car_in_front(void) {                        /* the car's window (MtkG
     return fg && p_GetClassNameW && p_GetClassNameW(fg, c, 16) && wieq(c, L"MtkGps");
 }
 static void ext_tick(DWORD now) {                      /* 100 ms, also while Home is hidden */
-    if (!g_ext_pid) return;
+    if (!g_ext_pid || g_lab) return;
     if (!g_ext_win) {
         if (!g_ext_spid) {                              /* Dec 18 car run: windows never matched the CreateProcess id */
             g_ext_spid = ext_snap_pid(g_ext_exe);

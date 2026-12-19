@@ -96,6 +96,7 @@ U64 __aeabi_idivmod(int n, int d) {
  X(DLL_CORE, HANDLE, SHLoadDIBitmap, (const WCHAR *)) \
  X(DLL_CORE, HANDLE, GetDesktopWindow, (void)) \
  X(DLL_CORE, HANDLE, GetWindow, (HANDLE, UINT)) \
+ X(DLL_CORE, BOOL, EnumWindows, (BOOL (*)(HANDLE, LPARAM), LPARAM)) \
  X(DLL_CORE, int, GetClassNameW, (HANDLE, WCHAR *, int)) \
  X(DLL_CORE, int, GetWindowTextW, (HANDLE, WCHAR *, int)) \
  X(DLL_CORE, BOOL, GetWindowRect, (HANDLE, RECT *)) \

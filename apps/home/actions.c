@@ -198,6 +198,7 @@ static void action(int id, int arg) {
         break;
     case A_GUIDE: case A_GBACK: case A_GNEXT: case A_GOK: case A_GBAD: case A_LOG: case A_LOGUP: case A_LOGDN: case A_LOGTOP:
         guide_action(id); break;
+    case A_LAB: case A_LRUN: case A_LYES: case A_LNO: lab_action(id); break;
     case A_WDESK: wince_desktop(); break;               /* Tools: Desktop / Explorer (experimental, wince.c) */
     case A_WFILES: wince_files(); break;
     case A_CAL: cal_start(); break;
@@ -384,6 +385,7 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SYSTEMTIME st;
             video_tick(now);
             ext_tick(now);                             /* a started program's window: above the car, or back under */
+            lab_tick(now);                             /* Window lab trial (lab.c) */
             car_src_tick(now);                         /* also while hidden: AUX steps through MODE on the car's screens */
             if (p_IsWindowVisible && p_IsWindowVisible(hwnd)) {   /* car volume: only while Home is on screen */
                 car_vol_step(now);
