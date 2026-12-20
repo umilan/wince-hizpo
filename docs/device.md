@@ -63,6 +63,10 @@ Factory-settings password.
   Third-party programs (Total Commander, XnView, ITaskMgr) open ordinary windows and stay hidden under it: started
   from Home they showed nothing, only the car's black navi screen (Dec 17) [confirmed]. Home v0.46 raises their window.
   Something sent Home a WM_CLOSE after a Task manager / XnView start (Home quit, Dec 17) [likely]; v0.46 ignores it.
+  Listing windows [confirmed, Dec 20 car log]: `GetWindow(GetDesktopWindow(), GW_CHILD)` + `GW_HWNDNEXT` shows only 1 of
+  21 top-level windows (explorer's SysListView32); `EnumWindows` (COREDLL) shows all, e.g. Total Commander's `CECMD`
+  (visible, owned by the pid CreateProcess returned), `MtkGps` (the car, not WS_EX_TOPMOST), `CarHomeWnd`, `MediaClass`,
+  `FastcamerUI`, `HHTaskBar`, `DesktopExplorerWindow`. Use EnumWindows (Home: `win_all` in touch.c).
 - **No PATH search, no current directory.** `CreateProcess` needs a full path such as
   `L"\\SDMMC\\TotalCmd\\cecmd.exe"`; a bare name fails with `ERROR_FILE_NOT_FOUND (2)`.
 - When our process exits, the firmware returns to the car UI. Don't exit just because a

@@ -6,6 +6,10 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 20: **Home v0.52**: the Dec 20 car run (v0.51 lab) found the cause: the desktop child list shows 1 of 21 windows,
+  EnumWindows shows all, Total Commander's `CECMD` window with the started pid. Home now lists windows with EnumWindows,
+  takes only windows of the started process and never moves the car's windows (the v0.51 lab had moved MtkGps). Drum Seq,
+  Menu icon, NAVI / car screens: work. Radio tuning: gave up tuning to 93.8 (stuck at 87.5), still open.
 - Dec 19: **Home v0.51**: one car visit for everything untested. Tools > Test guide step 2 opens the **Window lab**: 3
   automatic 12 s trials with Total Commander (Home hides / Home stays under it / Home steps back), five ways to find its
   window at once (desktop child list, z-order from Home, EnumWindows, foreground, class names), full window lists in the

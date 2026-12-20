@@ -1,8 +1,11 @@
 /* Home: Tools > Test guide > Window lab (Dec 19). Part of home.c (a single translation unit: it #includes every part in
    order). One car visit tries every idea for showing a program that is not ours (Total Commander) over the car:
 
-   Finding its window, five ways at once, every 100 ms (each logs the first time it sees a window of a process that had
-   none before the start, or of the started process):
+   Dec 20 car run (v0.51): D lists 1 window of 21, E lists all (Total Commander's "CECMD", visible, with the started
+   process id); v0.51 also took the car's MtkGps for the program (a "new" process, because D missed it): since v0.52
+   only windows of the started process count and the car's windows are never moved (is_car_win, touch.c).
+   Finding its window, five ways at once, every 100 ms (each logs the first time it sees a window of the started
+   process):
      D  GetWindow(desktop, GW_CHILD) + GW_HWNDNEXT   (what v0.46-v0.50 used)
      H  GetWindow(Home's window, GW_HWNDFIRST) + GW_HWNDNEXT
      E  EnumWindows (if COREDLL has it)
@@ -41,8 +44,8 @@ static int lab_candidate(HANDLE w, DWORD *pidp) {      /* 1: a window of the pro
     p_GetWindowThreadProcessId(w, &pid);
     if (pidp) *pidp = pid;
     if (!pid) return 0;
-    if (pid == g_ext_pid || pid == g_ext_spid) return 1;
-    return !ext_oldpid(pid);
+    if (is_car_win(w)) return 0;                       /* v0.51 took the car's MtkGps for it: never again */
+    return pid == g_ext_pid || pid == g_ext_spid;       /* Dec 20: the started id is right (Total Commander's CECMD) */
 }
 static void lab_found(int m, HANDLE w) {               /* a method saw a window of the program */
     static const WCHAR *const MN = L"DHEFN";
@@ -61,7 +64,7 @@ static void lab_found(int m, HANDLE w) {               /* a method saw a window 
         if (p_GetWindowTextW) p_GetWindowTextW(w, t, 48);
         if (p_GetWindowRect) p_GetWindowRect(w, &r);
         LOG(LV_OK, L"Lab: method %c found window %x (pid %x%s) class \"%s\" title \"%s\" %d,%d-%d,%d %s%s, after %u ms",
-            MN[m], (unsigned)w, (unsigned)pid, pid == g_ext_pid ? L", the started one" : L", a new process", c, t,
+            MN[m], (unsigned)w, (unsigned)pid, pid == g_ext_pid ? L", the started one" : L", process-list id", c, t,
             r.left, r.top, r.right, r.bottom, vis ? L"visible" : L"hidden", top ? L" topmost" : L"",
             (unsigned)(__imp_GetTickCount() - g_lab_t0));
     }
@@ -81,7 +84,7 @@ static BOOL lab_enum_cb(HANDLE w, LPARAM log) {
     return 1;
 }
 static void lab_find(int log) {                        /* all five methods; log: also list every window (D and E) */
-    static const WCHAR *const CLS[] = { L"TTOTAL_CMD", L"TCMDCE", L"TotalCommander", L"XnView", L"xnpocket", NULL };
+    static const WCHAR *const CLS[] = { L"CECMD", L"TTOTAL_CMD", L"TotalCommander", L"XnView", L"xnpocket", NULL };
     HANDLE w;
     int n = 0, k;
     if (p_GetWindow && p_GetDesktopWindow)
@@ -121,7 +124,7 @@ static void lab_find(int log) {                        /* all five methods; log:
     for (k = 0; CLS[k]; k++) lab_found(4, __imp_FindWindowW(CLS[k], NULL));
 }
 static void lab_show(void) {                           /* put the program's window on top the trial's way */
-    if (!g_lab_win) return;
+    if (!g_lab_win || is_car_win(g_lab_win)) return;
     __imp_ShowWindow(g_lab_win, 5);
     if (g_lab_trial == 2 && p_SetWindowPos)            /* Home steps back */
         p_SetWindowPos(g_hwnd, (HANDLE)1 /* HWND_BOTTOM */, 0, 0, 0, 0, 0x13 /* NOMOVE|NOSIZE|NOACTIVATE */);
@@ -141,7 +144,6 @@ static void lab_start(void) {                          /* Run: the next trial */
                                                         /* start the program once; later trials reuse it (or its window) */
         PROCESS_INFORMATION pi;
         memset(&pi, 0, sizeof pi);
-        ext_remember();
         if (!__imp_CreateProcessW(g_reg[a].exe, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
             WCHAR t[160];
             __imp_wsprintfW(t, L"Window lab: could not start %s (error %u)", g_reg[a].name, __imp_GetLastError());
@@ -153,7 +155,7 @@ static void lab_start(void) {                          /* Run: the next trial */
         if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
         g_ext_pid = pi.pid; g_ext_spid = 0; g_ext_win = NULL; g_ext_top = 0;
         wcpy(g_ext_exe, g_reg[a].exe, MAXP);
-        LOG(LV_OK, L"Lab: started %s, pid %x; %d processes had windows before", g_reg[a].exe, (unsigned)pi.pid, g_ext_nold);
+        LOG(LV_OK, L"Lab: started %s, pid %x", g_reg[a].exe, (unsigned)pi.pid);
     } else {
         if (ext_alive()) g_lab_win = g_ext_win;
         LOG(LV_INFO, L"Lab: %s is still running (pid %x), window %x", g_reg[a].name, (unsigned)g_ext_pid, (unsigned)g_lab_win);
@@ -168,7 +170,7 @@ static void lab_end(void) {                            /* 12 s up: the program b
     LOG(g_lab_seen ? LV_OK : LV_WARN, L"Lab: trial %d ended; methods that found it: %s%s%s%s%s%s; process-list id %x",
         g_lab_trial + 1, g_lab_seen & 1 ? L"D " : L"", g_lab_seen & 2 ? L"H " : L"", g_lab_seen & 4 ? L"E " : L"",
         g_lab_seen & 8 ? L"F " : L"", g_lab_seen & 16 ? L"N " : L"", g_lab_seen ? L"" : L"none", (unsigned)g_ext_spid);
-    if (g_lab_win && p_SetWindowPos)
+    if (g_lab_win && !is_car_win(g_lab_win) && p_SetWindowPos)
         p_SetWindowPos(g_lab_win, (HANDLE)-2, 0, 0, 0, 0, 0x13);   /* not topmost: under the car's layer it would take taps */
     g_ext_top = 0;
     g_lab_ask = g_lab_trial;
