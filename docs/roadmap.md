@@ -6,6 +6,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 21: **Home v0.54**: the second Dec 21 run (v0.53): apps open without NAVI (Home stepped aside 301 ms after the
+  window came up) and Explorer works. Radio: every key logged showed the read frequency never moving (9045) while the
+  car's display text moved to 98.95: Home read the stored frequency. v0.54 reads the live one (display digits at +0x49).
 - Dec 21: **Home v0.53**: the Dec 21 run (v0.52): Total Commander, XnView, Navit, Task manager found (EnumWindows) and
   shown. But every app opened under the car's main menu until NAVI: Home hid at once and in the second before the app's
   window existed the car took the screen back. Home now stays up ("Starting ...") until the started process has a visible

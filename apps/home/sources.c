@@ -201,12 +201,12 @@ static int now_playing(WCHAR *lab, WCHAR *sh, WCHAR *a, WCHAR *b, int *prev, int
         const DWORD *rec = g_radok ? radio_rec() : NULL;
         WCHAR n[48];
         *tab = 3;
-        if (rec && radio_am(rec[0])) { wcpy(lab, L"RADIO AM", 24); wcpy(sh, L"AM", 8); __imp_wsprintfW(a, L"%u KHZ", rec[0]); return 0; }
+        if (rec && radio_am(radio_now())) { wcpy(lab, L"RADIO AM", 24); wcpy(sh, L"AM", 8); __imp_wsprintfW(a, L"%u KHZ", radio_now()); return 0; }
         wcpy(lab, L"RADIO", 24); wcpy(sh, L"FM", 8);
-        if (!rec || !radio_fm(rec[0])) wcpy(a, L"FM", 64);
+        if (!rec || !radio_fm(radio_now())) wcpy(a, L"FM", 64);
         else {                                         /* "FUN RÁDIO" + "94.3", or "FM 95.1" for a station not in the list */
-            st_name(n, rec[0]); m_upper(a, n, 64);
-            if (!(n[0] == 'F' && n[1] == 'M' && n[2] == ' ')) radio_ftext(b, rec[0], 0);
+            st_name(n, radio_now()); m_upper(a, n, 64);
+            if (!(n[0] == 'F' && n[1] == 'M' && n[2] == ' ')) radio_ftext(b, radio_now(), 0);
         }
         *prev = A_RST; *parg = 1; return 1;
     }

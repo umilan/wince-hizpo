@@ -453,6 +453,9 @@ word checked against the owner's exe on the computer, not yet run on the unit]. 
   **[confirmed Dec 13, Home v0.36 run]: the radio keys only act while the car's radio screen is up.** With Home in front
   (the car on its navigation screen) 80 seek / step keys were all taken (busy flag cleared) but the frequency stayed
   8750; the band key, sent on the radio screen, worked. (Probably the `0x35038()` check in the radio key handler.)
+  **[confirmed Dec 21 car log, Home v0.53]: the record's dword 0 is the stored frequency, not the live one**: it stayed
+  9045 through 10 seek-down keys while the radio moved to 98.95. The live frequency is the display text at +0x49..+0x4d,
+  ASCII digits least significant first ("5409" = 90.45, "58401" = 104.85, then 0x00); Home v0.54 reads it (`radio_now`).
   Home v0.38 opens the radio screen (0xc11) for tuning, sends the keys there and goes back with NAVI. RDS text (station name, radiotext) is not located yet.
 - Not done: the design's BACK tile (top-left); moving / hiding the bar's buttons (positions are in the 0x30300 code).
 

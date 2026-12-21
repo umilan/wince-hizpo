@@ -148,7 +148,7 @@ static void tune_tick(DWORD now) {
         if (car_key_put(g_ta_send ? 0x55FF : 0x56FF) > 0) { LOG(LV_INFO, L"Radio: RDS / traffic info %s", g_ta_send ? L"on" : L"off"); g_ta_send = -1; g_tune_kt = now; }
         return;
     }
-    f = rec[0];
+    f = radio_now();
     if (f != g_tune_seen) { g_tune_seen = f; g_tune_chg = now; if (g_page == PG_RADIO) redraw(); }
     if (g_tune_wait) {                                  /* the last key: a step / preset moves once, a seek settles */
         if (g_tune_wait == 2) { if ((f == g_tune_from || now - g_tune_chg < 700) && now - g_tune_kt < 6000) return; }
@@ -211,13 +211,13 @@ static void scan_start(void) {
     const DWORD *rec = g_radok ? radio_rec() : NULL;
     g_scan = 1; g_scan_n = 0; g_scan_wrap = 0; g_tune = 0; g_tune_wait = 0; g_tune_keys = 0;
     g_tune_t0 = __imp_GetTickCount();
-    g_scan_back = rec && radio_fm(rec[0]) ? rec[0] : 0;
+    g_scan_back = rec && radio_fm(radio_now()) ? radio_now() : 0;
     LOG(LV_INFO, L"Radio: scanning the band");
 }
 static void paint_radio(HANDLE dc) {
     WCHAR t[60], u[60], f[16];
     const DWORD *rec = g_radok ? radio_rec() : NULL;
-    DWORD fq = rec ? rec[0] : 0, pre = rec ? rec[1] : 0;
+    DWORD fq = rec ? radio_now() : 0, pre = rec ? rec[1] : 0;
     int band = g_radok ? ((const BYTE *)g_rad)[0x4E] : 0, fm = radio_fm(fq), i, busy = g_kqn > 0, lst = g_rlist, cur;
     st_ready();
     t[0] = u[0] = 0;

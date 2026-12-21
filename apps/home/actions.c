@@ -70,7 +70,7 @@ static void action(int id, int arg) {
     }
     case A_RST: case A_RROW: {                          /* a station: the next / previous one in the list, or a row */
         const DWORD *rec = g_radok ? radio_rec() : NULL;
-        DWORD fq = rec ? rec[0] : 0, want = 0;
+        DWORD fq = rec ? radio_now() : 0, want = 0;
         st_ready();
         if (!g_nst) { say(L"The station list is empty: scan or reset it in settings."); break; }
         if (id == A_RROW) { if (arg >= 0 && arg < g_nst) want = g_stf[arg]; }
@@ -101,7 +101,7 @@ static void action(int id, int arg) {
         else if (arg == 2) { g_scan = 0; g_tune = 0; st_default(); g_nst = -1; save_settings(); st_ready(); g_rscroll = 0; say(L"Station list reset to your list."); }
         else if (arg == 3) {                            /* AM / FM: band keys on the car's radio screen, then NAVI */
             const DWORD *rec = g_radok ? radio_rec() : NULL;
-            int am = !(rec && radio_am(rec[0]));
+            int am = !(rec && radio_am(radio_now()));
             if (g_kqn || g_csrc != 1) { say(L"Switch to the radio first."); break; }
             g_tune = 0; g_scan = 0;
             kq_add(0xC11); kq_add(KQ_DELAY | 900); kq_add(KQ_BAND | (DWORD)am); kq_add(KQ_DELAY | 700); kq_add(KQ_NAVI);

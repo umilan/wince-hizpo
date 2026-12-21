@@ -259,6 +259,21 @@ static void radio_read(DWORD now) {
 static const DWORD *radio_rec(void) { DWORD k = g_rad[0xA0 / 4]; return k < 8 ? &g_rad[(0xA4 + k * 0x20) / 4] : NULL; }
 static int radio_fm(DWORD f) { return f >= 6000 && f <= 11000; }
 static int radio_am(DWORD f) { return f >= 100 && f < 6000; }
+static DWORD radio_now(void) {                         /* the live frequency. Dec 21 car log: the band record's dword 0
+                                                          (+0xa4 + band * 0x20) is the stored frequency and stayed 9045
+                                                          through 10 seeks; the live one is the display text at +0x49..
+                                                          +0x4d, digits backwards ("5409" = 90.45, "58401" = 104.85) */
+    const BYTE *b = (const BYTE *)g_rad;
+    const DWORD *rec = radio_rec();
+    DWORD v = 0, m = 1;
+    int i;
+    for (i = 0x49; i <= 0x4D && b[i]; i++, m *= 10) {
+        if (b[i] < '0' || b[i] > '9') { v = 0; break; }
+        v += (DWORD)(b[i] - '0') * m;
+    }
+    if (radio_fm(v) || radio_am(v)) return v;
+    return rec ? rec[0] : 0;                           /* not a number there: the stored one */
+}
 static void radio_ftext(WCHAR *t, DWORD f, int two) {  /* 10350 -> 103.5 (103.55 with two decimals), 1458 -> 1458 */
     if (radio_fm(f)) {
         if (f % 10 && two) __imp_wsprintfW(t, L"%u.%02u", f / 100, f % 100);
