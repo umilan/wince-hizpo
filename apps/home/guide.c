@@ -2,25 +2,24 @@
    Tools > Log (Home's log, newest first). Part of home.c (a single translation unit: it #includes every part in order).
    Works / Problem are written to \SDMMC\Home\tests.txt with the step's automatic check, so the next look at the card
    shows what was tried. Edit GSTEPS for each test run: one step per thing a build changed. */
-enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_EXT, GA_LAB, GA_DRUMS, GA_DONE };
+enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_EXT, GA_LAB, GA_DRUMS, GA_WX, GA_DONE };
 typedef struct { const WCHAR *title, *line[4]; int open, oarg, check; } GStep;
 static const GStep GSTEPS[] = {                         /* Dec 19: one car visit for everything not tried yet */
     { L"Before you start", { L"1. Engine on, phone connected by Bluetooth, music playing.",
         L"2. Each step: Open takes you there. Try it, come back here",
         L"   (Menu > Tools > Test guide), then tap Works or Problem.",
         L"3. A problem: film it if you can. Results go to Home\\tests.txt." }, 0, 0, GA_START },
-    { L"Window lab (v0.52)", { L"1. Open, Run trial: Total Commander shows for 12 s, don't tap.",
-        L"2. Home comes back by itself: tap Seen or Not seen.",
-        L"3. Run trial again until all 3 trials have an answer.",
-        L"4. Then Tools > Test guide, Works if any trial was Seen." }, A_LAB, 0, GA_LAB },
-    { L"Programs from Apps (v0.52)", { L"1. Apps > Total Commander, tap once, wait up to 20 s: it shows?",
-        L"2. NAVI brings Home back; MENU the car, and the car's buttons work?",
-        L"3. Apps > XnView the same way.",
-        L"4. Home stays running (no restart) after using them?" }, A_APPS, 0, GA_EXT },
+    { L"Apps open at once (v0.53)", { L"1. Apps > Drum Seq: it shows by itself, no NAVI press needed?",
+        L"2. Its Home button; then Apps > Navigation the same way.",
+        L"3. Apps > Total Commander, then XnView: they show without NAVI?",
+        L"4. Any app where you still needed NAVI: tap Problem." }, A_APPS, 0, GA_APPS },
+    { L"Explorer (v0.53)", { L"1. Open (Tools > Explorer), tap once and wait ~5 s.",
+        L"2. The unit's own file explorer shows?",
+        L"3. NAVI brings Home back?", NULL }, A_WFILES, 0, GA_WX },
     { L"Radio tuning", { L"1. Open: tap a station in the list (FM).",
         L"2. The car's radio screen shows for ~2 s, then Home is back.",
         L"3. Did the station change (sound and frequency)?",
-        L"4. Also try seek >> and the preset arrows." }, A_SRC, 3, GA_RADIO },
+        L"4. Also try seek >> and the preset arrows (every key is logged)." }, A_SRC, 3, GA_RADIO },
     { L"Done", { L"1. Ignition off.",
         L"2. Bring the SD card to the Mac: tests.txt and the logs",
         L"   tell the rest.", NULL }, 0, 0, GA_DONE },
@@ -84,8 +83,12 @@ static void g_check(int c, WCHAR *t, int max, int *ok) {   /* the step's automat
         break;
     case GA_APPS:
         __imp_wsprintfW(t, L"%d apps on the SD card", g_nreg);
-        if (log_find(L"Started app ", NULL, l, 160)) { wcat(t, L".  Last: ", max); wcat(t, l + 13, max); }
-        *ok = g_nreg > 0;
+        if (log_find(L"Home steps aside", NULL, l, 160)) { wcat(t, L".  Last: ", max); wcat(t, l + 13, max); *ok = !whas_i(l, L"no window"); }
+        else if (log_find(L"Started app ", NULL, l, 160)) { wcat(t, L".  Last: ", max); wcat(t, l + 13, max); }
+        break;
+    case GA_WX:
+        if (log_find(L"File explorer: ", L"No file explorer", l, 160)) { wcpy(t, l, max); *ok = whas_i(l, L"front") ? 1 : -1; }
+        else wcpy(t, L"Not tried yet", max);
         break;
     case GA_FILES: {
         int i, n = 0;

@@ -67,6 +67,9 @@ Factory-settings password.
   21 top-level windows (explorer's SysListView32); `EnumWindows` (COREDLL) shows all, e.g. Total Commander's `CECMD`
   (visible, owned by the pid CreateProcess returned), `MtkGps` (the car, not WS_EX_TOPMOST), `CarHomeWnd`, `MediaClass`,
   `FastcamerUI`, `HHTaskBar`, `DesktopExplorerWindow`. Use EnumWindows (Home: `win_all` in touch.c).
+  Starting a program [confirmed, Dec 21 car run]: if Home hides before the program's window exists, the car takes the
+  screen back (its main menu over everything) and the program shows only after NAVI; Home v0.53 waits for the window.
+  `CarHomeWnd` is Home's own window class (a second copy started by NAVI shows up as another CarHomeWnd process).
 - **No PATH search, no current directory.** `CreateProcess` needs a full path such as
   `L"\\SDMMC\\TotalCmd\\cecmd.exe"`; a bare name fails with `ERROR_FILE_NOT_FOUND (2)`.
 - When our process exits, the firmware returns to the car UI. Don't exit just because a

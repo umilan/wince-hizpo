@@ -154,6 +154,8 @@ static void tune_tick(DWORD now) {
         if (g_tune_wait == 2) { if ((f == g_tune_from || now - g_tune_chg < 700) && now - g_tune_kt < 6000) return; }
         else if (f == g_tune_from && now - g_tune_kt < 900) return;
         if (g_tune_wait == 1 && f != g_tune_from) { DWORD st = f > g_tune_from ? f - g_tune_from : g_tune_from - f; if (st <= 50) g_tune_step = st; }
+        if (g_tune_keys <= 40) LOG(LV_INFO, L"Radio: after key %x: %u -> %u (%u ms)", g_tune_lastk, g_tune_from, f,
+                                   (unsigned)(now - g_tune_kt));   /* Dec 21: tuning stuck at 87.5, keys not logged */
         g_tune_wait = 0;
         if (g_scan) {                                   /* a seek ended: keep the station, stop after one round */
             if (f == g_tune_from) { scan_end(); return; }
@@ -203,6 +205,7 @@ static void tune_tick(DWORD now) {
     }
     if (car_key_put(k) <= 0) { g_tune_wait = 0; return; }   /* the car has not taken the last key: next tick */
     g_tune_keys++; g_tune_kt = now; g_tune_from = f; g_tune_chg = now; g_tune_lastk = k;
+    if (g_tune_keys <= 40) LOG(LV_INFO, L"Radio: key %x at %u (record %u, source %u)", k, f, g_rad[0xA0 / 4], g_csrc);
 }
 static void scan_start(void) {
     const DWORD *rec = g_radok ? radio_rec() : NULL;

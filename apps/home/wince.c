@@ -34,10 +34,12 @@ static DWORD wx_explorer_pid(void) {
 }
 static int wx_windows(HANDLE *out, int max, int log) {  /* top-level windows of explorer.exe, in z order */
     HANDLE w;
-    int n = 0;
-    if ((!g_wx_pid && !g_wx_spid) || !p_GetWindow || !p_GetDesktopWindow || !p_GetWindowThreadProcessId) return 0;
-    for (w = p_GetWindow(p_GetDesktopWindow(), 5 /* GW_CHILD */); w && n < max; w = p_GetWindow(w, 2 /* GW_HWNDNEXT */)) {
+    int n = 0, k, all;
+    if ((!g_wx_pid && !g_wx_spid) || !p_GetWindowThreadProcessId) return 0;
+    all = win_all();                                   /* EnumWindows: the desktop's child list misses most windows */
+    for (k = 0; k < all && n < max; k++) {
         DWORD pid = 0;
+        w = g_wl[k];
         p_GetWindowThreadProcessId(w, &pid);
         if (!pid || (pid != g_wx_pid && pid != g_wx_spid)) continue;
         out[n++] = w;
@@ -117,6 +119,13 @@ static void wince_desktop(void) {
 }
 static void wince_files(void) {
     static WCHAR root[] = L"\\";                       /* CreateProcess may write into the command line */
+    static DWORD last;
+    DWORD now = __imp_GetTickCount();
+    if (g_wx_mode || (last && now - last < 15000)) {   /* Dec 21: three taps started three explorer.exe copies */
+        say(L"The file explorer is starting: wait a moment.");
+        return;
+    }
+    last = now;
     LOG(LV_INFO, L"File explorer (experimental)");
     g_wx_pid = wx_explorer_pid();
     g_wx_spid = 0;

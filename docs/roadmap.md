@@ -6,6 +6,11 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 21: **Home v0.53**: the Dec 21 run (v0.52): Total Commander, XnView, Navit, Task manager found (EnumWindows) and
+  shown. But every app opened under the car's main menu until NAVI: Home hid at once and in the second before the app's
+  window existed the car took the screen back. Home now stays up ("Starting ...") until the started process has a visible
+  window, then steps aside (6 s at most). Explorer tile: EnumWindows, one start per 15 s. Radio: every tuning key and
+  its result logged. Test guide: apps without NAVI, Explorer, radio.
 - Dec 20: **Home v0.52**: the Dec 20 car run (v0.51 lab) found the cause: the desktop child list shows 1 of 21 windows,
   EnumWindows shows all, Total Commander's `CECMD` window with the started pid. Home now lists windows with EnumWindows,
   takes only windows of the started process and never moves the car's windows (the v0.51 lab had moved MtkGps). Drum Seq,

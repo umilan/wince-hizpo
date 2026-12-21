@@ -228,8 +228,10 @@ static void on_paint(HANDLE hwnd) {
 static DWORD g_hidden_at, g_away_until;                 /* when we hid; ignore NAVI re-launches until (programs) */
 static int g_away_for_car;
 static DWORD g_shown_at;                               /* when Home was last shown */
+static DWORD g_ext_hide_t;                              /* Home steps aside once the started program's window is up */
 static void show_again(void) {
     g_shown_at = __imp_GetTickCount();
+    g_ext_hide_t = 0;                                  /* shown again (NAVI, an app's Home): no pending step aside */
     if (g_page == PG_VIDEO) g_vauto = 1;               /* back on the AV page (also after full screen): the box again */
     __imp_ShowWindow(g_hwnd, 5);
     if (p_SetWindowPos) p_SetWindowPos(g_hwnd, (HANDLE)-1, 0, 0, 0, 0, 0x43 /* NOMOVE|NOSIZE|SHOWWINDOW */);
@@ -382,7 +384,14 @@ static int car_in_front(void) {                        /* the car's window (MtkG
     c[0] = 0;
     return fg && p_GetClassNameW && p_GetClassNameW(fg, c, 16) && wieq(c, L"MtkGps");
 }
+static void ext_hide_now(const WCHAR *why) {          /* the delayed hide of a program start */
+    if (!g_ext_hide_t) return;
+    LOG(LV_INFO, L"Home steps aside after %u ms (%s)", (unsigned)(__imp_GetTickCount() - g_ext_hide_t), why);
+    g_ext_hide_t = 0;
+    hide(0, 8000);                                     /* the car app may re-launch us right away: stay away for 8 s */
+}
 static void ext_tick(DWORD now) {                      /* 100 ms, also while Home is hidden */
+    if (g_ext_hide_t && now - g_ext_hide_t > 6000) ext_hide_now(L"no window after 6 s");
     if (!g_ext_pid || g_lab) return;
     if (!g_ext_win) {
         if (!g_ext_spid) {                              /* Dec 18 car run: windows never matched the CreateProcess id */
@@ -407,8 +416,10 @@ static void ext_tick(DWORD now) {                      /* 100 ms, also while Hom
             if (p_GetWindowLongW && (p_GetWindowLongW(g_ext_win, -20 /* GWL_EXSTYLE */) & 8 /* WS_EX_TOPMOST */)) {
                 LOG(LV_INFO, L"Program window %x is topmost already (one of ours): it manages itself", (unsigned)g_ext_win);
                 g_ext_win = NULL; g_ext_pid = 0;
+                ext_hide_now(L"its window is up");
                 return;
             }
+            ext_hide_now(L"its window is up");             /* first: ext_tick lowers the program while Home is up */
             ext_raise(L"found");
         }
         return;
@@ -425,6 +436,14 @@ static void ext_tick(DWORD now) {                      /* 100 ms, also while Hom
         } else ext_lower(L"the car's screen came to the front");
     }
 }
+static void ext_hide_later(void) {                     /* Dec 21 car run: Home hid at once, and in the second before the
+                                                          program's window existed the car took the screen back (its main
+                                                          menu; the program showed only after NAVI). Home now stays up,
+                                                          not fighting for the front, until ext_tick sees the window. */
+    g_ext_hide_t = __imp_GetTickCount();
+    if (!g_ext_hide_t) g_ext_hide_t = 1;
+    g_shown_at = g_ext_hide_t - 10000;                 /* no "taking the front back" from the program */
+}
 static void launch(int i) {
     PROCESS_INFORMATION pi;
     if (i < 0 || i >= g_napp) return;
@@ -440,7 +459,7 @@ static void launch(int i) {
     if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
     LOG(LV_OK, L"Started %s", g_apps[i].path);
     ext_started(pi.pid, g_apps[i].path);
-    hide(0, 8000);                                     /* the car app may re-launch us right away: stay away for 8 s */
+    ext_hide_later();
 }
 static void launch_reg(int i) {                        /* one of our apps (\SDMMC\Apps): Home steps aside; the app's
                                                           Home button posts WM_HOMESHOW to bring Home back (docs/apps.md) */
@@ -458,5 +477,8 @@ static void launch_reg(int i) {                        /* one of our apps (\SDMM
     if (pi.hProcess) __imp_CloseHandle(pi.hProcess);
     LOG(LV_OK, L"Started app %s: %s", g_reg[i].name, g_reg[i].exe);
     ext_started(pi.pid, g_reg[i].exe);
-    hide(0, 8000);
+    ext_hide_later();
+    __imp_wsprintfW(t, L"Starting %s...", g_reg[i].name);
+    wcpy(g_banner, t, 200); g_banner_until = __imp_GetTickCount() + 6000;
+    redraw();
 }
