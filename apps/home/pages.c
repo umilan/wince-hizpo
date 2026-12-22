@@ -318,6 +318,7 @@ static void paint_clocks(HANDLE dc) {                 /* one page: big clock, st
     else paint_bigclock(dc);
     clock_tabs(dc);
 }
+static DWORD g_localw[0xC0 / 4];                   /* bt.c: this unit's BT name / PIN (declared again there) */
 static void paint_settings(HANDLE dc) {
     static const WCHAR *const L2[] = { L"Menu", L"Close Home" };
     static const int I2[] = { A_HOME, A_CLOSE };
@@ -325,50 +326,57 @@ static void paint_settings(HANDLE dc) {
     int i, y = HDR_H + 14;
     __imp_wsprintfW(t, L"Settings   Home %s", VERSION);
     header(dc, t);
-    text(dc, L"Background", 24, y, 200, y + 46, f_bold, T->text, DT_ONE);   /* tint swatches: the tile colour on its background */
+    text(dc, L"Background", 24, y, 200, y + 40, f_bold, T->text, DT_ONE);   /* tint swatches: the tile colour on its background */
     for (i = 0; i < NTINT; i++) {
         int l = 206 + i * 62, sel = i == g_tint;
         HANDLE bt, bb;
         DWORD c = TINTS[i].c;
         bt = __imp_CreateSolidBrush(i ? mixc(32, c, 30) : RGBc(40, 40, 40));
         bb = __imp_CreateSolidBrush(i ? mixc(0, c, 12) : 0);
-        add_btn(l, y, l + 54, y + 46, A_TINT, i);
-        box(dc, l, y, l + 54, y + 46, sel ? b_accent : b_line, 12);
-        box(dc, l + 3, y + 3, l + 51, y + 43, bb, 10);
-        box(dc, l + 12, y + 12, l + 42, y + 34, bt, 6);
+        add_btn(l, y, l + 54, y + 40, A_TINT, i);
+        box(dc, l, y, l + 54, y + 40, sel ? b_accent : b_line, 12);
+        box(dc, l + 3, y + 3, l + 51, y + 37, bb, 10);
+        box(dc, l + 12, y + 9, l + 42, y + 31, bt, 6);
         __imp_DeleteObject(bt); __imp_DeleteObject(bb);
     }
     {   /* check box: tint the text too */
         int l = 652, pr = g_press >= 0 && g_btn[g_press].id == A_TTEXT;
-        add_btn(l - 6, y, g_sw - 8, y + 46, A_TTEXT, 0);
-        box(dc, l, y + 11, l + 24, y + 35, g_ttext ? b_accent : b_line, 5);
-        if (!g_ttext) box(dc, l + 3, y + 14, l + 21, y + 32, b_bg, 3);
-        else { int k; for (k = 0; k < 4; k++) { fill(dc, l + 5 + k, y + 22 + k, l + 7 + k, y + 25 + k, b_on); } for (k = 0; k < 9; k++) fill(dc, l + 9 + k, y + 25 - k, l + 11 + k, y + 28 - k, b_on); }
-        text(dc, L"Tint text", l + 32, y, g_sw - 8, y + 46, f_mtab, pr ? T->accent : T->text, DT_ONE);
+        add_btn(l - 6, y, g_sw - 8, y + 40, A_TTEXT, 0);
+        box(dc, l, y + 8, l + 24, y + 32, g_ttext ? b_accent : b_line, 5);
+        if (!g_ttext) box(dc, l + 3, y + 11, l + 21, y + 29, b_bg, 3);
+        else { int k; for (k = 0; k < 4; k++) { fill(dc, l + 5 + k, y + 19 + k, l + 7 + k, y + 22 + k, b_on); } for (k = 0; k < 9; k++) fill(dc, l + 9 + k, y + 22 - k, l + 11 + k, y + 25 - k, b_on); }
+        text(dc, L"Tint text", l + 32, y, g_sw - 8, y + 40, f_mtab, pr ? T->accent : T->text, DT_ONE);
     }
-    y += 52;
-    text(dc, L"Accent", 24, y, 200, y + 46, f_bold, T->text, DT_ONE);
+    y += 46;
+    text(dc, L"Accent", 24, y, 200, y + 40, f_bold, T->text, DT_ONE);
     for (i = 0; i < NACCENT; i++) {
         int cx = 233 + i * 62, sel = i == g_accent;
         HANDLE ba = __imp_CreateSolidBrush(ACCENTS[i].c);
-        add_btn(cx - 29, y, cx + 29, y + 46, A_ACCENT, i);
-        if (sel) ring(dc, cx, y + 23, 22, 3, b_text, b_bg);
-        disc(dc, cx, y + 23, 15, ba);
+        add_btn(cx - 29, y, cx + 29, y + 40, A_ACCENT, i);
+        if (sel) ring(dc, cx, y + 20, 22, 3, b_text, b_bg);
+        disc(dc, cx, y + 20, 15, ba);
         __imp_DeleteObject(ba);
     }
-    y += 52;
-    text(dc, L"Clock", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);
-    button(dc, 300, y, 470, y + 46, L"24 hours", A_CLOCK, 1, g_clock24);
-    button(dc, 482, y, 652, y + 46, L"12 hours", A_CLOCK, 0, !g_clock24);
-    y += 52;
-    text(dc, L"Bottom strip", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);
-    button(dc, 300, y, 470, y + 46, L"Player", A_STRIP, 0, !g_strip);
-    button(dc, 482, y, 652, y + 46, L"Compact", A_STRIP, 1, g_strip);
-    y += 52;
-    text(dc, L"Volume sheet", 24, y, 300, y + 46, f_bold, T->text, DT_ONE);   /* the car's, while Home is up */
-    button(dc, 300, y, 452, y + 46, L"Normal", A_VSHEET, 0, g_vsheet == 0);
-    button(dc, 464, y, 616, y + 46, L"Close", A_VSHEET, 1, g_vsheet == 1);
-    button(dc, 628, y, 780, y + 46, L"Minimize", A_VSHEET, 2, g_vsheet == 2);
+    y += 46;
+    text(dc, L"Clock", 24, y, 300, y + 40, f_bold, T->text, DT_ONE);
+    button(dc, 300, y, 470, y + 40, L"24 hours", A_CLOCK, 1, g_clock24);
+    button(dc, 482, y, 652, y + 40, L"12 hours", A_CLOCK, 0, !g_clock24);
+    y += 46;
+    text(dc, L"Bottom strip", 24, y, 300, y + 40, f_bold, T->text, DT_ONE);
+    button(dc, 300, y, 470, y + 40, L"Player", A_STRIP, 0, !g_strip);
+    button(dc, 482, y, 652, y + 40, L"Compact", A_STRIP, 1, g_strip);
+    y += 46;
+    text(dc, L"Volume sheet", 24, y, 300, y + 40, f_bold, T->text, DT_ONE);   /* the car's, while Home is up */
+    button(dc, 300, y, 452, y + 40, L"Normal", A_VSHEET, 0, g_vsheet == 0);
+    button(dc, 464, y, 616, y + 40, L"Close", A_VSHEET, 1, g_vsheet == 1);
+    button(dc, 628, y, 780, y + 40, L"Minimize", A_VSHEET, 2, g_vsheet == 2);
+    y += 46;
+    {   /* info only (nothing to tap): the BT PIN is the car's own (live, bt.c), the Factory Settings one from device.md */
+        const WCHAR *pin = (const WCHAR *)((BYTE *)g_localw + 0x88);
+        __imp_wsprintfW(t, L"Bluetooth %s     Factory settings 5839", pin[0] ? pin : L"0000");
+        text(dc, L"PINs", 24, y, 300, y + 34, f_bold, T->text, DT_ONE);
+        text(dc, t, 300, y, g_sw - 24, y + 34, f_text, T->dim, DT_ONE);
+    }
     banner(dc, bar_y() - 56);
     bar(dc, 2, L2, I2, -1);
 }

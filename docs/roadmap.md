@@ -6,6 +6,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 22: **Home v0.55**: the Dec 22 run (v0.54): radio tuning works (live frequency read; Rádio Slovensko 96.60 reached
+  after 1 seek, no antenna). Settings now shows the PINs: Bluetooth (live from the car, 0000) and Factory settings 5839.
 - Dec 21: **Home v0.54**: the second Dec 21 run (v0.53): apps open without NAVI (Home stepped aside 301 ms after the
   window came up) and Explorer works. Radio: every key logged showed the read frequency never moving (9045) while the
   car's display text moved to 98.95: Home read the stored frequency. v0.54 reads the live one (display digits at +0x49).
