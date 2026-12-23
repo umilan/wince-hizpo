@@ -10,6 +10,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
   device.md, Screen). Navigation tapped 4 times while its map loaded: two copies, both hidden (the car took the screen);
   Home saw no visible window. Now: our apps start only once (a named mutex in apps/sdk/homeapp.h), Home asks a hidden
   app window to show itself, and a tap on a running app shows it instead of starting another copy.
+  Also (owner's OK, Dec 23): Touch test > **Keep calibration**, shown once the car's Calibration changed the value:
+  `RegFlushKey(HKEY_LOCAL_MACHINE)` writes the registry (with the new CalibrationData) to the unit's flash. Not run yet.
 - Dec 23: **Home v0.61**: the Dec 23 run (v0.56): the volume sheet stays up ~700 ms with Close, ~300 ms with At once
   (Minimize did nothing). At once is the default now (settings key vsheet=, Home and the apps), Minimize removed.
   Carries v0.60's touch-calibration logging for the safer plan: one trip to see the values, then the keep button.

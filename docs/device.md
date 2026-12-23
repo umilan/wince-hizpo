@@ -52,7 +52,7 @@ Factory-settings password.
   then saw taps at y 48..52 (before: never under 70). After an ignition off / on (13:17) the default was back. Next
   step (owner's OK first): flush the registry after calibrating (`RegFlushKey(HKEY_LOCAL_MACHINE)`), so the hive in
   `\Registry\` keeps the measured value; if the driver reloads a default at boot (`\Windows\i2c_touch.cfg`?), Home
-  can instead write the measured value back at each start.
+  can instead write the measured value back at each start. Home v0.62 has the flush (Touch test > Keep calibration) [not run on the unit yet].
 - **RAM:** 143,120 KB total (139 MB); ~92–96 MB free with the car app running [confirmed]
 - **Display:** 16 bits per pixel, 96 DPI [confirmed]
 - **System language:** 0x0804 (Chinese, simplified); fonts `tahoma.ttf`, `msyh.ttf` only [confirmed].

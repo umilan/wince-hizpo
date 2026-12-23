@@ -9,10 +9,13 @@ static const GStep GSTEPS[] = {                         /* Dec 19: one car visit
         L"2. Each step: Open takes you there. Try it, come back here",
         L"   (Menu > Tools > Test guide), then tap Works or Problem.",
         L"3. A problem: film it if you can. Results go to Home\\tests.txt." }, 0, 0, GA_START },
-    { L"Car's touch calibration (v0.60)", { L"1. Car: Setup > Common > Calibration, do the 5 targets. Then NAVI.",
-        L"2. Open (Touch test): tap along the very top edge, then the corners.",
-        L"3. Works: taps reach the top row (Home logs the values).",
-        L"4. After the next ignition on: start Home once, then bring the card." }, A_TOUCH, 0, GA_TSYS },
+    { L"Keep the touch calibration (v0.62)", { L"1. Car: Setup > Common > Calibration, do the 5 targets. Then NAVI.",
+        L"2. Open (Touch test): check the top edge, then tap Keep calibration.",
+        L"3. Ignition off, wait a minute, on. NAVI, Touch test: top edge again.",
+        L"4. Works: the top row still reacts after the restart." }, A_TOUCH, 0, GA_TSYS },
+    { L"Navigation (v0.62)", { L"1. Open, then tap Navigation once and wait (its map loads ~3 s).",
+        L"2. It should come up without NAVI. Tap it again from Apps:",
+        L"   the same one comes back (no second copy).", NULL }, A_APPS, 0, GA_NONE },
     { L"Radio with antenna (v0.54)", { L"1. Only with the antenna connected: open, tap a station (FM).",
         L"2. Did the station change (sound and frequency)?",
         L"3. Also try seek >> and the preset arrows.", NULL }, A_SRC, 3, GA_RADIO },
@@ -123,7 +126,8 @@ static void g_check(int c, WCHAR *t, int max, int *ok) {   /* the step's automat
         else wcat(t, L".  Not seen yet: turn the knob", max);
         break;
     case GA_TSYS:
-        if (log_find(L"Touch: system calibration changed", NULL, l, 160)) { wcpy(t, l + 13, max); *ok = 1; }
+        if (log_find(L"Touch: calibration kept", L"Touch: RegFlushKey", l, 160)) { wcpy(t, l + 13, max); *ok = whas_i(l, L"kept") ? 1 : -1; }
+        else if (log_find(L"Touch: system calibration changed", NULL, l, 160)) { wcpy(t, l + 13, max); *ok = 0; }
         else { wcpy(t, L"Not changed yet: run the car's Calibration with Home running", max); *ok = 0; }
         if (log_find(L"(top strip)", NULL, l, 160)) { wcat(t, L".  ", max); wcat(t, l + 13, max); }
         break;

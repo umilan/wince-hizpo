@@ -113,7 +113,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     load_settings();
     {   /* the system touch calibration (the car's Setup > Calibration): logged, and tied to Home's own (v0.60) */
         WCHAR ts[160];
-        g_tsys = touch_sys(ts, 160);
+        g_tsys0 = g_tsys = touch_sys(ts, 160);
         LOG(LV_INFO, L"Touch: system calibration %s (%d)", ts[0] ? ts : L"not readable", g_tsys);
         if (g_cal && !g_calsys && g_tsys) { g_calsys = g_tsys; save_settings(); }   /* made before v0.60: under this one */
     }

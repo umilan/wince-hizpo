@@ -109,6 +109,7 @@ static int ini_list(const char *buf, const char *key, WORD *out, int max) {   /*
    Home maps every tap through them, piecewise linear. Kept in settings.txt as calx= / caly=. */
 static const short CAL_SX[3] = { 60, 400, 740 }, CAL_SY[3] = { 40, 240, 440 };
 static int g_cal, g_calx[3], g_caly[3];
+static int g_tsys0, g_tkept;                           /* the system calibration at Home's start; the one Keep saved */
 static int g_calsys, g_tsys;                           /* the system calibration Home's own was made under (settings
                                                           calsys=) / the one now: Home's own applies only when they match */
 static int cal_active(void) { return g_cal && (!g_calsys || g_calsys == g_tsys); }

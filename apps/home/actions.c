@@ -193,6 +193,20 @@ static void action(int id, int arg) {
         else if (arg == 2) wince_files();
         break;
     case A_TCLEAR: touch_clear(); break;
+    case A_TKEEP: {   /* the car's touch calibration (in the registry, RAM only) to the unit's flash: RegFlushKey (owner's OK, Dec 23) */
+        WCHAR ts[160];
+        LONG r;
+        int s = touch_sys(ts, 160);
+        if (!s || s == g_tsys0) { say(L"Run the car's Calibration first (Setup > Common > Calibration)."); break; }
+        if (!p_RegFlushKey) { LOG(LV_WARN, L"Touch: RegFlushKey missing, calibration not kept"); say(L"This unit cannot save the registry (no RegFlushKey)."); break; }
+        LOG(LV_INFO, L"Touch: keeping the calibration %s (%d); the one before: %d", ts, s, g_tsys0);
+        r = p_RegFlushKey((HANDLE)0x80000002u);         /* HKEY_LOCAL_MACHINE: the hive in \Registry\ */
+        if (r) { LOG(LV_ERR, L"Touch: RegFlushKey failed (error %d)", (int)r); say(L"Saving the calibration failed (see the log)."); break; }
+        g_tkept = s;
+        LOG(LV_OK, L"Touch: calibration kept (registry flushed). Check after the next ignition on.");
+        say(L"Calibration kept. Check it after the next ignition on.");
+        break;
+    }
     case A_TOOLS: g_page = PG_TOOLS; break;
     case A_GOPEN:                                       /* Test guide: Open runs the step's action (a page, an app) */
         if (GSTEPS[g_gstep].open) { action(GSTEPS[g_gstep].open, GSTEPS[g_gstep].oarg); return; }

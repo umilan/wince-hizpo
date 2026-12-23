@@ -95,6 +95,10 @@ static void paint_touch(HANDLE dc) {
     }
     button(dc, 70, by, 70 + bw, g_sh - 8, L"Back", A_TOOLS, 0, 0);
     button(dc, 80 + bw, by, 80 + 2 * bw, g_sh - 8, L"Clear", A_TCLEAR, 0, 0);
+    if (g_tsys && g_tsys != g_tsys0 && g_tsys != g_tkept)   /* the car's Calibration ran: keep it (owner's OK, Dec 23) */
+        button(dc, 470, by, 730, g_sh - 8, L"Keep calibration", A_TKEEP, 0, 1);
+    else if (g_tkept && g_tsys == g_tkept)
+        text(dc, L"Kept: check after the next ignition on", 470, by, 740, g_sh - 8, f_small, T->dim, DT_ONE);
 }
 /* ---------------- touch calibration (Tools > Calibrate touch) ----------------
    Five targets one after another (four corners, then the middle); taps are taken raw (no correction on this page).
