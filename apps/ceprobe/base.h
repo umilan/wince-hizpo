@@ -81,6 +81,7 @@ U64 __aeabi_idivmod(int n, int d) {
  X(DLL_CORE, BOOL, ReadProcessMemory, (HANDLE, const void *, void *, DWORD, DWORD *)) \
  X(DLL_CORE, BOOL, WriteProcessMemory, (HANDLE, void *, const void *, DWORD, DWORD *)) \
  X(DLL_CORE, HANDLE, CreateMutexW, (void *, BOOL, const WCHAR *)) \
+ X(DLL_CORE, void, SetLastError, (DWORD)) \
  X(DLL_CORE, DWORD, WaitForSingleObject, (HANDLE, DWORD)) \
  X(DLL_CORE, BOOL, ReleaseMutex, (HANDLE)) \
  X(DLL_CORE, BOOL, SystemParametersInfoW, (UINT, UINT, void *, UINT)) \

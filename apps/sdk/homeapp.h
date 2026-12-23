@@ -117,6 +117,12 @@ static int ha_start(const WCHAR *cls) {                 /* 0: already running, b
     HANDLE other;
     resolve_apis();
     other = __imp_FindWindowW(cls, NULL);
+    if (!other && p_CreateMutexW && p_SetLastError && (p_SetLastError(0), p_CreateMutexW(NULL, 0, cls)) && __imp_GetLastError() == 183 /* ALREADY_EXISTS */) {
+        int i;                                          /* a copy is still starting (Dec 23: Navigation tapped 4 times while
+                                                           its map loaded): wait for its window, then ask it to show */
+        for (i = 0; i < 40 && !(other = __imp_FindWindowW(cls, NULL)); i++) __imp_Sleep(250);
+        if (!other) return 0;
+    }
     if (other) {
         if (p_PostMessageW) p_PostMessageW(other, HA_WM_APPSHOW, 0, 0);
         return 0;

@@ -254,6 +254,8 @@ static void hide(int for_car, DWORD keep_hidden_ms) {
    program's window (up to 10 s), logs it and brings it above the car (topmost + foreground). It must not stay above
    when the car or Home take the screen (under the car's OSD layer it would take the car's taps): then Home makes it
    an ordinary window again. Starting the same program again while its window still exists raises that window. */
+static DWORD g_ext_t0;                                  /* when it was started */
+static int g_ext_asked;                                 /* one of our apps hidden: asked it to show (once) */
 static DWORD g_ext_pid, g_ext_spid, g_ext_until, g_ext_up_t; /* g_ext_spid: its id in the process list; g_ext_up_t: raised */
 static HANDLE g_ext_win;
 static int g_ext_top;                                   /* 1 while we keep it topmost */
@@ -313,6 +315,21 @@ static void ext_lower(const WCHAR *why) {
     if (g_ext_win && !is_car_win(g_ext_win) && p_SetWindowPos) p_SetWindowPos(g_ext_win, (HANDLE)-2 /* HWND_NOTOPMOST */, 0, 0, 0, 0, 0x13 /* NOMOVE|NOSIZE|NOACTIVATE */);
     LOG(LV_INFO, L"Program window %x back under the car (%s)", (unsigned)g_ext_win, why);
 }
+#define WM_APPSHOW 0x8003                               /* apps/sdk/homeapp.h HA_WM_APPSHOW: one of our apps shows itself */
+static HANDLE app_window(DWORD pid) {                   /* one of our apps' windows (class ...AppWnd) of this process, hidden too */
+    int n = win_all(), i, k;
+    for (i = 0; i < n; i++) {
+        DWORD p = 0;
+        WCHAR c[40];
+        if (p_GetWindowThreadProcessId) p_GetWindowThreadProcessId(g_wl[i], &p);
+        if (!p || p != pid || is_car_win(g_wl[i]) || !p_GetClassNameW) continue;
+        c[0] = 0;
+        p_GetClassNameW(g_wl[i], c, 40);
+        k = wlen(c);
+        if (k > 6 && wieq(c + k - 6, L"AppWnd")) return g_wl[i];
+    }
+    return NULL;
+}
 static int ext_again(const WCHAR *exe) {               /* 1: the program's window is still there and was raised */
     if (!ext_alive() || !wieq(exe, g_ext_exe)) return 0;
     LOG(LV_OK, L"Started again: %s", exe);
@@ -344,6 +361,7 @@ static DWORD ext_snap_pid(const WCHAR *exe) {         /* the program's id in the
 static void ext_started(DWORD pid, const WCHAR *exe) {
     if (g_ext_top) ext_lower(L"another program");
     g_ext_pid = pid; g_ext_spid = 0; g_ext_win = NULL; g_ext_until = __imp_GetTickCount() + 20000;
+    g_ext_t0 = __imp_GetTickCount(); g_ext_asked = 0;
     wcpy(g_ext_exe, exe, MAXP);
 }
 static HANDLE ext_find(int log) {                      /* the program's largest visible top-level window; log 2: all */
@@ -408,6 +426,15 @@ static void ext_tick(DWORD now) {                      /* 100 ms, also while Hom
             g_ext_pid = 0;
             return;
         }
+        if (!g_ext_asked && now - g_ext_t0 > 1500) {    /* one of our apps hid itself (the car took the screen while it started) */
+            HANDLE w = app_window(g_ext_spid ? g_ext_spid : g_ext_pid);
+            if (!w && g_ext_spid != g_ext_pid) w = app_window(g_ext_pid);
+            if (w && p_IsWindowVisible && !p_IsWindowVisible(w) && p_PostMessageW) {
+                g_ext_asked = 1;
+                p_PostMessageW(w, WM_APPSHOW, 0, 0);
+                LOG(LV_OK, L"Program window %x is hidden (one of our apps): asked it to show", (unsigned)w);
+            }
+        }
         if ((g_ext_win = ext_find(0)) != NULL) {
             HANDLE keep = g_ext_win;
             DWORD kp = g_ext_wpid;
@@ -469,6 +496,16 @@ static void launch_reg(int i) {                        /* one of our apps (\SDMM
     WCHAR t[120];
     if (i < 0 || i >= g_nreg) return;
     if (ext_again(g_reg[i].exe)) return;
+    {   /* already running (maybe hidden: the car took the screen while it started, Dec 23): ask it to show, no second copy */
+        DWORD pid = ext_snap_pid(g_reg[i].exe);
+        HANDLE w = pid ? app_window(pid) : NULL;
+        if (w && p_PostMessageW) {
+            p_PostMessageW(w, WM_APPSHOW, 0, 0);
+            LOG(LV_OK, L"App %s is running already: asked its window %x to show", g_reg[i].name, (unsigned)w);
+            hide(0, 8000);
+            return;
+        }
+    }
     memset(&pi, 0, sizeof pi);
     if (!__imp_CreateProcessW(g_reg[i].exe, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, &pi)) {
         __imp_wsprintfW(t, L"Could not start %s (error %u)", g_reg[i].name, __imp_GetLastError());

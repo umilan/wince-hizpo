@@ -46,6 +46,13 @@ Factory-settings password.
   ignition off the old mapping is back. Likely: the tool writes `HKLM\HARDWARE\DEVICEMAP\TOUCH` `CalibrationData` in
   RAM and nothing flushes the registry hive (`\Registry\`) [unknown]. Home v0.60 logs that value at start and when it
   changes (read only) and switches its own correction off while a different system calibration is active.
+  **Values, Dec 23 car run (v0.61)** [confirmed]: at start `CalibrationData` = `512,300 102,60 102,540 922,540 922,60`
+  (centre, then the four corner points; evenly spaced, so a built-in default, not a measured one). After the car's
+  Calibration: `513,311 107,89 104,546 927,540 918,91` (the top points moved from 60 to ~90: the y squeeze). Touch test
+  then saw taps at y 48..52 (before: never under 70). After an ignition off / on (13:17) the default was back. Next
+  step (owner's OK first): flush the registry after calibrating (`RegFlushKey(HKEY_LOCAL_MACHINE)`), so the hive in
+  `\Registry\` keeps the measured value; if the driver reloads a default at boot (`\Windows\i2c_touch.cfg`?), Home
+  can instead write the measured value back at each start.
 - **RAM:** 143,120 KB total (139 MB); ~92–96 MB free with the car app running [confirmed]
 - **Display:** 16 bits per pixel, 96 DPI [confirmed]
 - **System language:** 0x0804 (Chinese, simplified); fonts `tahoma.ttf`, `msyh.ttf` only [confirmed].
