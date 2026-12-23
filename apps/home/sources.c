@@ -231,7 +231,6 @@ static void strip_prevnext(HANDLE dc, int pv, int pa, int x1, int x2, int top, i
         ico(dc, k ? ICO_SNEXT : ICO_SPREV, 36, cx, cy, pr ? T->text : T->icon, T->bg);
     }
 }
-static void strip_house(HANDLE dc, int cx, int cy, int col) { ico(dc, ICO_HOME, 36, cx, cy, m_col(col), T->bg); }
 static void strip_back(HANDLE dc, int cx, int cy, int col) { ico(dc, ICO_LEFT, 36, cx, cy, m_col(col), T->bg); }   /* < */
 static void strip_pm(HANDLE dc, int cx, int cy, int plus, int pr) { ico(dc, plus ? ICO_PLUS : ICO_MINUS, 36, cx, cy, pr ? T->text : T->icon, T->bg); }
 static void vol_strip(HANDLE dc) {
@@ -249,7 +248,7 @@ static void vol_strip(HANDLE dc) {
             add_btn(0, top, 74, g_sh, A_MEDIA, 0);
             ch = g_press >= 0 && g_btn[g_press].id == A_MEDIA && g_btn[g_press].r.left == 0;
             strip_back(dc, 42, cy, ch ? 3 : 0);
-        } else { add_btn(0, top, 74, g_sh, A_HOME, 0); strip_house(dc, 46, cy, ch ? 3 : 0); }
+        } else { add_btn(0, top, 74, g_sh, A_HOME, 0); strip_back(dc, 42, cy, ch ? 3 : 0); }   /* < back to the Menu (owner, Dec 23) */
         add_btn(74, top, 129, g_sh, A_CVOL, -1);
         strip_pm(dc, 101, cy, 0, cm);
         add_btn(129, top, 185, g_sh, A_CVOL, 1);
@@ -271,8 +270,8 @@ static void vol_strip(HANDLE dc) {
         ch = g_press >= 0 && g_btn[g_press].id == A_MEDIA && g_btn[g_press].r.left == 0;
         strip_back(dc, 45, cy, ch ? 3 : 1);
     } else {
-        add_btn(0, top, 84, g_sh, A_HOME, 0);           /* player: Home | - ticks + | prev, now playing, next */
-        strip_house(dc, 49, cy, ch ? 3 : 1);
+        add_btn(0, top, 84, g_sh, A_HOME, 0);           /* player: < (back to the Menu, owner Dec 23) | - ticks + | prev, now playing, next */
+        strip_back(dc, 45, cy, ch ? 3 : 1);
     }
     add_btn(84, top, 138, g_sh, A_CVOL, -1);
     strip_pm(dc, 110, cy, 0, cm);

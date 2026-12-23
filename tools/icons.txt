@@ -91,8 +91,11 @@ bmp:pdf       file-pdf           96
 bmp:foxit     book-open-text     96
 bmp:xnview    images             96
 bmp:taskmgr   cpu                96
-# Drums: tempo - / +, the car-volume strip (house, - / +)
+# Drums: the bottom bar (owner, Dec 23): < | play / stop, clear | - BPM + | car volume - / +
 drums   MINUS        minus               36
 drums   PLUS         plus                36
-drums   HOME         house               36
+drums   BACK         caret-left          36
+drums   PLAY         play                36
+drums   STOP         stop                36
+drums   CLEAR        trash               36
 bmp:drums     metronome          96

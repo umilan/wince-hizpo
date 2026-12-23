@@ -6,6 +6,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 23: **Home v0.57**: the bottom strip's left button is a back chevron < on every page (was a house; owner). **Drum Seq
+  v1.1.0**: play / stop, clear and - BPM + moved into the bottom bar with the car volume (owner); the grid moved up.
 - Dec 23: **Home v0.56**: the car's volume sheet still shows for about a second (owner, Dec 23). Test: Settings > Volume sheet
   gets *At once* (the count written during the slide-in, no 800 ms wait); Home checks the sheet every 30 ms (was 100 ms)
   and logs how long it stayed up in each mode ("gone after N ms"). Test guide: Volume sheet, PINs, Radio with antenna.
