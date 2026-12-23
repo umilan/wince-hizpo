@@ -365,10 +365,9 @@ static void paint_settings(HANDLE dc) {
     button(dc, 482, y, 652, y + 40, L"Compact", A_STRIP, 1, g_strip);
     y += 52;
     text(dc, L"Volume sheet", 24, y, 300, y + 40, f_bold, T->text, DT_ONE);   /* the car's, while Home is up */
-    button(dc, 220, y, 352, y + 40, L"Normal", A_VSHEET, 0, g_vsheet == 0);
-    button(dc, 362, y, 494, y + 40, L"Close", A_VSHEET, 1, g_vsheet == 1);
-    button(dc, 504, y, 636, y + 40, L"At once", A_VSHEET, 3, g_vsheet == 3);
-    button(dc, 646, y, 780, y + 40, L"Minimize", A_VSHEET, 2, g_vsheet == 2);
+    button(dc, 300, y, 452, y + 40, L"Normal", A_VSHEET, 0, g_vsheet == 0);
+    button(dc, 464, y, 616, y + 40, L"Close", A_VSHEET, 1, g_vsheet == 1);
+    button(dc, 628, y, 780, y + 40, L"At once", A_VSHEET, 3, g_vsheet == 3);   /* Minimize (2) dropped: it did nothing */
     y += 52;
     {   /* info only (nothing to tap): the BT PIN is the car's own (live, bt.c), the Factory Settings one from device.md */
         const WCHAR *pin = (const WCHAR *)((BYTE *)g_localw + 0x88);

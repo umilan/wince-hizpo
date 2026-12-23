@@ -113,7 +113,7 @@ static int g_calsys, g_tsys;                           /* the system calibration
                                                           calsys=) / the one now: Home's own applies only when they match */
 static int cal_active(void) { return g_cal && (!g_calsys || g_calsys == g_tsys); }
 static int g_strip;                                    /* bottom strip style: 0 player, 1 compact */
-static int g_vsheet = 1;                               /* the car's volume sheet while Home is up: 0 the car's own timeout,
+static int g_vsheet = 3;                               /* the car's volume sheet while Home is up: 0 the car's own timeout,
                                                           1 close it after the slide-in (timer), 2 tap its minimize button, 3 the timer at once (car.c) */
 static int cal_ok(const int *raw, const short *scr) {  /* increasing, each step 0.6..1.6 of the screen step */
     for (int i = 0; i < 2; i++) {
@@ -174,7 +174,9 @@ static void load_settings(void) {
     g_ta = ini_int(buf, "traffic", 1) != 0;
     g_nst = ini_list(buf, "stations", g_stf, MAXST);  /* -1 (none saved): the default list */
     g_strip = ini_int(buf, "strip", 0) == 1;
-    g_vsheet = ini_int(buf, "volsheet", 1); if (g_vsheet < 0 || g_vsheet > 3) g_vsheet = 1;
+    g_vsheet = ini_int(buf, "vsheet", 3);                /* Dec 23 car run: At once ~300 ms, Close ~700 ms, Minimize did nothing:
+                                                          At once is the default (new key: older cards had Close saved) */
+    if (g_vsheet < 0 || g_vsheet > 3 || g_vsheet == 2) g_vsheet = 3;
     g_calsys = ini_int(buf, "calsys", 0);
     g_cal = ini_ints(buf, "calx", g_calx, 3) == 3 && ini_ints(buf, "caly", g_caly, 3) == 3
             && cal_ok(g_calx, CAL_SX) && cal_ok(g_caly, CAL_SY);
@@ -187,7 +189,7 @@ static void save_settings(void) {
     if (h == INVALID_HANDLE) { LOGERR(L"Saving settings"); return; }
     __imp_wsprintfW(t, L"tint=%d\r\naccent=%d\r\ntinttext=%d\r\nclock24=%d\r\nvideo_in=%d\r\nvolume=%d\r\nshuffle=%d\r\nrepeat=%d\r\n", g_tint, g_accent, g_ttext, g_clock24, g_vport, g_mvol, g_shuffle, g_repeat);
     fput(h, t);
-    __imp_wsprintfW(t, L"traffic=%d\r\nstrip=%d\r\nvolsheet=%d\r\n", g_ta, g_strip, g_vsheet);
+    __imp_wsprintfW(t, L"traffic=%d\r\nstrip=%d\r\nvsheet=%d\r\n", g_ta, g_strip, g_vsheet);
     fput(h, t);
     if (g_cal) {
         __imp_wsprintfW(t, L"calx=%d,%d,%d\r\ncaly=%d,%d,%d\r\ncalsys=%d\r\n", g_calx[0], g_calx[1], g_calx[2], g_caly[0], g_caly[1], g_caly[2], g_calsys);

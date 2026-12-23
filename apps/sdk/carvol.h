@@ -6,7 +6,8 @@
  * buffer at 0x31CD770 (+0x13..+0x15, then +0x12 = 1), exactly like the knob (owner's OK for Home, Dec 9 2026). Before
  * anything is written the key handler's literal (0x1D920) must point at that buffer, so another firmware is only read.
  * A volume change shows the car's volume sheet over the bottom of the screen; cv_tick closes it early the way Home's
- * Settings > Volume sheet says (volsheet= in \SDMMC\Home\settings.txt: 0 Normal, 1 Close (default), 2 Minimize).
+ * Settings > Volume sheet says (vsheet= in \SDMMC\Home\settings.txt: 0 Normal, 1 Close after the slide-in, 3 At once (default,
+ * Dec 23: ~300 ms on screen against ~700 ms); the Minimize tap (2) did nothing and is gone).
  * Details and addresses: apps/home/car.c, docs/device.md 12.
  *   cv_tick(now)       from the 100 ms timer: reads the level (1 = what to show changed), sends pending keys,
  *                      closes the sheet early
@@ -44,14 +45,14 @@ static void cv_sheet_mode(void) {                       /* Home's Settings > Vol
     char buf[2048];
     DWORD got = 0;
     HANDLE h = fopen_r(L"\\SDMMC\\Home\\settings.txt");
-    cv_sheet = 1;
+    cv_sheet = 3;
     if (h == INVALID_HANDLE) return;
     __imp_ReadFile(h, buf, sizeof buf - 1, &got, NULL);
     __imp_CloseHandle(h);
     buf[got] = 0;
     for (const char *p = buf; *p; p++)
-        if ((p == buf || p[-1] == '\n') && p[0] == 'v' && p[1] == 'o' && p[2] == 'l' && p[3] == 's' && p[4] == 'h'
-            && p[5] == 'e' && p[6] == 'e' && p[7] == 't' && p[8] == '=' && p[9] >= '0' && p[9] <= '2') cv_sheet = p[9] - '0';
+        if ((p == buf || p[-1] == '\n') && p[0] == 'v' && p[1] == 's' && p[2] == 'h' && p[3] == 'e' && p[4] == 'e'
+            && p[5] == 't' && p[6] == '=' && (p[7] == '0' || p[7] == '1' || p[7] == '3')) cv_sheet = p[7] - '0';
 }
 static int cv_shown(void) { return cv_want >= 0 ? cv_want : cv_lev; }
 static void cv_step(DWORD now) {                        /* one key toward cv_want once the car took the last one */
@@ -83,18 +84,10 @@ static void cv_sheet_tick(DWORD now) {                  /* as Home's car_sheet_t
     if (cur != CV_SHOBJ) { cv_sh_up = 0; return; }
     if (!cv_sh_up) { cv_sh_up = 1; cv_sh_t = now; }
     if (!cv_read(CV_SHBASE + 0x36C, &hiding, 4) || hiding || !cv_read(CV_SHBASE + 0x324, &anim, 4)) return;
-    if (anim && now - cv_sh_t < 800) return;
-    if (cv_sheet == 1) {
-        if (!cv_read(CV_SHBASE + 0x360, &cnt, 4) || cnt >= 50) return;
-        cnt = 50;
-        if (!p_WriteProcessMemory(cv_proc, (void *)(CV_SHBASE + 0x360), &cnt, 4, NULL)) cv_sheet = 0;
-    } else {
-        HANDLE w = __imp_FindWindowW(L"MtkGps", NULL);
-        if (!w || !p_PostMessageW || now - cv_sh_t < 150 || (int)(now - cv_sh_tap) < 0) return;
-        cv_sh_tap = now + 600;
-        p_PostMessageW(w, 0x0201, 1, (LPARAM)(426 << 16 | 756));
-        p_PostMessageW(w, 0x0202, 0, (LPARAM)(426 << 16 | 756));
-    }
+    if (cv_sheet != 3 && anim && now - cv_sh_t < 800) return;   /* 1: after the slide-in; 3: at once */
+    if (!cv_read(CV_SHBASE + 0x360, &cnt, 4) || cnt >= 50) return;
+    cnt = 50;
+    if (!p_WriteProcessMemory(cv_proc, (void *)(CV_SHBASE + 0x360), &cnt, 4, NULL)) cv_sheet = 0;
 }
 static int cv_tick(DWORD now) {                         /* 1 when what is shown changed */
     DWORD lev = 0, max = 0, mute = 0;

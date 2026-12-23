@@ -6,6 +6,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 23: **Home v0.61**: the Dec 23 run (v0.56): the volume sheet stays up ~700 ms with Close, ~300 ms with At once
+  (Minimize did nothing). At once is the default now (settings key vsheet=, Home and the apps), Minimize removed.
+  Carries v0.60's touch-calibration logging for the safer plan: one trip to see the values, then the keep button.
 - Dec 23: **Home v0.60**: the owner found that the car's Setup > Calibration makes the top row reachable until ignition
   off. Home logs the system calibration (HKLM\HARDWARE\DEVICEMAP\TOUCH CalibrationData) at start and when it changes,
   and its own correction (and the apps') turns off while another one is active. Test guide step. Next: keep it (owner's OK).
