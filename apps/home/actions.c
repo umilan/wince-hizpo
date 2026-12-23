@@ -9,7 +9,8 @@ static void action(int id, int arg) {
         if (!g_vok) { say(g_carpid ? L"This car app is not the known one: mute with the knob." : L"The car app is not running."); break; }
         g_ckey = 0x712; g_ckey_t = now; car_src_tick(now);
         break;
-    case A_BSET: g_sheet = 1; break;                    /* BT page: the sheet with the car's screens */
+    case A_BSET: arg = 1;                               /* BT page: the BT icon goes straight to the car's BT screen, no sheet (owner, Dec 23) */
+        /* fall through */
     case A_SHEET:
         g_sheet = 0;
         if (!arg) break;

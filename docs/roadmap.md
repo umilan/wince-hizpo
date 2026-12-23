@@ -6,6 +6,8 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 23: **Home v0.59**: the BT page's Bluetooth icon goes straight to the car's screens, no sheet (owner). The car's BT
+  screen key is still unknown, so it lands on the car's main menu (BT is one tap there).
 - Dec 23: **Home v0.58**: Apps: no Menu button (the strip's < goes back), Up / Down as caret icons; Settings: the Menu /
   Close Home row removed (owner).
 - Dec 23: **Home v0.57**: the bottom strip's left button is a back chevron < on every page (was a house; owner). **Drum Seq
