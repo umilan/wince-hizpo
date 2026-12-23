@@ -276,6 +276,10 @@ static void button(HANDLE dc, int l, int t, int r, int b, const WCHAR *label, in
     int pressed = g_press >= 0 && g_btn[g_press].id == id && g_btn[g_press].arg == arg;
     add_btn(l, t, r, b, id, arg);
     rrect(dc, l + 2, t + 2, r - 2, b - 2, pressed ? b_line : primary ? b_hicon : b_btn, 10);   /* dark grey, no border; lighter when on */
+    if (!label[0] && (id == A_UP || id == A_DOWN)) {    /* no label: the caret icon (owner, Dec 23) */
+        ico(dc, id == A_UP ? ICO_UP : ICO_DOWN, 36, (l + r) / 2, (t + b) / 2, pressed ? T->text : T->light, pressed ? T->line : T->btn);
+        return;
+    }
     m_upper(u, label, 48);
     text(dc, u, l + 4, t, r - 4, b, m_width(dc, u, f_mtab) > r - l - 12 ? f_mtime : f_mtab, pressed ? T->text : primary ? T->accent : T->light, DT_C);
 }

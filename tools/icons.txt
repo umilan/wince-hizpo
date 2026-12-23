@@ -36,6 +36,8 @@ home    REW          rewind              48
 home    FFW          fast-forward        48
 home    LEFT         caret-left          48 36
 home    RIGHT        caret-right         48
+home    UP           caret-up            36
+home    DOWN         caret-down          36
 home    TV           television          48
 home    LIST         list                48
 home    SHUFFLE      shuffle             48

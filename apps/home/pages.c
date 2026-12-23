@@ -177,8 +177,8 @@ static int g_apps_all;                                 /* Apps page: every exe o
 #define GRID_N 8                                       /* our apps: 4 x 2 tiles a page */
 static int apps_grid(void) { return g_nreg && !g_apps_all; }
 static void paint_grid(HANDLE dc) {
-    static const WCHAR *const L5[] = { L"Menu", L"Up", L"Down", L"All .exe", L"Rescan" };
-    static const int I5[] = { A_HOME, A_UP, A_DOWN, A_APPVIEW, A_RESCAN };
+    static const WCHAR *const L5[] = { L"", L"", L"All .exe", L"Rescan" };   /* < in the strip goes back to the Menu */
+    static const int I5[] = { A_UP, A_DOWN, A_APPVIEW, A_RESCAN };
     int g = 12, top = apps_top(), bot = bar_y() - 10, h = (bot - top - g) / 2, w = (g_sw - 2 * g - (GRID_C - 1) * g) / GRID_C, i;
     WCHAR t[40], u[40];
     __imp_wsprintfW(t, L"Apps (%d)", g_nreg);
@@ -215,11 +215,11 @@ static void paint_grid(HANDLE dc) {
         text(dc, u, l + 4, y0 + s + 6, r - 4, y0 + s + 32, f_mtab, pressed ? T->text : T->dim, DT_C);
         if (a->desc[0]) text(dc, a->desc, l + 4, y0 + s + 32, r - 4, y0 + s + 56, f_mtime, pressed ? T->light : T->mute, DT_C);
     }
-    bar(dc, 5, L5, I5, -1);
+    bar(dc, 4, L5, I5, -1);
 }
 static void paint_apps(HANDLE dc) {
-    static const WCHAR *const L3[] = { L"Menu", L"Up", L"Down", L"Our apps", L"Rescan" };
-    static const int I3[] = { A_HOME, A_UP, A_DOWN, A_APPVIEW, A_RESCAN };
+    static const WCHAR *const L3[] = { L"", L"", L"Our apps", L"Rescan" };
+    static const int I3[] = { A_UP, A_DOWN, A_APPVIEW, A_RESCAN };
     int top = apps_top(), rows = apps_rows(), i;
     WCHAR t[MAXP];
     if (apps_grid()) { paint_grid(dc); return; }
@@ -238,11 +238,11 @@ static void paint_apps(HANDLE dc) {
         path_parent(t);
         text(dc, t, 420, y, g_sw - 30, y + ROW_H - 8, f_small, pressed ? T->on_accent : T->dim, DT_R);
     }
-    if (g_nreg) bar(dc, 5, L3, I3, -1);
+    if (g_nreg) bar(dc, 4, L3, I3, -1);
     else {
-        static const WCHAR *const L4[] = { L"Menu", L"Up", L"Down", L"Search again" };
-        static const int I4[] = { A_HOME, A_UP, A_DOWN, A_RESCAN };
-        bar(dc, 4, L4, I4, -1);
+        static const WCHAR *const L4[] = { L"", L"", L"Search again" };
+        static const int I4[] = { A_UP, A_DOWN, A_RESCAN };
+        bar(dc, 3, L4, I4, -1);
     }
 }
 /* Clock page: no top bar (the time itself fills the top); every button along the bottom:
@@ -320,8 +320,6 @@ static void paint_clocks(HANDLE dc) {                 /* one page: big clock, st
 }
 static DWORD g_localw[0xC0 / 4];                   /* bt.c: this unit's BT name / PIN (declared again there) */
 static void paint_settings(HANDLE dc) {
-    static const WCHAR *const L2[] = { L"Menu", L"Close Home" };
-    static const int I2[] = { A_HOME, A_CLOSE };
     WCHAR t[300];
     int i, y = HDR_H + 14;
     __imp_wsprintfW(t, L"Settings   Home %s", VERSION);
@@ -347,7 +345,7 @@ static void paint_settings(HANDLE dc) {
         else { int k; for (k = 0; k < 4; k++) { fill(dc, l + 5 + k, y + 19 + k, l + 7 + k, y + 22 + k, b_on); } for (k = 0; k < 9; k++) fill(dc, l + 9 + k, y + 22 - k, l + 11 + k, y + 25 - k, b_on); }
         text(dc, L"Tint text", l + 32, y, g_sw - 8, y + 40, f_mtab, pr ? T->accent : T->text, DT_ONE);
     }
-    y += 46;
+    y += 52;
     text(dc, L"Accent", 24, y, 200, y + 40, f_bold, T->text, DT_ONE);
     for (i = 0; i < NACCENT; i++) {
         int cx = 233 + i * 62, sel = i == g_accent;
@@ -357,29 +355,28 @@ static void paint_settings(HANDLE dc) {
         disc(dc, cx, y + 20, 15, ba);
         __imp_DeleteObject(ba);
     }
-    y += 46;
+    y += 52;
     text(dc, L"Clock", 24, y, 300, y + 40, f_bold, T->text, DT_ONE);
     button(dc, 300, y, 470, y + 40, L"24 hours", A_CLOCK, 1, g_clock24);
     button(dc, 482, y, 652, y + 40, L"12 hours", A_CLOCK, 0, !g_clock24);
-    y += 46;
+    y += 52;
     text(dc, L"Bottom strip", 24, y, 300, y + 40, f_bold, T->text, DT_ONE);
     button(dc, 300, y, 470, y + 40, L"Player", A_STRIP, 0, !g_strip);
     button(dc, 482, y, 652, y + 40, L"Compact", A_STRIP, 1, g_strip);
-    y += 46;
+    y += 52;
     text(dc, L"Volume sheet", 24, y, 300, y + 40, f_bold, T->text, DT_ONE);   /* the car's, while Home is up */
     button(dc, 220, y, 352, y + 40, L"Normal", A_VSHEET, 0, g_vsheet == 0);
     button(dc, 362, y, 494, y + 40, L"Close", A_VSHEET, 1, g_vsheet == 1);
     button(dc, 504, y, 636, y + 40, L"At once", A_VSHEET, 3, g_vsheet == 3);
     button(dc, 646, y, 780, y + 40, L"Minimize", A_VSHEET, 2, g_vsheet == 2);
-    y += 46;
+    y += 52;
     {   /* info only (nothing to tap): the BT PIN is the car's own (live, bt.c), the Factory Settings one from device.md */
         const WCHAR *pin = (const WCHAR *)((BYTE *)g_localw + 0x88);
         __imp_wsprintfW(t, L"Bluetooth %s     Factory settings 5839", pin[0] ? pin : L"0000");
         text(dc, L"PINs", 24, y, 300, y + 34, f_bold, T->text, DT_ONE);
         text(dc, t, 300, y, g_sw - 24, y + 34, f_text, T->dim, DT_ONE);
     }
-    banner(dc, bar_y() - 56);
-    bar(dc, 2, L2, I2, -1);
+    banner(dc, bar_y() - 56);                           /* no button row (owner, Dec 23): < in the strip goes back */
 }
 /* The Media pages' bottom row: Home, then the sources. BT and SD are Home's own pages, Video is the Video page;
    Radio / CD / USB / AUX open the car's own screens (car_source below). */
