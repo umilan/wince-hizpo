@@ -185,6 +185,27 @@ static void resolve_apis(void) {
 static int wlen(const WCHAR *s) { int n = 0; while (s[n]) n++; return n; }
 static void wcpy(WCHAR *d, const WCHAR *s, int max) { int i = 0; while (s[i] && i < max - 1) { d[i] = s[i]; i++; } d[i] = 0; }
 static void wcat(WCHAR *d, const WCHAR *s, int max) { int n = wlen(d); wcpy(d + n, s, max - n); }
+/* The system touch calibration: HKLM\HARDWARE\DEVICEMAP\TOUCH, CalibrationData (the standard CE value, a string of
+   numbers). The car's Setup > Common > Calibration (the OS tool) changes it for the session; after ignition off it is
+   back to the old one (owner, Dec 23). Returns a signature (1..0x7FFFFFFF; 0 none / not readable), txt its text. Read only. */
+static int touch_sys(WCHAR *txt, int max) {
+    HANDLE k;
+    DWORD ty = 0, n = 0;
+    WCHAR v[160];
+    int i, h = 0;
+    if (txt && max > 0) txt[0] = 0;
+    if (__imp_RegOpenKeyExW((HANDLE)0x80000002u, L"HARDWARE\\DEVICEMAP\\TOUCH", 0, 0, &k)) return 0;
+    n = sizeof v - sizeof(WCHAR);
+    if (!__imp_RegQueryValueExW(k, L"CalibrationData", NULL, &ty, v, &n) && (ty == 1 || ty == 2)) {
+        n /= sizeof(WCHAR);
+        v[n < 159 ? n : 159] = 0;
+        for (i = 0; v[i]; i++) h = (int)(((unsigned)h * 31u + v[i]) & 0x7FFFFFFFu);
+        if (!h) h = 1;
+        if (txt) wcpy(txt, v, max);
+    }
+    __imp_RegCloseKey(k);
+    return h;
+}
 static WCHAR wlow(WCHAR c) { return (c >= 'A' && c <= 'Z') ? (WCHAR)(c + 32) : c; }
 static int wicmp(const WCHAR *a, const WCHAR *b) {
     for (;; a++, b++) { WCHAR x = wlow(*a), y = wlow(*b); if (x != y || !x) return (int)x - (int)y; }

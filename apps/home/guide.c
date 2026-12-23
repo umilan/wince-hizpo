@@ -2,7 +2,7 @@
    Tools > Log (Home's log, newest first). Part of home.c (a single translation unit: it #includes every part in order).
    Works / Problem are written to \SDMMC\Home\tests.txt with the step's automatic check, so the next look at the card
    shows what was tried. Edit GSTEPS for each test run: one step per thing a build changed. */
-enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_EXT, GA_LAB, GA_DRUMS, GA_WX, GA_DONE };
+enum { GA_NONE, GA_START, GA_CAL, GA_RADIO, GA_STRIP, GA_THEME, GA_BT, GA_NAV, GA_APPS, GA_FILES, GA_VSHEET, GA_EXT, GA_LAB, GA_DRUMS, GA_WX, GA_TSYS, GA_DONE };
 typedef struct { const WCHAR *title, *line[4]; int open, oarg, check; } GStep;
 static const GStep GSTEPS[] = {                         /* Dec 19: one car visit for everything not tried yet */
     { L"Before you start", { L"1. Engine on, phone connected by Bluetooth, music playing.",
@@ -13,6 +13,10 @@ static const GStep GSTEPS[] = {                         /* Dec 19: one car visit
         L"2. The same with At once, then Minimize (all timed in the log).",
         L"3. Leave the one that hid it fastest selected.",
         L"4. Works: one of them hides it well enough. Problem: all show it." }, A_SETTINGS, 0, GA_VSHEET },
+    { L"Car's touch calibration (v0.60)", { L"1. Car: Setup > Common > Calibration, do the 5 targets. Then NAVI.",
+        L"2. Open (Touch test): tap along the very top edge, then the corners.",
+        L"3. Works: taps reach the top row. Home logs the car's calibration",
+        L"   values (before / after) so we can try to keep them." }, A_TOUCH, 0, GA_TSYS },
     { L"PINs on Settings (v0.55)", { L"1. Open (Settings): the PINs row above Menu / Close Home.",
         L"2. Bluetooth should match the car (0000), Factory settings 5839.",
         NULL, NULL }, A_SETTINGS, 0, GA_NONE },
@@ -124,6 +128,11 @@ static void g_check(int c, WCHAR *t, int max, int *ok) {   /* the step's automat
         __imp_wsprintfW(t, L"Mode: %s", SH_MODE[g_vsheet]);
         if (log_find(L"Volume sheet: gone after", L"Volume sheet: not the known", l, 160)) { wcat(t, L".  ", max); wcat(t, l + 13, max); *ok = whas_i(l, L"gone after") ? 1 : -1; }
         else wcat(t, L".  Not seen yet: turn the knob", max);
+        break;
+    case GA_TSYS:
+        if (log_find(L"Touch: system calibration changed", NULL, l, 160)) { wcpy(t, l + 13, max); *ok = 1; }
+        else { wcpy(t, L"Not changed yet: run the car's Calibration with Home running", max); *ok = 0; }
+        if (log_find(L"(top strip)", NULL, l, 160)) { wcat(t, L".  ", max); wcat(t, l + 13, max); }
         break;
     case GA_DONE: {
         int w = 0, p = 0, i;

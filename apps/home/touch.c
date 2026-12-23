@@ -32,6 +32,7 @@ static void touch_event(int x, int y, int kind) {
     if (kind == 0) {
         int i, best = -1, bd = 45 * 45;
         g_tdowns++; g_tdown = 1; g_tstroke = 1; g_tt0 = __imp_GetTickCount();
+        if (g_tdowns <= 40) LOG(LV_INFO, L"Touch test: tap %d,%d%s", x, y, y < 72 ? L" (top strip)" : L"");
         if (y < HDR_H) g_ttop++;
         for (i = 0; i < 9; i++) {                       /* the nearest target within 45 px takes the tap */
             int dx = x - TGT_X[i % 3], dy = y - TGT_Y[i / 3], d = dx * dx + dy * dy;
@@ -126,6 +127,7 @@ static void cal_save(void) {
     int i;
     for (i = 0; i < 3; i++) { g_calx[i] = g_ckx[i]; g_caly[i] = g_cky[i]; }
     g_cal = 1;
+    g_calsys = g_tsys;
     save_settings();
     g_page = PG_TOOLS;
     say(L"Touch calibration saved.");

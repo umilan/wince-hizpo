@@ -41,6 +41,11 @@ Factory-settings password.
   Cause [likely, owner's touch-test photo Dec 13]: the panel's mapping squeezes y: physical 0..480 is reported as
   ~68..469 (top taps +38..43 px low, middle +26, bottom −13; x within ±10). Home v0.37 has a touch calibration that
   corrects taps in Home only.
+  **The car's own calibration fixes it, until ignition off** [confirmed by the owner, Dec 23]: Setup > Common >
+  Calibration (the OS 5-point tool: centre, then the four corners) makes the top row reachable everywhere; after
+  ignition off the old mapping is back. Likely: the tool writes `HKLM\HARDWARE\DEVICEMAP\TOUCH` `CalibrationData` in
+  RAM and nothing flushes the registry hive (`\Registry\`) [unknown]. Home v0.60 logs that value at start and when it
+  changes (read only) and switches its own correction off while a different system calibration is active.
 - **RAM:** 143,120 KB total (139 MB); ~92–96 MB free with the car app running [confirmed]
 - **Display:** 16 bits per pixel, 96 DPI [confirmed]
 - **System language:** 0x0804 (Chinese, simplified); fonts `tahoma.ttf`, `msyh.ttf` only [confirmed].

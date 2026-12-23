@@ -6,6 +6,9 @@ no unknowns) · **needs RE** (depends on reverse engineering a car program or th
 
 ## Status (Dec 7 2026)
 
+- Dec 23: **Home v0.60**: the owner found that the car's Setup > Calibration makes the top row reachable until ignition
+  off. Home logs the system calibration (HKLM\\HARDWARE\\DEVICEMAP\\TOUCH CalibrationData) at start and when it changes,
+  and its own correction (and the apps') turns off while another one is active. Test guide step. Next: keep it (owner's OK).
 - Dec 23: **Home v0.59**: the BT page's Bluetooth icon goes straight to the car's screens, no sheet (owner). The car's BT
   screen key is still unknown, so it lands on the car's main menu (BT is one tap there).
 - Dec 23: **Home v0.58**: Apps: no Menu button (the strip's < goes back), Up / Down as caret icons; Settings: the Menu /

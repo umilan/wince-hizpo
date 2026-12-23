@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.59"
+#define VERSION L"v0.60"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -111,6 +111,12 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
         return other ? second_copy(other) : 0;
     }
     load_settings();
+    {   /* the system touch calibration (the car's Setup > Calibration): logged, and tied to Home's own (v0.60) */
+        WCHAR ts[160];
+        g_tsys = touch_sys(ts, 160);
+        LOG(LV_INFO, L"Touch: system calibration %s (%d)", ts[0] ? ts : L"not readable", g_tsys);
+        if (g_cal && !g_calsys && g_tsys) { g_calsys = g_tsys; save_settings(); }   /* made before v0.60: under this one */
+    }
     build_theme();                                     /* before write_theme: it writes T->name (NULL until built: v0.38..v0.44 died here on the unit) */
     write_theme();
 

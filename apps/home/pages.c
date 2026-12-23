@@ -162,7 +162,7 @@ static void paint_tools(HANDLE dc) {                    /* 5 x 2 tiles (owner: T
     header(dc, L"Tools");
     for (k = 0; k < 10; k++) {
         int l = g + (k % 5) * (w + g), tp = top + (k / 5) * (h + g), r = k % 5 == 4 ? g_sw - g : l + w;
-        const WCHAR *sub = k == 0 ? gs : k == 1 ? L"calls, contacts" : k == 2 ? s3 : k == 3 ? (g_cal ? L"touch: on" : L"touch: off")
+        const WCHAR *sub = k == 0 ? gs : k == 1 ? L"calls, contacts" : k == 2 ? s3 : k == 3 ? (!g_cal ? L"touch: off" : cal_active() ? L"touch: on" : L"car's in use")
                          : k == 4 ? L"tap dots" : k == 5 ? L"Home's log" : k == 6 ? L"the unit" : k == 7 ? L"radio, setup"
                          : k == 8 ? L"Windows CE" : L"the unit's files";
         tile(dc, l, tp, r, tp + h, ids[k], LB[k], sub);

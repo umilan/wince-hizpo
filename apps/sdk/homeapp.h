@@ -100,6 +100,10 @@ static void ha_cal_load(void) {
     buf[got] = 0;
     ha_cal_on = ha_cal_ints(buf, "calx", ha_calx) == 3 && ha_cal_ints(buf, "caly", ha_caly) == 3
                 && ha_cal_ok(ha_calx, HA_CSX) && ha_cal_ok(ha_caly, HA_CSY);
+    {   /* Home's correction was made under one system calibration (calsys=): off while the car's Calibration replaced it */
+        int cs[3];
+        if (ha_cal_on && ha_cal_ints(buf, "calsys", cs) >= 1 && cs[0] && cs[0] != touch_sys(NULL, 0)) ha_cal_on = 0;
+    }
 }
 static int ha_cal_map(int r, const int *raw, const short *scr, int max) {
     int k = r < raw[1] ? 0 : 1, v = scr[k] + (r - raw[k]) * (scr[k + 1] - scr[k]) / (raw[k + 1] - raw[k]);

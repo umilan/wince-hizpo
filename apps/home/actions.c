@@ -258,7 +258,7 @@ static int hit(int x, int y) {
 static int g_down_y, g_down_x, g_down_scroll, g_dragged;
 static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     int x = (short)(lp & 0xFFFF), y = (short)((unsigned)lp >> 16);
-    if (g_cal && g_page != PG_CAL && msg >= 0x0200 && msg <= 0x0202) {   /* touch calibration: where the finger really was */
+    if (cal_active() && g_page != PG_CAL && msg >= 0x0200 && msg <= 0x0202) {   /* touch calibration: where the finger really was */
         x = cal_map(x, g_calx, CAL_SX, g_sw); y = cal_map(y, g_caly, CAL_SY, g_sh);
     }
     switch (msg) {
@@ -388,6 +388,20 @@ static LRESULT wndproc(HANDLE hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             ext_tick(now);                             /* a started program's window: above the car, or back under */
             lab_tick(now);                             /* Window lab trial (lab.c) */
             car_src_tick(now);                         /* also while hidden: AUX steps through MODE on the car's screens */
+            {   /* the system touch calibration (the car's Setup > Calibration): changed while Home runs? (v0.60) */
+                static DWORD tsys_t;
+                if (now - tsys_t >= 2000) {
+                    WCHAR ts[160];
+                    int s;
+                    tsys_t = now;
+                    s = touch_sys(ts, 160);
+                    if (s != g_tsys) {
+                        g_tsys = s;
+                        LOG(LV_OK, L"Touch: system calibration changed: %s (%d); Home's own correction %s", ts[0] ? ts : L"none", s,
+                            !g_cal ? L"not set" : cal_active() ? L"on" : L"off (the system one is new)");
+                    }
+                }
+            }
             if (p_IsWindowVisible && p_IsWindowVisible(hwnd)) {   /* car volume: only while Home is on screen */
                 car_vol_step(now);
                 if (car_vol_read() || g_vwant >= 0) redraw();
