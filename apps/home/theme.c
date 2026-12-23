@@ -111,7 +111,7 @@ static const short CAL_SX[3] = { 60, 400, 740 }, CAL_SY[3] = { 40, 240, 440 };
 static int g_cal, g_calx[3], g_caly[3];
 static int g_strip;                                    /* bottom strip style: 0 player, 1 compact */
 static int g_vsheet = 1;                               /* the car's volume sheet while Home is up: 0 the car's own timeout,
-                                                          1 close it at once (timer), 2 tap its minimize button (car.c) */
+                                                          1 close it after the slide-in (timer), 2 tap its minimize button, 3 the timer at once (car.c) */
 static int cal_ok(const int *raw, const short *scr) {  /* increasing, each step 0.6..1.6 of the screen step */
     for (int i = 0; i < 2; i++) {
         int d = raw[i + 1] - raw[i], s = scr[i + 1] - scr[i];
@@ -171,7 +171,7 @@ static void load_settings(void) {
     g_ta = ini_int(buf, "traffic", 1) != 0;
     g_nst = ini_list(buf, "stations", g_stf, MAXST);  /* -1 (none saved): the default list */
     g_strip = ini_int(buf, "strip", 0) == 1;
-    g_vsheet = ini_int(buf, "volsheet", 1); if (g_vsheet < 0 || g_vsheet > 2) g_vsheet = 1;
+    g_vsheet = ini_int(buf, "volsheet", 1); if (g_vsheet < 0 || g_vsheet > 3) g_vsheet = 1;
     g_cal = ini_ints(buf, "calx", g_calx, 3) == 3 && ini_ints(buf, "caly", g_caly, 3) == 3
             && cal_ok(g_calx, CAL_SX) && cal_ok(g_caly, CAL_SY);
 }

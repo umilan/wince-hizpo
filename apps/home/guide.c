@@ -9,10 +9,16 @@ static const GStep GSTEPS[] = {                         /* Dec 19: one car visit
         L"2. Each step: Open takes you there. Try it, come back here",
         L"   (Menu > Tools > Test guide), then tap Works or Problem.",
         L"3. A problem: film it if you can. Results go to Home\\tests.txt." }, 0, 0, GA_START },
-    { L"Radio tuning (v0.54)", { L"1. Open: tap a station in the list (FM).",
-        L"2. The car's radio screen shows for ~2 s, then Home is back.",
-        L"3. Did the station change (sound and frequency)?",
-        L"4. Also try seek >> and the preset arrows (every key is logged)." }, A_SRC, 3, GA_RADIO },
+    { L"Volume sheet (v0.56)", { L"1. Open (Settings). Tap Close, turn the knob one step, watch the bar.",
+        L"2. The same with At once, then Minimize (all timed in the log).",
+        L"3. Leave the one that hid it fastest selected.",
+        L"4. Works: one of them hides it well enough. Problem: all show it." }, A_SETTINGS, 0, GA_VSHEET },
+    { L"PINs on Settings (v0.55)", { L"1. Open (Settings): the PINs row above Menu / Close Home.",
+        L"2. Bluetooth should match the car (0000), Factory settings 5839.",
+        NULL, NULL }, A_SETTINGS, 0, GA_NONE },
+    { L"Radio with antenna (v0.54)", { L"1. Only with the antenna connected: open, tap a station (FM).",
+        L"2. Did the station change (sound and frequency)?",
+        L"3. Also try seek >> and the preset arrows.", NULL }, A_SRC, 3, GA_RADIO },
     { L"Done", { L"1. Ignition off.",
         L"2. Bring the SD card to the Mac: tests.txt and the logs",
         L"   tell the rest.", NULL }, 0, 0, GA_DONE },
@@ -115,9 +121,9 @@ static void g_check(int c, WCHAR *t, int max, int *ok) {   /* the step's automat
         break;
     }
     case GA_VSHEET:
-        __imp_wsprintfW(t, L"Mode: %s", g_vsheet == 2 ? L"Minimize" : g_vsheet ? L"Close" : L"Normal (off)");
-        if (log_find(L"Volume sheet: closed early", L"Volume sheet: not the known", l, 160)) { wcat(t, L".  ", max); wcat(t, l + 14, max); *ok = whas_i(l, L"closed early") ? 1 : -1; }
-        else wcat(t, L".  Not closed early yet", max);
+        __imp_wsprintfW(t, L"Mode: %s", SH_MODE[g_vsheet]);
+        if (log_find(L"Volume sheet: gone after", L"Volume sheet: not the known", l, 160)) { wcat(t, L".  ", max); wcat(t, l + 13, max); *ok = whas_i(l, L"gone after") ? 1 : -1; }
+        else wcat(t, L".  Not seen yet: turn the knob", max);
         break;
     case GA_DONE: {
         int w = 0, p = 0, i;

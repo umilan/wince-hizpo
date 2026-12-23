@@ -77,6 +77,8 @@ static void car_vol_set(int want) {
 static int g_sh_ok = -1;                                /* -1 not checked for this car app, 0 not the known code, 1 ok */
 static DWORD g_sh_pid, g_sh_t, g_sh_log_t, g_sh_tap;
 static int g_sh_n, g_sh_up;
+static const WCHAR *const SH_MODE[] = { L"Normal", L"Close", L"Minimize", L"At once" };
+static int g_sh_mode;                                   /* the mode the sheet now up was handled with */
 static void car_sheet_tick(DWORD now) {
     DWORD lit[2], so = 0, cur = 0, anim = 1, hiding = 1, cnt = 0;
     if (!g_vsheet || !g_vok) return;
@@ -86,11 +88,17 @@ static void car_sheet_tick(DWORD now) {
         LOG(g_sh_ok ? LV_INFO : LV_WARN, L"Volume sheet: %s", g_sh_ok ? L"car code as expected, closing it early is on" : L"not the known car code: left alone");
     }
     if (!g_sh_ok || !car_read(SH_CUR, &cur, 4)) return;
-    if (cur != SH_OBJ) { g_sh_up = 0; return; }         /* not up (or another overlay is) */
-    if (!g_sh_up) { g_sh_up = 1; g_sh_t = now; }
+    if (cur != SH_OBJ) {                                /* not up (or another overlay is) */
+        if (g_sh_up && now - g_sh_log_t > 1000) {       /* v0.56 test: how long each mode leaves it on screen */
+            g_sh_log_t = now;
+            LOG(LV_OK, L"Volume sheet: gone after %u ms (%s)", now - g_sh_t, SH_MODE[g_sh_mode]);
+        }
+        g_sh_up = 0; return;
+    }
+    if (!g_sh_up) { g_sh_up = 1; g_sh_t = now; g_sh_mode = g_vsheet; }
     if (!car_read(SH_BASE + 0x36C, &hiding, 4) || hiding || !car_read(SH_BASE + 0x324, &anim, 4)) return;
-    if (anim && now - g_sh_t < 800) return;             /* let the slide-in finish (should it never clear: act anyway) */
-    if (g_vsheet == 1) {
+    if (g_vsheet != 3 && anim && now - g_sh_t < 800) return;   /* let the slide-in finish (should it never clear: act anyway) */
+    if (g_vsheet == 1 || g_vsheet == 3) {               /* 3 (v0.56 test): the count at once, during the slide-in */
         if (!car_read(SH_BASE + 0x360, &cnt, 4) || cnt >= 50) return;
         cnt = 50;
         if (!p_WriteProcessMemory(g_carproc, (void *)(SH_BASE + 0x360), &cnt, 4, NULL)) { LOGERR(L"Volume sheet: writing the count"); g_vsheet = 0; return; }
@@ -102,10 +110,7 @@ static void car_sheet_tick(DWORD now) {
         p_PostMessageW(w, 0x0202, 0, (LPARAM)(426 << 16 | 756));
     }
     g_sh_n++;
-    if (now - g_sh_log_t > 10000) {                     /* the log: at most one line in 10 s */
-        g_sh_log_t = now;
-        LOG(LV_OK, L"Volume sheet: closed early (%s), %d times so far, %u ms after it came up", g_vsheet == 1 ? L"timer" : L"button", g_sh_n, now - g_sh_t);
-    }
+    LOG(LV_INFO, L"Volume sheet: closed early (%s), %d times so far, %u ms after it came up", SH_MODE[g_vsheet], g_sh_n, now - g_sh_t);
 }
 
 /* Car sources [likely, from code, Dec 10; docs/device.md 12]. The car app's key handler (0x1cdac) opens screens with

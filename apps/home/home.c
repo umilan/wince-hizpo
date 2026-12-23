@@ -8,7 +8,7 @@
  */
 #include "../ceprobe/base.h"
 
-#define VERSION L"v0.55"
+#define VERSION L"v0.56"
 #define RGBc(r, g, b) ((DWORD)((r) | ((g) << 8) | ((b) << 16)))
 #define DT_ONE 0x8824      /* SINGLELINE | VCENTER | NOPREFIX | END_ELLIPSIS */
 #define DT_C   0x8825      /* ... centred */
@@ -143,6 +143,7 @@ int entry(HANDLE hInst, HANDLE hPrev, WCHAR *cmdline, int show) {
     LOG(LV_INFO, L"Window up, first page drawn");         /* a start that dies before this line died in setup or the first paint */
     __imp_SetTimer(g_hwnd, 1, 100, NULL);
     __imp_SetTimer(g_hwnd, 2, 50, NULL);
+    __imp_SetTimer(g_hwnd, 3, 30, NULL);                /* the car's volume sheet: seen within 30 ms (v0.56) */
 
     while (__imp_GetMessageW(&m, NULL, 0, 0) > 0) {
         __imp_TranslateMessage(&m);
